@@ -32,10 +32,8 @@ A new module needs a reason such as build time or a platform boundary.
 |---|---|---|
 | UI | Compose Foundation with our own components, no Material | Gestures and animations run without a bridge to another runtime; the look is [our own](design.md) |
 | Video | Media3 on a `SurfaceView` | The display hardware can compose the video: less battery, HDR |
-| Streams | SABR as a Media3 source | Plain stream URLs returned 403 past the first part in our prototype |
-| Tokens | BotGuard in a WebView | It needs a browser environment; prepared before the first tap |
-| Signatures | QuickJS | Runs YouTube's player code without a second WebView |
-| Network | Cronet | HTTP/3 and connection reuse |
+| Streams | Direct URLs from YouTube's visionOS client, played as DASH | The one client found that needs no SABR, token or signature, so a video starts after a single request |
+| Network | `HttpEngine`, the Cronet built into Android | HTTP/3 and connection reuse without shipping Cronet; phones without it use `HttpURLConnection` |
 | Images | Coil | |
 | Storage | Room | |
 
@@ -44,10 +42,10 @@ A new module needs a reason such as build time or a platform boundary.
 Copying a library does not make it faster: R8 optimises dependencies together with our code.
 It gets faster only when we change it, and then we also maintain it.
 
-**We own** what makes this app different: the YouTube client, SABR, tokens, signatures and all UI components.
+**We own** what makes this app different: the YouTube client and all UI components.
 Copied files keep their copyright notice and name the upstream commit.
 
-**We depend on** Compose, Media3, Cronet, Coil and Room.
+**We depend on** Compose, Media3, Coil and Room.
 
 This is not final: any dependency can move into the repo at any time, as soon as all three are true:
 
@@ -80,7 +78,10 @@ Offer the fix upstream as well, so the copy can go again.
 ## Traps
 
 - YouTube changes its blocks often. Streaming code needs to be easy to replace.
-
+- When YouTube closes the visionOS client, the way out is SABR with BotGuard tokens and signatures, as Flow does it.
+- Stream URLs are bound to the IP address that asked for them. Player and API requests have to leave through the same network.
+- YouTube can answer 403 in the middle of a video. A new visitor ID is served again; retrying the old URL is not.
+- The assigned stream server is sometimes unreachable. All servers of a video are asked at once and the first to answer comes first in the manifest; waiting for the dead one costs 3 s per start.
 - The emulator cannot judge smoothness: even the system settings app misses every frame there.
 - Debug builds are much slower than release builds. Never compare them.
 - Blur costs GPU time on every frame. Keep it to small areas.

@@ -44,6 +44,8 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
     implementation(libs.compose.foundation)
+    implementation(libs.media3.dash)
+    implementation(libs.media3.exoplayer)
     implementation(libs.profileinstaller)
     implementation(project(":youtube"))
     baselineProfile(project(":benchmark"))
