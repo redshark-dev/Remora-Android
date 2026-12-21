@@ -9,6 +9,7 @@ If a rule here fights the task, say so and get sign-off before breaking it.
 - A decision someone on the team states goes into `docs/architecture.md` with the change. Nobody reverses it without asking.
 - When a decision changes, rewrite its text. Never append the new state.
 - Whether a library stays a dependency or moves into the repo follows "Own code or dependency" in that file.
+- UI follows `docs/design.md`.
 
 ## Performance
 
