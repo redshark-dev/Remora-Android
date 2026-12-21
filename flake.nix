@@ -17,6 +17,7 @@
         default = pkgs.mkShell {
           packages = [ sdk pkgs.jdk21 ];
           ANDROID_HOME = "${sdk}/libexec/android-sdk";
+          shellHook = "unset ANDROID_SDK_ROOT";
           GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${sdk}/libexec/android-sdk/build-tools/37.0.0/aapt2";
         };
       });
