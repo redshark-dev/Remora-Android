@@ -15,7 +15,7 @@ fun videoId(text: String) = videoLink.find(text)?.groupValues?.get(1)
 internal fun visitorIn(response: String) =
     json.decodeFromString<VisitorResponse>(response).responseContext.visitorData
 
-internal fun videoIn(response: String): Video {
+internal fun videoIn(response: String, pickServer: (List<String>) -> String = { it.first() }): Video {
     val player = json.decodeFromString<PlayerResponse>(response)
     val details = player.videoDetails
     if (player.playabilityStatus.status != "OK" || details == null) {
@@ -27,10 +27,10 @@ internal fun videoIn(response: String): Video {
             !it.isHdr && !it.isDrc && it.audioTrack?.audioIsDefault != false
     }
     if (formats.isEmpty()) throw Unplayable("YouTube sent no stream this app can play")
-    return Video(details.title, details.author, dash(formats, details.lengthSeconds))
+    return Video(details.title, details.author, dash(formats, details.lengthSeconds, pickServer(servers(formats[0].url!!))))
 }
 
-private fun dash(formats: List<Format>, seconds: Long) = buildString {
+private fun dash(formats: List<Format>, seconds: Long, server: String) = buildString {
     append("""<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:dvb="urn:dvb:dash:dash-extensions:2014-1" """)
     append("""type="static" mediaPresentationDuration="PT${seconds}S" minBufferTime="PT1S"><Period>""")
     formats.groupBy { it.mimeType.substringBefore('.') }.values.forEach { set ->
@@ -40,8 +40,10 @@ private fun dash(formats: List<Format>, seconds: Long) = buildString {
             format.width?.let { append(""" width="$it" height="${format.height}" frameRate="${format.fps}"""") }
             format.audioSampleRate?.let { append(""" audioSamplingRate="$it"""") }
             append('>')
-            mirrors(format.url!!).forEachIndexed { i, url ->
-                append("""<BaseURL serviceLocation="${URI(url).host}" dvb:priority="${i + 1}">${url.replace("&", "&amp;")}</BaseURL>""")
+            val assigned = URI(format.url!!).host
+            servers(format.url).sortedByDescending { it == server }.forEachIndexed { i, host ->
+                val url = format.url.replaceFirst(assigned, host).replace("&", "&amp;")
+                append("""<BaseURL serviceLocation="$host" dvb:priority="${i + 1}">$url</BaseURL>""")
             }
             append("""<SegmentBase indexRange="${format.indexRange}"><Initialization range="${format.initRange}"/></SegmentBase>""")
             append("</Representation>")
@@ -55,12 +57,12 @@ private fun dash(formats: List<Format>, seconds: Long) = buildString {
  * The assigned server can be unreachable. `mn` lists the servers that hold the file, and every one
  * after the first answers under the number in `fvip`.
  */
-private fun mirrors(url: String): List<String> {
+private fun servers(url: String): List<String> {
     val uri = URI(url)
     val query = uri.rawQuery.split('&').associate { it.substringBefore('=') to it.substringAfter('=') }
     val servers = URLDecoder.decode(query["mn"].orEmpty(), Charsets.UTF_8).split(',').drop(1)
-    val number = query["fvip"] ?: return listOf(url)
-    return listOf(url) + servers.map { url.replaceFirst(uri.host, "rr$number---$it.googlevideo.com") }
+    val number = query["fvip"] ?: return listOf(uri.host)
+    return listOf(uri.host) + servers.map { "rr$number---$it.googlevideo.com" }
 }
 
 @Serializable

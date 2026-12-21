@@ -5,6 +5,9 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.net.URLConnection
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -34,7 +37,26 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
             put("contentCheckOk", true)
             put("racyCheckOk", true)
         },
+        ::firstToAnswer,
     )
+
+    private fun firstToAnswer(servers: List<String>): String {
+        val first = CompletableFuture<String>()
+        servers.forEach { server ->
+            thread(isDaemon = true) {
+                try {
+                    val connection = connect(URI("https://$server/generate_204").toURL()) as HttpURLConnection
+                    connection.connectTimeout = SERVER_TIMEOUT_MS
+                    connection.readTimeout = SERVER_TIMEOUT_MS
+                    connection.responseCode
+                    connection.disconnect()
+                    first.complete(server)
+                } catch (_: IOException) {
+                }
+            }
+        }
+        return first.completeOnTimeout(servers.first(), SERVER_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS).get()
+    }
 
     private fun post(
         endpoint: String,
@@ -73,6 +95,7 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
 
         private const val TIMEOUT_MS = 10_000
+        private const val SERVER_TIMEOUT_MS = 3_000
 
         // The one client whose stream URLs need neither a token nor a signature. Values from Flow's
         // YouTubeClient.kt at e3c0725; other versions get fewer formats.

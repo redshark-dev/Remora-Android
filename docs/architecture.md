@@ -81,7 +81,7 @@ Offer the fix upstream as well, so the copy can go again.
 - When YouTube closes the visionOS client, the way out is SABR with BotGuard tokens and signatures, as Flow does it.
 - Stream URLs are bound to the IP address that asked for them. Player and API requests have to leave through the same network.
 - YouTube can answer 403 in the middle of a video. A new visitor ID is served again; retrying the old URL is not.
-- The assigned stream server is sometimes unreachable. The manifest lists the fallback servers as well.
+- The assigned stream server is sometimes unreachable. All servers of a video are asked at once and the first to answer comes first in the manifest; waiting for the dead one costs 3 s per start.
 - The emulator cannot judge smoothness: even the system settings app misses every frame there.
 - Debug builds are much slower than release builds. Never compare them.
 - Blur costs GPU time on every frame. Keep it to small areas.
