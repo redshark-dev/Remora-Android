@@ -36,7 +36,7 @@ Copied files keep their copyright notice and name the upstream commit.
 
 **We depend on** Compose, Media3, Cronet, Coil and Room.
 
-A dependency moves into the repo when all three are true:
+This is not final: any dependency can move into the repo at any time, as soon as all three are true:
 
 1. A trace on a real phone shows it is the bottleneck.
 2. Its extension points cannot fix it.
@@ -44,7 +44,28 @@ A dependency moves into the repo when all three are true:
 
 Offer the fix upstream as well, so the copy can go again.
 
+## Rejected
+
+| Idea | Reason |
+|---|---|
+| React Native, Expo | Our prototype worked, but we want the best app per device, not one good enough for all |
+| Rust, Tauri | Long builds, and a web view instead of native UI |
+| Kotlin on iOS | iOS gets its own Swift app later; we share design and recorded test data |
+| Forking Flow | About 570,000 lines of Kotlin; we take the streaming parts and keep the rest small |
+| Own renderer in C++ and Vulkan | A frame that is on time does not look smoother when it is faster, and we would rebuild text, input and accessibility |
+
+## References
+
+- [Flow](https://github.com/Flow-Tube/Flow): SABR, tokens, signatures and benchmarks in Kotlin
+- [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor): search, channels, comments
+- [googlevideo](https://github.com/LuanRT/googlevideo), [BgUtils](https://github.com/LuanRT/BgUtils): SABR and BotGuard, easy to read
+- [SmartTube](https://github.com/yuliskov/SmartTube): second opinion when YouTube changes something
+- [androidx/media](https://github.com/androidx/media), [nowinandroid](https://github.com/android/nowinandroid): player samples, benchmark setup
+- [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass): glass effects for Compose
+
 ## Traps
+
+- YouTube changes its blocks often. Streaming code needs to be easy to replace.
 
 - The emulator cannot judge smoothness: even the system settings app misses every frame there.
 - Debug builds are much slower than release builds. Never compare them.

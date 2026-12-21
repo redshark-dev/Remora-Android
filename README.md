@@ -6,6 +6,7 @@ Kotlin, Jetpack Compose and Media3.
 **Status:** planning. There is no app to install yet.
 
 - [Architecture](docs/architecture.md): the decisions and their reasons
+- [Rules for contributors and agents](AGENTS.md)
 - [Issues](https://github.com/redshark-dev/Flow-Android/issues): what comes next
 
 ## Credits
