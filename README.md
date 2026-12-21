@@ -1,0 +1,17 @@
+# Flow for Android
+
+A native YouTube client for Android, built to be the smoothest one there is.
+Kotlin, Jetpack Compose and Media3.
+
+**Status:** planning. There is no app to install yet.
+
+- [Architecture](docs/architecture.md): the decisions and their reasons
+- [Issues](https://github.com/redshark-dev/Flow-Android/issues): what comes next
+
+## Credits
+
+The streaming code will build on [Flow](https://github.com/Flow-Tube/Flow) (GPL-3.0).
+
+## License
+
+[GPL-3.0](LICENSE)
