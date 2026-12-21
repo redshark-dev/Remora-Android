@@ -1,4 +1,4 @@
-# Flow for Android
+# Remora for Android
 
 A YouTube client that has to feel perfect, not good enough. Kotlin, Compose, Media3.
 Read `docs/architecture.md` before you write code: it holds the goal, the decisions and what we rejected.

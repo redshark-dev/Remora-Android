@@ -5,6 +5,12 @@
 Every frame arrives on time at the display's highest refresh rate, and a tapped video starts at once.
 Flow is the baseline: we compare release builds on the same phone.
 
+## Name
+
+The app is Remora, after the fish that travels attached to sharks. App stores show "Remora Player", because small apps called Remora exist.
+The app ID is `io.github.redshark_dev.remora` and can never change after the first release.
+Flow always means the [upstream app](https://github.com/Flow-Tube/Flow).
+
 ## Scope
 
 - The first version plays videos only: search, player, mini player, background playback, subscriptions. Music comes after that feels perfect.

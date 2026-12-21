@@ -1,4 +1,4 @@
-# Flow for Android
+# Remora for Android
 
 A native YouTube client for Android, built to be the smoothest one there is.
 Kotlin, Jetpack Compose and Media3.
@@ -8,7 +8,7 @@ Kotlin, Jetpack Compose and Media3.
 - [Architecture](docs/architecture.md): the decisions and their reasons
 - [Design](docs/design.md): how it looks and behaves
 - [Rules for contributors and agents](AGENTS.md)
-- [Issues](https://github.com/redshark-dev/Flow-Android/issues): what comes next
+- [Issues](https://github.com/redshark-dev/Remora-Android/issues): what comes next
 
 ## Credits
 
