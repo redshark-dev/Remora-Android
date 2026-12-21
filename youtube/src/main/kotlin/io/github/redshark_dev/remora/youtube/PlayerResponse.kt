@@ -1,0 +1,119 @@
+package io.github.redshark_dev.remora.youtube
+
+import java.net.URI
+import java.net.URLDecoder
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+private val json = Json { ignoreUnknownKeys = true }
+
+private val videoLink = Regex("""(?:[?&]v=|youtu\.be/|youtube\.com/(?:shorts|live|embed)/)([\w-]{11})(?![\w-])""")
+
+/** The video a link points to, also when the link sits inside other text. */
+fun videoId(text: String) = videoLink.find(text)?.groupValues?.get(1)
+
+internal fun visitorIn(response: String) =
+    json.decodeFromString<VisitorResponse>(response).responseContext.visitorData
+
+internal fun videoIn(response: String): Video {
+    val player = json.decodeFromString<PlayerResponse>(response)
+    val details = player.videoDetails
+    if (player.playabilityStatus.status != "OK" || details == null) {
+        throw Unplayable(player.playabilityStatus.reason ?: "This video is unavailable")
+    }
+    if (details.isLive) throw Unplayable("Live streams do not play yet")
+    val formats = player.streamingData?.adaptiveFormats.orEmpty().filter {
+        it.url != null && it.initRange != null && it.indexRange != null &&
+            !it.isHdr && !it.isDrc && it.audioTrack?.audioIsDefault != false
+    }
+    if (formats.isEmpty()) throw Unplayable("YouTube sent no stream this app can play")
+    return Video(details.title, details.author, dash(formats, details.lengthSeconds))
+}
+
+private fun dash(formats: List<Format>, seconds: Long) = buildString {
+    append("""<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:dvb="urn:dvb:dash:dash-extensions:2014-1" """)
+    append("""type="static" mediaPresentationDuration="PT${seconds}S" minBufferTime="PT1S"><Period>""")
+    formats.groupBy { it.mimeType.substringBefore('.') }.values.forEach { set ->
+        append("""<AdaptationSet mimeType="${set[0].mimeType.substringBefore(';')}">""")
+        set.forEach { format ->
+            append("""<Representation id="${format.itag}" codecs="${format.codecs}" bandwidth="${format.bitrate}"""")
+            format.width?.let { append(""" width="$it" height="${format.height}" frameRate="${format.fps}"""") }
+            format.audioSampleRate?.let { append(""" audioSamplingRate="$it"""") }
+            append('>')
+            mirrors(format.url!!).forEachIndexed { i, url ->
+                append("""<BaseURL serviceLocation="${URI(url).host}" dvb:priority="${i + 1}">${url.replace("&", "&amp;")}</BaseURL>""")
+            }
+            append("""<SegmentBase indexRange="${format.indexRange}"><Initialization range="${format.initRange}"/></SegmentBase>""")
+            append("</Representation>")
+        }
+        append("</AdaptationSet>")
+    }
+    append("</Period></MPD>")
+}
+
+/**
+ * The assigned server can be unreachable. `mn` lists the servers that hold the file, and every one
+ * after the first answers under the number in `fvip`.
+ */
+private fun mirrors(url: String): List<String> {
+    val uri = URI(url)
+    val query = uri.rawQuery.split('&').associate { it.substringBefore('=') to it.substringAfter('=') }
+    val servers = URLDecoder.decode(query["mn"].orEmpty(), Charsets.UTF_8).split(',').drop(1)
+    val number = query["fvip"] ?: return listOf(url)
+    return listOf(url) + servers.map { url.replaceFirst(uri.host, "rr$number---$it.googlevideo.com") }
+}
+
+@Serializable
+private class VisitorResponse(val responseContext: Context) {
+    @Serializable
+    class Context(val visitorData: String)
+}
+
+@Serializable
+private class PlayerResponse(
+    val playabilityStatus: Status,
+    val videoDetails: Details? = null,
+    val streamingData: Streams? = null,
+) {
+    @Serializable
+    class Status(val status: String, val reason: String? = null)
+
+    @Serializable
+    class Details(val title: String, val author: String, val lengthSeconds: Long, val isLive: Boolean = false)
+
+    @Serializable
+    class Streams(val adaptiveFormats: List<Format> = emptyList())
+}
+
+@Serializable
+private class Format(
+    val itag: Int,
+    val mimeType: String,
+    val bitrate: Int,
+    val url: String? = null,
+    val initRange: Range? = null,
+    val indexRange: Range? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+    val fps: Int? = null,
+    val audioSampleRate: Int? = null,
+    val audioTrack: AudioTrack? = null,
+    val isDrc: Boolean = false,
+    val colorInfo: Color? = null,
+) {
+    val codecs get() = mimeType.substringAfter("codecs=\"").substringBefore('"')
+    val isHdr get() = colorInfo?.transferCharacteristics in HDR
+
+    @Serializable
+    class Range(val start: Long, val end: Long) {
+        override fun toString() = "$start-$end"
+    }
+
+    @Serializable
+    class AudioTrack(val audioIsDefault: Boolean = false)
+
+    @Serializable
+    class Color(val transferCharacteristics: String? = null)
+}
+
+private val HDR = setOf("COLOR_TRANSFER_CHARACTERISTICS_SMPTEST2084", "COLOR_TRANSFER_CHARACTERISTICS_ARIB_STD_B67")
