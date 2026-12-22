@@ -10,9 +10,12 @@ import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
+import java.util.regex.Pattern
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+
+private val LENGTH = Pattern.compile("[\\d:]+")
 
 @RunWith(AndroidJUnit4::class)
 class ScrollBenchmark {
@@ -33,7 +36,7 @@ class ScrollBenchmark {
             field.click()
             field.text = "big buck bunny"
             device.pressEnter()
-            check(device.wait(Until.hasObject(By.textContains("Blender")), 15_000)) { "No results" }
+            check(device.wait(Until.hasObject(By.pkg(APP).text(LENGTH)), 15_000)) { "No results" }
             device.waitForIdle()
         },
     ) {
