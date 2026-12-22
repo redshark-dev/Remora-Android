@@ -11,7 +11,6 @@ import android.view.SurfaceView
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
-import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -49,7 +48,7 @@ fun flips(pull: Float, velocity: Float) = velocity > FLICK || pull > 0.5f && vel
 
 private const val FLICK = 480
 
-/** Where the picture lies: `turn` runs from the player (0) to fullscreen (1), `pull` is how far a finger zoomed the player, up to 1 where it touches the upper edge. */
+/** Where the picture lies: `turn` runs from the player (0) to fullscreen (1), `pull` is how far a finger zoomed the player, up to 1 where it touches the upper edge, `drop` how far it moved fullscreen down, up to 1 at `room`. */
 class Fullscreen(private val activity: Activity, private val scope: CoroutineScope) {
     var on by mutableStateOf(false)
         private set
@@ -59,15 +58,18 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         private set
     var pull by mutableFloatStateOf(0f)
         private set
+    private var drop by mutableFloatStateOf(0f)
     var still by mutableStateOf<ImageBitmap?>(null)
         private set
     var window by mutableStateOf(IntSize.Zero)
     var ratio = 16f / 9
     var top = 0f
+    var playing = false
     var surface: SurfaceView? = null
     private var side = 1
     private var held = 0
     private var touch: Job? = null
+    private var ignored = false
 
     private val sensor = object : OrientationEventListener(activity) {
         override fun onOrientationChanged(degrees: Int) {
@@ -123,50 +125,48 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         repeat(3) { withFrameNanos {} }
     }
 
-    fun grab() {
-        if (moving) return
-        touch?.cancel()
-        if (on && turns && still == null) touch = scope.launch { still = copy() }
+    val room get() = window.height / 4f
+    val shift get() = drop * turn * room
+
+    /** A swipe from the upper edge of fullscreen belongs to the status bar. */
+    fun grab(fromTop: Float) {
+        ignored = moving || on && fromTop < EDGE * activity.resources.displayMetrics.density
+        if (!ignored) touch?.cancel()
     }
 
     fun drag(by: Float) {
-        if (moving) return
-        if (on) turn = (turn - by).coerceIn(0f, 1f) else pull = (pull - by).coerceIn(0f, 1f)
+        if (ignored || moving) return
+        if (on) drop = (drop + by).coerceIn(0f, 1f) else pull = (pull - by).coerceIn(0f, 1f)
     }
 
     fun release(velocity: Float, reach: Float) {
-        if (moving) return
+        if (ignored || moving) return
         val forward = (if (on) velocity else -velocity) / activity.resources.displayMetrics.density
-        val speed = -velocity / reach
-        if (flips(if (on) 1 - turn else pull, forward)) return if (on) toggle(speed, LET_GO) else toggle()
-        touch?.cancel()
+        if (flips(if (on) drop else pull, forward)) return toggle()
         touch = scope.launch {
-            if (on) {
-                animate(turn, 1f, speed, LET_GO) { value, _ -> turn = value.coerceIn(0f, 1f) }
-                still = null
-            } else animate(pull, 0f, speed, LET_GO) { value, _ -> pull = value }
+            if (on) animate(drop, 0f, velocity / reach, LET_GO) { value, _ -> drop = value }
+            else animate(pull, 0f, -velocity / reach, LET_GO) { value, _ -> pull = value }
         }
     }
 
-    fun toggle() = toggle(0f, tween(SPIN, easing = FastOutSlowInEasing))
-
-    private fun toggle(speed: Float, spec: AnimationSpec<Float>) {
+    fun toggle() {
         if (moving) return
         moving = true
         touch?.cancel()
         scope.launch {
             try {
-                move(!on, speed, spec)
+                move(!on)
             } finally {
                 still = null
                 pull = 0f
+                drop = 0f
                 turn = if (on) 1f else 0f
                 moving = false
             }
         }
     }
 
-    private suspend fun move(to: Boolean, speed: Float, spec: AnimationSpec<Float>) {
+    private suspend fun move(to: Boolean) {
         val end = if (to) 1f else 0f
         val bars = activity.window.insetsController
         if (to) {
@@ -174,11 +174,18 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
             bars?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             bars?.hide(WindowInsets.Type.systemBars())
         }
-        suspend fun spin() = animate(turn, end, speed, spec) { value, _ -> turn = value.coerceIn(0f, 1f) }
+        suspend fun spin() = animate(turn, end, animationSpec = tween(SPIN, easing = FastOutSlowInEasing)) { value, _ -> turn = value }
         if (turns) {
-            still = still ?: copy()
+            still = copy()
+            val live = scope.launch {
+                while (playing) {
+                    withFrameNanos {}
+                    still = copy() ?: still
+                }
+            }
             if (still != null) spin()
             rotate(to)
+            live.cancel()
         } else {
             on = to
             spin()
@@ -188,7 +195,8 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
 
     private suspend fun copy(): ImageBitmap? {
         val view = surface?.takeIf { it.holder.surface.isValid && it.width > 0 } ?: return null
-        val bitmap = createBitmap(view.width, view.height)
+        val width = minOf(view.width, window.width, window.height)
+        val bitmap = createBitmap(width, width * view.height / view.width)
         return suspendCancellableCoroutine { done ->
             PixelCopy.request(view, bitmap, { done.resume(if (it == PixelCopy.SUCCESS) bitmap.asImageBitmap() else null) }, Handler(Looper.getMainLooper()))
         }
@@ -197,8 +205,8 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
     fun picture(inline: Rect): Rect {
         val full = fit(Size(window.width.toFloat(), window.height.toFloat()), ratio)
         return when {
-            !turns -> lerp(zoomed(inline), full, turn)
-            window.width > window.height -> full
+            !turns -> lerp(zoomed(inline), full, turn).translate(0f, shift)
+            window.width > window.height -> full.translate(0f, shift)
             else -> zoomed(inline)
         }
     }
@@ -210,6 +218,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
 
     private companion object {
         const val SPIN = 320
+        const val EDGE = 48
         val LET_GO = spring(stiffness = 600f, visibilityThreshold = 0.005f)
     }
 }

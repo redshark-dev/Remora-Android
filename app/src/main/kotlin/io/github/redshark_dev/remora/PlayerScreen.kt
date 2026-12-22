@@ -132,6 +132,7 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
             fullscreen.window = window
             fullscreen.ratio = ratio
             fullscreen.top = top
+            fullscreen.playing = playing
         }
         LaunchedEffect(ratio, window) { fullscreen.orient() }
         val full = fit(Size(window.width.toFloat(), window.height.toFloat()), ratio)
@@ -173,7 +174,8 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                     val turn = if (sideways && still == null) 1f else fullscreen.turn
                     val from = fullscreen.zoomed(inline)
                     val to = fit(if (fullscreen.turns) Size(this.size.height, this.size.width) else this.size, ratio)
-                    val centre = lerp(from.center, center, turn)
+                    val down = if (fullscreen.turns) Offset(-fullscreen.degrees / 90, 0f) else Offset(0f, 1f)
+                    val centre = lerp(from.center, center, turn) + down * fullscreen.shift
                     val shown = lerp(from.size, to.size, turn)
                     val corner = Offset(-shown.width / 2, -shown.height / 2)
                     withTransform({
@@ -203,14 +205,14 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
         }
 
         if (inPictureInPicture) return@BoxWithConstraints
-        val reach = with(density) { if (fullscreen.on) 240.dp.toPx() else inline.top.coerceAtLeast(24.dp.toPx()) }
+        val reach = with(density) { if (fullscreen.on) fullscreen.room else inline.top.coerceAtLeast(24.dp.toPx()) }
         val stage = if (fullscreen.on) Modifier.fillMaxSize()
         else with(density) { Modifier.offset { inline.topLeft.round() }.size(inline.width.toDp(), inline.height.toDp()) }
         Box(
             stage.draggable(
                 rememberDraggableState { fullscreen.drag(it / reach) },
                 Orientation.Vertical,
-                onDragStarted = { fullscreen.grab() },
+                onDragStarted = { fullscreen.grab(it.y) },
                 onDragStopped = { fullscreen.release(it, reach) },
             ),
         ) {
@@ -222,6 +224,7 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                     transformOrigin = TransformOrigin(0.5f, 1f)
                     scaleX = zoom
                     scaleY = zoom
+                    translationY = fullscreen.shift
                     alpha = settled.value * (if (fullscreen.on) 3 * fullscreen.turn - 2 else 1 - 3 * fullscreen.turn).coerceAtLeast(0f)
                 },
             ) { PlayerControls(playback, playing, loading, ended, controls, fullscreen) }
