@@ -15,6 +15,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -22,9 +23,11 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource.HttpDataSourceException
 import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import androidx.media3.datasource.HttpEngineDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
 import io.github.redshark_dev.remora.youtube.Unplayable
@@ -59,13 +62,11 @@ class Playback(private val app: Remora) : Player.Listener {
     private val httpThreads = Executors.newCachedThreadPool()
 
     @SuppressLint("NewApi")
-    private val streams = DashMediaSource.Factory(
-        if (http != null) {
-            HttpEngineDataSource.Factory(http, httpThreads).setUserAgent(YouTube.USER_AGENT).setConnectionTimeoutMs(CONNECT_TIMEOUT_MS)
-        } else {
-            DefaultHttpDataSource.Factory().setUserAgent(YouTube.USER_AGENT).setConnectTimeoutMs(CONNECT_TIMEOUT_MS)
-        },
-    ).setLoadErrorHandlingPolicy(StreamErrors)
+    private val streams = if (http != null) {
+        HttpEngineDataSource.Factory(http, httpThreads).setUserAgent(YouTube.USER_AGENT).setConnectionTimeoutMs(CONNECT_TIMEOUT_MS)
+    } else {
+        DefaultHttpDataSource.Factory().setUserAgent(YouTube.USER_AGENT).setConnectTimeoutMs(CONNECT_TIMEOUT_MS)
+    }
 
     val player = ExoPlayer.Builder(app)
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
@@ -82,6 +83,11 @@ class Playback(private val app: Remora) : Player.Listener {
 
     init {
         player.addListener(this)
+        scope.launch(Dispatchers.IO) {
+            // Choosing the formats of the first video would otherwise wait for these lists.
+            listOf(MimeTypes.VIDEO_VP9, MimeTypes.VIDEO_AV1, MimeTypes.VIDEO_H264, MimeTypes.AUDIO_OPUS, MimeTypes.AUDIO_AAC)
+                .forEach { MediaCodecUtil.warmDecoderInfoCache(it, false, false) }
+        }
         scope.launch(Dispatchers.IO) {
             try {
                 youtube.visitor()
@@ -115,10 +121,12 @@ class Playback(private val app: Remora) : Player.Listener {
     private fun load(id: String, position: Long) {
         error = null
         loading?.cancel()
-        loading = scope.launch {
+        loading = scope.launch(Dispatchers.Main.immediate) {
             try {
-                val loaded = withContext(Dispatchers.IO) { youtube.video(id) }
-                val manifest = DashManifestParser().parse(Uri.EMPTY, loaded.dash.byteInputStream())
+                val (loaded, manifest) = withContext(Dispatchers.IO) {
+                    val loaded = youtube.video(id)
+                    loaded to DashManifestParser().parse(Uri.EMPTY, loaded.dash.byteInputStream())
+                }
                 video = loaded
                 val metadata = MediaMetadata.Builder()
                     .setTitle(loaded.title)
@@ -126,7 +134,7 @@ class Playback(private val app: Remora) : Player.Listener {
                     .setArtworkUri(loaded.thumbnail?.let(Uri::parse))
                     .build()
                 val item = MediaItem.Builder().setMediaId(id).setMediaMetadata(metadata).build()
-                player.setMediaSource(streams.createMediaSource(manifest, item), position)
+                player.setMediaSource(source(loaded).createMediaSource(manifest, item), position)
                 player.prepare()
             } catch (e: Unplayable) {
                 error = e.message
@@ -135,6 +143,12 @@ class Playback(private val app: Remora) : Player.Listener {
             }
         }
     }
+
+    private fun source(video: Video) = DashMediaSource.Factory(
+        ResolvingDataSource.Factory(streams) {
+            it.withUri(it.uri.buildUpon().authority(video.server(it.uri.host!!)).build())
+        },
+    ).setLoadErrorHandlingPolicy(StreamErrors)
 
     private fun loadVideoWhileVisible() {
         if (!visible && !player.isPlaying) return

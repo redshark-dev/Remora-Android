@@ -7,6 +7,7 @@ import java.net.URL
 import java.net.URLConnection
 import java.net.URLEncoder
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -16,7 +17,21 @@ import kotlinx.serialization.json.putJsonObject
 
 class Unplayable(reason: String) : Exception(reason)
 
-class Video(val title: String, val author: String, val thumbnail: String?, val dash: String)
+class Video(
+    val title: String,
+    val author: String,
+    val thumbnail: String?,
+    val dash: String,
+    private val assigned: String,
+    private val fastest: Future<String>,
+) {
+    /** Trades the assigned server for the first that answered, and back, so every server stays reachable as a fallback. Blocks until one answered. */
+    fun server(host: String) = when (host) {
+        assigned -> fastest.get()
+        fastest.get() -> assigned
+        else -> host
+    }
+}
 
 /** All calls block. */
 class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection) {
@@ -55,7 +70,7 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
         return suggestionsIn(answer("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=en&oe=utf-8&q=$query"))
     }
 
-    private fun firstToAnswer(servers: List<String>): String {
+    private fun firstToAnswer(servers: List<String>): Future<String> {
         val first = CompletableFuture<String>()
         servers.forEach { server ->
             thread(isDaemon = true) {
@@ -70,7 +85,7 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
                 }
             }
         }
-        return first.completeOnTimeout(servers.first(), SERVER_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS).get()
+        return first.completeOnTimeout(servers.first(), SERVER_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
     }
 
     private fun post(

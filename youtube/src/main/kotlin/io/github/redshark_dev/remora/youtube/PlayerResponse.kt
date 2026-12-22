@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora.youtube
 
 import java.net.URI
 import java.net.URLDecoder
+import java.util.concurrent.Future
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -15,7 +16,7 @@ fun videoId(text: String) = videoLink.find(text)?.groupValues?.get(1)
 internal fun visitorIn(response: String) =
     json.decodeFromString<VisitorResponse>(response).responseContext.visitorData
 
-internal fun videoIn(response: String, pickServer: (List<String>) -> String = { it.first() }): Video {
+internal fun videoIn(response: String, firstToAnswer: (List<String>) -> Future<String>): Video {
     val player = json.decodeFromString<PlayerResponse>(response)
     val details = player.videoDetails
     if (player.playabilityStatus.status != "OK" || details == null) {
@@ -27,11 +28,13 @@ internal fun videoIn(response: String, pickServer: (List<String>) -> String = { 
             !it.isHdr && !it.isDrc && it.audioTrack?.audioIsDefault != false
     }
     if (formats.isEmpty()) throw Unplayable("YouTube sent no stream this app can play")
-    val dash = dash(formats, details.lengthSeconds, pickServer(servers(formats[0].url!!)))
-    return Video(details.title, details.author, details.thumbnail.thumbnails.maxByOrNull { it.width }?.url, dash)
+    val servers = servers(formats[0].url!!)
+    val fastest = firstToAnswer(servers)
+    val thumbnail = details.thumbnail.thumbnails.maxByOrNull { it.width }?.url
+    return Video(details.title, details.author, thumbnail, dash(formats, details.lengthSeconds), servers.first(), fastest)
 }
 
-private fun dash(formats: List<Format>, seconds: Long, server: String) = buildString {
+private fun dash(formats: List<Format>, seconds: Long) = buildString {
     append("""<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:dvb="urn:dvb:dash:dash-extensions:2014-1" """)
     append("""type="static" mediaPresentationDuration="PT${seconds}S" minBufferTime="PT1S"><Period>""")
     formats.groupBy { it.mimeType.substringBefore('.') }.values.forEach { set ->
@@ -42,7 +45,7 @@ private fun dash(formats: List<Format>, seconds: Long, server: String) = buildSt
             format.audioSampleRate?.let { append(""" audioSamplingRate="$it"""") }
             append('>')
             val assigned = URI(format.url!!).host
-            servers(format.url).sortedByDescending { it == server }.forEachIndexed { i, host ->
+            servers(format.url).forEachIndexed { i, host ->
                 val url = format.url.replaceFirst(assigned, host).replace("&", "&amp;")
                 append("""<BaseURL serviceLocation="$host" dvb:priority="${i + 1}">$url</BaseURL>""")
             }

@@ -1,0 +1,6 @@
+HSPLio/github/redshark_dev/remora/**->**(**)**
+HSPLandroidx/media3/**->**(**)**
+HSPLkotlinx/serialization/**->**(**)**
+Lio/github/redshark_dev/remora/**;
+Landroidx/media3/**;
+Lkotlinx/serialization/**;
