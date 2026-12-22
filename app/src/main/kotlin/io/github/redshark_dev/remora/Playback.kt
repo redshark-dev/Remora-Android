@@ -1,16 +1,12 @@
 package io.github.redshark_dev.remora
 
 import android.annotation.SuppressLint
-import android.app.Application
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.net.Uri
-import android.net.http.HttpEngine
-import android.os.Build
 import android.os.IBinder
-import android.os.ext.SdkExtensions
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(UnstableApi::class)
-class Playback(private val app: Application) : Player.Listener {
+class Playback(private val app: Remora) : Player.Listener {
     var id by mutableStateOf<String?>(null)
         private set
     var video by mutableStateOf<Video?>(null)
@@ -58,12 +54,9 @@ class Playback(private val app: Application) : Player.Listener {
         }
 
     private val scope = MainScope()
-    private val http =
-        if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7) HttpEngine.Builder(app).setEnableBrotli(true).build() else null
+    private val http = app.http
+    private val youtube = app.youtube
     private val httpThreads = Executors.newCachedThreadPool()
-
-    @SuppressLint("NewApi")
-    private val youtube = YouTube { http?.openConnection(it) ?: it.openConnection() }
 
     @SuppressLint("NewApi")
     private val streams = DashMediaSource.Factory(
@@ -101,8 +94,6 @@ class Playback(private val app: Application) : Player.Listener {
     fun open(id: String) {
         close()
         this.id = id
-        // Bound, not started: a video that finishes loading after the app was left must not start a service.
-        app.bindService(Intent(app, PlaybackService::class.java), service, Context.BIND_AUTO_CREATE)
         player.playWhenReady = true
         load(id, 0)
     }
@@ -151,7 +142,12 @@ class Playback(private val app: Application) : Player.Listener {
             player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !visible).build()
     }
 
-    override fun onIsPlayingChanged(isPlaying: Boolean) = loadVideoWhileVisible()
+    override fun onIsPlayingChanged(isPlaying: Boolean) {
+        loadVideoWhileVisible()
+        // Bound, not started: a video that finishes loading after the app was left must not start a service.
+        // Not earlier: creating the session delays the first picture.
+        if (isPlaying) app.bindService(Intent(app, PlaybackService::class.java), service, Context.BIND_AUTO_CREATE)
+    }
 
     override fun onPlayerErrorChanged(error: PlaybackException?) {
         if (error == null) {

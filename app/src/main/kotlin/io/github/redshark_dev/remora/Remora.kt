@@ -1,7 +1,30 @@
 package io.github.redshark_dev.remora
 
+import android.annotation.SuppressLint
 import android.app.Application
+import android.net.http.HttpEngine
+import android.os.Build
+import android.os.ext.SdkExtensions
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.annotation.ExperimentalCoilApi
+import coil3.network.NetworkFetcher
+import io.github.redshark_dev.remora.youtube.YouTube
+import java.net.URL
 
-class Remora : Application() {
+class Remora : Application(), SingletonImageLoader.Factory {
+    val http by lazy {
+        if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7) HttpEngine.Builder(this).setEnableBrotli(true).build() else null
+    }
+    val youtube by lazy { YouTube(::connect) }
     val playback by lazy { Playback(this) }
+
+    @OptIn(ExperimentalCoilApi::class)
+    override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context)
+        .components { add(NetworkFetcher.Factory({ ImageClient(::connect) })) }
+        .build()
+
+    @SuppressLint("NewApi")
+    private fun connect(url: URL) = http?.openConnection(url) ?: url.openConnection()
 }

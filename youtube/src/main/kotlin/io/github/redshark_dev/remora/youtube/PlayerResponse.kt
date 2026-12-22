@@ -5,7 +5,7 @@ import java.net.URLDecoder
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-private val json = Json { ignoreUnknownKeys = true }
+internal val json = Json { ignoreUnknownKeys = true }
 
 private val videoLink = Regex("""(?:[?&]v=|youtu\.be/|youtube\.com/(?:shorts|live|embed)/)([\w-]{11})(?![\w-])""")
 
