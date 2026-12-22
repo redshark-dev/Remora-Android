@@ -7,6 +7,9 @@ media3 = "1.11.2"
 [libraries]
 activity-compose = "androidx.activity:activity-compose:1.13.1"
 benchmark-macro = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }
+coil = "io.coil-kt.coil3:coil-compose:3.7.0"
+coil-network = "io.coil-kt.coil3:coil-network-core:3.7.0"
+coroutines-test = "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2"
 compose-bom = "androidx.compose:compose-bom:2026.12.00"
 compose-foundation = { module = "androidx.compose.foundation:foundation" }
 media3-dash = { module = "androidx.media3:media3-exoplayer-dash", version.ref = "media3" }

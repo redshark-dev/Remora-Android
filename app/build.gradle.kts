@@ -43,10 +43,15 @@ kotlin {
 dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
+    implementation(libs.coil)
+    implementation(libs.coil.network)
     implementation(libs.compose.foundation)
     implementation(libs.media3.dash)
     implementation(libs.media3.exoplayer)
     implementation(libs.profileinstaller)
+    implementation(libs.serialization.json)
     implementation(project(":youtube"))
+    testImplementation(kotlin("test-junit"))
+    testImplementation(libs.coroutines.test)
     baselineProfile(project(":benchmark"))
 }
