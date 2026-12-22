@@ -118,14 +118,14 @@ private fun MacrobenchmarkScope.search() {
     if (packageName == FLOW) find(By.desc(Pattern.compile("Search|Suche"))).click()
     val field = find(By.clazz("android.widget.EditText"))
     field.click()
-    field.text = "big buck bunny"
+    field.text = "big buck bunny 60fps 4k"
     device.pressEnter()
     result()
     device.waitForIdle()
 }
 
 private fun MacrobenchmarkScope.result() =
-    find(By.clazz("android.widget.TextView").text(Pattern.compile("Big Buck Bunny.*60fps.*", Pattern.CASE_INSENSITIVE)))
+    find(By.clazz("android.widget.TextView").textStartsWith("Big Buck Bunny 60fps 4K"))
 
 private fun MacrobenchmarkScope.find(selector: BySelector): UiObject2 =
     checkNotNull(device.wait(Until.findObject(selector), 15_000)) { "$selector is not on the screen" }

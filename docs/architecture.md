@@ -6,6 +6,16 @@ Every frame arrives on time at the display's highest refresh rate, and a tapped 
 Flow is the baseline: we compare release builds on the same phone.
 `Comparison` in `benchmark` measures both apps. Its numbers count only while `adb shell dumpsys thermalservice` reports status 0: a hot phone runs its fast cores slower.
 
+Targets on a Galaxy A71 (60 Hz, Android 13) with 10 iterations, set from Flow 3.0.5:
+
+| Measured | Flow | Target |
+|---|---|---|
+| Cold start to first frame, median | 800 ms | 400 ms |
+| Link to first video frame, median | 842 ms | 600 ms |
+| Tap in the results to first video frame, median | 692 ms | 500 ms |
+| Scrolling the results, P99 past the frame deadline | 13 ms | 0 ms |
+| Dragging to the mini player, P99 past the frame deadline | 24 ms | 0 ms |
+
 ## Name
 
 The app is Remora, after the fish that travels attached to sharks. App stores show "Remora Player", because small apps called Remora exist.
