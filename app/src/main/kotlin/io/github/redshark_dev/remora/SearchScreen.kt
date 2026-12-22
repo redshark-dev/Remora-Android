@@ -8,11 +8,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -66,6 +69,7 @@ import kotlinx.coroutines.flow.filterNotNull
 
 private const val LOAD_AHEAD = 10
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(search: Search, open: (String) -> Unit) {
     val colours = systemColours()
@@ -81,6 +85,8 @@ fun SearchScreen(search: Search, open: (String) -> Unit) {
         search.search(query)
     }
 
+    val keyboard = WindowInsets.isImeVisible
+    LaunchedEffect(keyboard) { if (!keyboard) focus.clearFocus() }
     BackHandler(typing) { focus.clearFocus() }
     Column(Modifier.fillMaxSize().background(colours.background).safeDrawingPadding()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
