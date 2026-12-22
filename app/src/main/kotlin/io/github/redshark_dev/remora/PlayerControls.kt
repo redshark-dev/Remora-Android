@@ -164,7 +164,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, wanted: Boolea
     val failed = playback.error
     AnimatedVisibility(shown && failed == null, Modifier.matchParentSize(), fadeIn(), fadeOut()) {
         val rest by animateFloatAsState(if (scrubbing) 0f else 1f)
-        Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.5f * rest) }.then(if (fullscreen.on) Modifier.safeDrawingPadding() else Modifier)) {
+        Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.5f * rest) }) {
             if (!loading) {
                 IconButton(
                     if (playing) R.drawable.ic_pause else R.drawable.ic_play,
@@ -180,7 +180,11 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, wanted: Boolea
                 if (fullscreen.on) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen,
                 stringResource(if (fullscreen.on) R.string.leave_fullscreen else R.string.fullscreen),
                 24,
-                Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = if (fullscreen.on) 40.dp else 8.dp).graphicsLayer { alpha = rest },
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .then(if (fullscreen.on) Modifier.safeDrawingPadding().padding(bottom = 32.dp) else Modifier)
+                    .padding(end = 4.dp, bottom = 8.dp)
+                    .graphicsLayer { alpha = rest },
                 fullscreen::toggle,
             )
         }
