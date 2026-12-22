@@ -103,7 +103,7 @@ class Comparison {
         // Every other mode uninstalls the app on Android 13, and its data with it.
         compilationMode = CompilationMode.Ignore(),
         startupMode = startup,
-        iterations = 10,
+        iterations = 5,
         setupBlock = {
             killProcess()
             pressHome()

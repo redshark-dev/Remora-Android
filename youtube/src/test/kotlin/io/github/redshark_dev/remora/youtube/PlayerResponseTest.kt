@@ -1,5 +1,6 @@
 package io.github.redshark_dev.remora.youtube
 
+import java.util.concurrent.CompletableFuture
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -59,6 +60,8 @@ class PlayerResponseTest {
         assertEquals("This video is private", assertFailsWith<Unplayable> { videoIn(refusal) }.message)
         assertFailsWith<Unplayable> { videoIn(response()) }
     }
+
+    private fun videoIn(response: String) = videoIn(response) { CompletableFuture.completedFuture(it.first()) }
 
     private fun response(vararg formats: String) =
         """{"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"T","author":"A","lengthSeconds":"313","thumbnail":{"thumbnails":[

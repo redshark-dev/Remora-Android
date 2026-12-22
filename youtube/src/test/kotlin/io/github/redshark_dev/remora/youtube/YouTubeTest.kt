@@ -23,8 +23,10 @@ class YouTubeTest {
                 override fun getInputStream() = (if (url.path.endsWith("visitor_id")) VISITOR else PLAYER).byteInputStream()
             }
         }
-        val servers = Regex("""serviceLocation="([^"]+)"""").findAll(youtube.video("aqz-KE-bpKQ").dash).map { it.groupValues[1] }
-        assertEquals(listOf("rr5---sn-b.googlevideo.com", "rr2---sn-a.googlevideo.com"), servers.toList())
+        val video = youtube.video("aqz-KE-bpKQ")
+        assertEquals("rr5---sn-b.googlevideo.com", video.server("rr2---sn-a.googlevideo.com"))
+        assertEquals("rr2---sn-a.googlevideo.com", video.server("rr5---sn-b.googlevideo.com"))
+        assertEquals("rr5---sn-c.googlevideo.com", video.server("rr5---sn-c.googlevideo.com"))
         done.countDown()
     }
 
