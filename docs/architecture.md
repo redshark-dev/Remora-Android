@@ -25,6 +25,8 @@ Flow always means the [upstream app](https://github.com/Flow-Tube/Flow).
 ## Scope
 
 - The first version plays videos only: search, player, mini player, background playback, subscriptions. Music comes after that feels perfect.
+- After that comes everything Flow offers (#34). The plan for each feature is signed off in its issue before any code.
+- Shorts show up like other videos. A setting will hide them (#35).
 - Never a Google account. Subscriptions, history and playlists live on the device.
 - Sync comes later, through a server people host themselves. Records therefore get IDs that are unique across devices from the start.
 - Android 13 is the minimum. It has to run perfectly there, not just start.
@@ -49,6 +51,7 @@ A new module needs a reason such as build time or a platform boundary.
 | Search | The same client, without a visitor ID | It is answered without one, so a search never waits for a second request |
 | Network | `HttpEngine`, the Cronet built into Android | HTTP/3 and connection reuse without shipping Cronet; phones without it use `HttpURLConnection` |
 | Images | Coil | |
+| New videos | The RSS feed of each channel | About 20 KB instead of 430 KB for the channel page, with exact dates, but only the last 15 uploads and no durations |
 | Storage | Room | |
 
 ## Own code or dependency
