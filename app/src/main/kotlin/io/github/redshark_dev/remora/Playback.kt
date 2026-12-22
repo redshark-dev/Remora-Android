@@ -2,18 +2,23 @@ package io.github.redshark_dev.remora
 
 import android.annotation.SuppressLint
 import android.app.Application
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
 import android.net.Uri
 import android.net.http.HttpEngine
 import android.os.Build
+import android.os.IBinder
 import android.os.ext.SdkExtensions
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -33,11 +38,12 @@ import java.io.IOException
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(UnstableApi::class)
-class Playback(app: Application) : AndroidViewModel(app), Player.Listener {
+class Playback(private val app: Application) : Player.Listener {
     var id by mutableStateOf<String?>(null)
         private set
     var video by mutableStateOf<Video?>(null)
@@ -45,6 +51,13 @@ class Playback(app: Application) : AndroidViewModel(app), Player.Listener {
     var error by mutableStateOf<String?>(null)
         private set
 
+    var visible = false
+        set(value) {
+            field = value
+            loadVideoWhileVisible()
+        }
+
+    private val scope = MainScope()
     private val http =
         if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7) HttpEngine.Builder(app).setEnableBrotli(true).build() else null
     private val httpThreads = Executors.newCachedThreadPool()
@@ -64,14 +77,19 @@ class Playback(app: Application) : AndroidViewModel(app), Player.Listener {
     val player = ExoPlayer.Builder(app)
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .setHandleAudioBecomingNoisy(true)
+        .setWakeMode(C.WAKE_MODE_NETWORK)
         .build()
 
+    private val service = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) = Unit
+        override fun onServiceDisconnected(name: ComponentName) = Unit
+    }
     private var loading: Job? = null
     private var refusedAt = -1L
 
     init {
         player.addListener(this)
-        viewModelScope.launch(Dispatchers.IO) {
+        scope.launch(Dispatchers.IO) {
             try {
                 youtube.visitor()
             } catch (_: IOException) {
@@ -81,13 +99,22 @@ class Playback(app: Application) : AndroidViewModel(app), Player.Listener {
     }
 
     fun open(id: String) {
+        close()
         this.id = id
+        // Bound, not started: a video that finishes loading after the app was left must not start a service.
+        app.bindService(Intent(app, PlaybackService::class.java), service, Context.BIND_AUTO_CREATE)
+        player.playWhenReady = true
+        load(id, 0)
+    }
+
+    fun close() {
+        loading?.cancel()
+        id = null
         video = null
+        error = null
         refusedAt = -1
         player.stop()
         player.clearMediaItems()
-        player.playWhenReady = true
-        load(id, 0)
     }
 
     fun retry() {
@@ -97,22 +124,40 @@ class Playback(app: Application) : AndroidViewModel(app), Player.Listener {
     private fun load(id: String, position: Long) {
         error = null
         loading?.cancel()
-        loading = viewModelScope.launch {
+        loading = scope.launch {
             try {
                 val loaded = withContext(Dispatchers.IO) { youtube.video(id) }
                 val manifest = DashManifestParser().parse(Uri.EMPTY, loaded.dash.byteInputStream())
                 video = loaded
-                player.setMediaSource(streams.createMediaSource(manifest), position)
+                val metadata = MediaMetadata.Builder()
+                    .setTitle(loaded.title)
+                    .setArtist(loaded.author)
+                    .setArtworkUri(loaded.thumbnail?.let(Uri::parse))
+                    .build()
+                val item = MediaItem.Builder().setMediaId(id).setMediaMetadata(metadata).build()
+                player.setMediaSource(streams.createMediaSource(manifest, item), position)
                 player.prepare()
             } catch (e: Unplayable) {
                 error = e.message
             } catch (_: IOException) {
-                error = getApplication<Application>().getString(R.string.no_connection)
+                error = app.getString(R.string.no_connection)
             }
         }
     }
 
-    override fun onPlayerError(error: PlaybackException) {
+    private fun loadVideoWhileVisible() {
+        if (!visible && !player.isPlaying) return
+        player.trackSelectionParameters =
+            player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !visible).build()
+    }
+
+    override fun onIsPlayingChanged(isPlaying: Boolean) = loadVideoWhileVisible()
+
+    override fun onPlayerErrorChanged(error: PlaybackException?) {
+        if (error == null) {
+            this.error = null
+            return
+        }
         val position = player.currentPosition
         val refused = generateSequence<Throwable>(error) { it.cause }.any { it is InvalidResponseCodeException && it.responseCode == 403 }
         if (refused) youtube.forgetVisitor()
@@ -121,15 +166,10 @@ class Playback(app: Application) : AndroidViewModel(app), Player.Listener {
             refusedAt = position
             load(id, position)
         } else {
-            this.error = getApplication<Application>().getString(
+            this.error = app.getString(
                 if (error.errorCode in 2000..2999) R.string.no_connection else R.string.playback_failed,
             )
         }
-    }
-
-    override fun onCleared() {
-        player.release()
-        httpThreads.shutdown()
     }
 
     private object StreamErrors : DefaultLoadErrorHandlingPolicy() {

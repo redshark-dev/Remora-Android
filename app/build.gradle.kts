@@ -46,6 +46,7 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.media3.dash)
     implementation(libs.media3.exoplayer)
+    implementation(libs.media3.session)
     implementation(libs.profileinstaller)
     implementation(project(":youtube"))
     baselineProfile(project(":benchmark"))

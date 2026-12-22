@@ -15,7 +15,7 @@ import kotlinx.serialization.json.putJsonObject
 
 class Unplayable(reason: String) : Exception(reason)
 
-class Video(val title: String, val author: String, val dash: String)
+class Video(val title: String, val author: String, val thumbnail: String?, val dash: String)
 
 /** All calls block. */
 class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection) {

@@ -33,6 +33,8 @@ A new module needs a reason such as build time or a platform boundary.
 | UI | Compose Foundation with our own components, no Material | Gestures and animations run without a bridge to another runtime; the look is [our own](design.md) |
 | Video | Media3 on a `SurfaceView` | The display hardware can compose the video: less battery, HDR |
 | Streams | Direct URLs from YouTube's visionOS client, played as DASH | The one client found that needs no SABR, token or signature, so a video starts after a single request |
+| Background | The player belongs to the process, a `MediaSessionService` shows it to the system | Playback outlives the screen, and the UI talks to the player without IPC |
+| Leaving the app | Home shows picture-in-picture, everything else plays on as sound | Closing the small window means stop, so it pauses. Without a visible picture no video is loaded |
 | Network | `HttpEngine`, the Cronet built into Android | HTTP/3 and connection reuse without shipping Cronet; phones without it use `HttpURLConnection` |
 | Images | Coil | |
 | Storage | Room | |
