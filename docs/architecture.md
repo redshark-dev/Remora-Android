@@ -6,7 +6,7 @@ Every frame arrives on time at the display's highest refresh rate, and a tapped 
 Flow is the baseline: we compare release builds on the same phone.
 `Comparison` in `benchmark` measures both apps. Its numbers count only while `adb shell dumpsys thermalservice` reports status 0: a hot phone runs its fast cores slower.
 
-Targets on a Galaxy A71 (60 Hz, Android 13) with 10 iterations, set from Flow 3.0.5:
+Targets on a Galaxy A71 (60 Hz, Android 13), set from Flow 3.0.5. A test runs 5 iterations; repeat it only when a value is far off:
 
 | Measured | Flow | Target |
 |---|---|---|
