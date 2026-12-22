@@ -6,6 +6,8 @@ import android.util.Rational
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -44,20 +46,24 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
+import androidx.compose.ui.unit.roundToIntSize
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.util.lerp
 import androidx.core.graphics.toRect
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
@@ -102,6 +108,11 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
         onDispose { activity.setPictureInPictureParams(params.setAutoEnterEnabled(false).build()) }
     }
 
+    val ended = state == Player.STATE_ENDED
+    val loading = playback.video == null || wanted && state == Player.STATE_BUFFERING
+    val controls = remember { Controls(shown = !wanted) }
+    val dim by animateFloatAsState(if (controls.shown && !controls.scrubbing && playback.error == null) 1f else 0f)
+    val icon = painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
     val scope = rememberCoroutineScope()
     val fullscreen = remember { Fullscreen(activity, scope) }
     DisposableEffect(fullscreen) {
@@ -157,21 +168,23 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                 .graphicsLayer { rotationZ = if (sideways) -fullscreen.degrees else 0f }
                 .drawWithContent {
                     drawContent()
-                    val still = fullscreen.still ?: return@drawWithContent
-                    val turn = fullscreen.turn
+                    val still = fullscreen.still
+                    if (inPictureInPicture || still == null && dim == 0f) return@drawWithContent
+                    val turn = if (sideways && still == null) 1f else fullscreen.turn
                     val from = fullscreen.zoomed(inline)
-                    val to = fit(Size(this.size.height, this.size.width), ratio)
+                    val to = fit(if (fullscreen.turns) Size(this.size.height, this.size.width) else this.size, ratio)
                     val centre = lerp(from.center, center, turn)
                     val shown = lerp(from.size, to.size, turn)
+                    val corner = Offset(-shown.width / 2, -shown.height / 2)
                     withTransform({
                         translate(centre.x, centre.y)
-                        rotate(fullscreen.degrees * turn, Offset.Zero)
+                        if (fullscreen.turns) rotate(fullscreen.degrees * turn, Offset.Zero)
                     }) {
-                        drawImage(
-                            still,
-                            dstOffset = IntOffset((-shown.width / 2).roundToInt(), (-shown.height / 2).roundToInt()),
-                            dstSize = IntSize(shown.width.roundToInt(), shown.height.roundToInt()),
-                        )
+                        still?.let { drawImage(it, dstOffset = corner.round(), dstSize = shown.roundToIntSize()) }
+                        drawRect(Color.Black, corner, shown, alpha = 0.5f * dim)
+                        val zoom = lerp(from.width / inline.width, 1f, turn)
+                        val side = 40.dp.toPx() * zoom
+                        if (!loading) translate(-side / 2, -side / 2) { with(icon) { draw(Size(side, side), dim) } }
                     }
                 },
         ) {
@@ -201,15 +214,17 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                 onDragStopped = { fullscreen.release(it, reach) },
             ),
         ) {
-            if (!fullscreen.moving) Box(
+            val settled = remember(fullscreen.on) { Animatable(0f) }
+            LaunchedEffect(settled, fullscreen.moving) { if (!fullscreen.moving) settled.animateTo(1f) }
+            Box(
                 Modifier.graphicsLayer {
                     val zoom = if (fullscreen.on) 1f else fullscreen.zoomed(inline).width / inline.width
-                    transformOrigin = TransformOrigin(0.5f, if (fullscreen.on) 0.5f else 1f)
+                    transformOrigin = TransformOrigin(0.5f, 1f)
                     scaleX = zoom
                     scaleY = zoom
-                    alpha = if (fullscreen.on) (3 * fullscreen.turn - 2).coerceAtLeast(0f) else 1f
+                    alpha = settled.value * (if (fullscreen.on) 3 * fullscreen.turn - 2 else 1 - 3 * fullscreen.turn).coerceAtLeast(0f)
                 },
-            ) { PlayerControls(playback, playing, wanted, state, fullscreen) }
+            ) { PlayerControls(playback, playing, loading, ended, controls, fullscreen) }
         }
     }
 }

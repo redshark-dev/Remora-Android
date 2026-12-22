@@ -88,7 +88,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         }
     }
 
-    private val turns get() = turns(ratio)
+    val turns get() = turns(ratio)
     private fun turns(ratio: Float) = ratio > 1 && !activity.isInMultiWindowMode && activity.resources.configuration.smallestScreenWidthDp < 600
     fun sideways(window: IntSize, ratio: Float) = turns(ratio) && window.width > window.height
     val degrees get() = 90f * side

@@ -76,21 +76,23 @@ fun skipTo(position: Long, duration: Long, seconds: Int): Long {
     return if (duration < 0) to else to.coerceAtMost(duration)
 }
 
+/** The dimming and the play icon belong to the picture, so the player draws them and they turn with it. */
+class Controls(shown: Boolean) {
+    var shown by mutableStateOf(shown)
+    var scrubbing by mutableStateOf(false)
+}
+
 @Composable
-fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, wanted: Boolean, state: Int, fullscreen: Fullscreen) {
+fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen) {
     val player = playback.player
-    val ended = state == Player.STATE_ENDED
-    val loading = playback.video == null || wanted && state == Player.STATE_BUFFERING
-    var shown by remember { mutableStateOf(!wanted) }
-    var scrubbing by remember { mutableStateOf(false) }
     var fast by remember { mutableStateOf(false) }
     var skipped by remember { mutableIntStateOf(0) }
-    LaunchedEffect(ended) { if (ended) shown = true }
+    LaunchedEffect(ended) { if (ended) controls.shown = true }
     val accessibility = LocalAccessibilityManager.current
-    LaunchedEffect(shown, playing, scrubbing) {
-        if (shown && playing && !scrubbing) {
+    LaunchedEffect(controls.shown, playing, controls.scrubbing) {
+        if (controls.shown && playing && !controls.scrubbing) {
             delay(accessibility?.calculateRecommendedTimeoutMillis(3_000, containsControls = true) ?: 3_000)
-            shown = false
+            controls.shown = false
         }
     }
     LaunchedEffect(skipped) {
@@ -109,7 +111,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, wanted: Boolea
             .semantics {
                 contentDescription = label
                 onClick {
-                    if (playback.error != null) playback.retry() else shown = !shown
+                    if (playback.error != null) playback.retry() else controls.shown = !controls.shown
                     true
                 }
             }
@@ -131,7 +133,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, wanted: Boolea
                     onLongPress = {
                         if (player.isPlaying) {
                             fast = true
-                            shown = false
+                            controls.shown = false
                             player.setPlaybackSpeed(2f)
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         }
@@ -146,14 +148,14 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, wanted: Boolea
                         when {
                             playback.error != null -> playback.retry()
                             again -> {
-                                shown = false
+                                controls.shown = false
                                 skipped = (if (skipped * side > 0) skipped else 0) + side * SKIP_SECONDS
                                 player.seekTo(skipTo(player.currentPosition, player.duration, side * SKIP_SECONDS))
                             }
-                            side == 0 -> shown = !shown
+                            side == 0 -> controls.shown = !controls.shown
                             else -> toggle = scope.launch {
                                 delay(ViewConfiguration.getDoubleTapTimeout().toLong())
-                                shown = !shown
+                                controls.shown = !controls.shown
                             }
                         }
                     },
@@ -162,34 +164,39 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, wanted: Boolea
     )
 
     val failed = playback.error
-    AnimatedVisibility(shown && failed == null, Modifier.matchParentSize(), fadeIn(), fadeOut()) {
-        val rest by animateFloatAsState(if (scrubbing) 0f else 1f)
-        Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.5f * rest) }) {
+    AnimatedVisibility(controls.shown && failed == null, Modifier.matchParentSize(), fadeIn(), fadeOut()) {
+        val rest by animateFloatAsState(if (controls.scrubbing) 0f else 1f)
+        val button = Modifier.clip(RoundedCornerShape(10.dp))
+        Box(Modifier.fillMaxSize()) {
             if (!loading) {
-                IconButton(
-                    if (playing) R.drawable.ic_pause else R.drawable.ic_play,
-                    stringResource(if (playing) R.string.pause else R.string.play),
-                    40,
-                    Modifier.align(Alignment.Center).graphicsLayer { alpha = rest },
-                ) {
-                    if (ended) player.seekTo(0)
-                    player.playWhenReady = ended || !player.playWhenReady
-                }
+                val action = stringResource(if (playing) R.string.pause else R.string.play)
+                Box(
+                    Modifier.align(Alignment.Center).size(64.dp).then(button).semantics { contentDescription = action }.clickable {
+                        if (ended) player.seekTo(0)
+                        player.playWhenReady = ended || !player.playWhenReady
+                    },
+                )
             }
-            IconButton(
-                if (fullscreen.on) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen,
-                stringResource(if (fullscreen.on) R.string.leave_fullscreen else R.string.fullscreen),
-                24,
+            Box(
                 Modifier
                     .align(Alignment.BottomEnd)
                     .then(if (fullscreen.on) Modifier.safeDrawingPadding().padding(bottom = 32.dp) else Modifier)
                     .padding(end = 4.dp, bottom = 8.dp)
-                    .graphicsLayer { alpha = rest },
-                fullscreen::toggle,
-            )
+                    .graphicsLayer { alpha = rest }
+                    .size(48.dp)
+                    .then(button)
+                    .clickable(onClick = fullscreen::toggle),
+                Alignment.Center,
+            ) {
+                Image(
+                    painterResource(if (fullscreen.on) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen),
+                    stringResource(if (fullscreen.on) R.string.leave_fullscreen else R.string.fullscreen),
+                    Modifier.size(24.dp),
+                )
+            }
         }
     }
-    if (playback.video != null && failed == null && (shown || !fullscreen.on)) Progress(player, playing, shown, fullscreen.on) { scrubbing = it }
+    if (playback.video != null && failed == null && (controls.shown || !fullscreen.on)) Progress(player, playing, controls.shown, fullscreen.on) { controls.scrubbing = it }
 
     val note = when {
         failed != null -> stringResource(R.string.retry, failed)
@@ -215,13 +222,6 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, wanted: Boolea
                 .padding(12.dp, 8.dp),
             TextStyle(Color.White, 16.sp, FontWeight.SemiBold, fontFeatureSettings = "tnum"),
         )
-    }
-}
-
-@Composable
-private fun IconButton(icon: Int, label: String, size: Int, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.size((size + 24).dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick), Alignment.Center) {
-        Image(painterResource(icon), label, Modifier.size(size.dp))
     }
 }
 
