@@ -13,8 +13,6 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.SerializationException
@@ -74,7 +72,6 @@ class Search(private val youtube: YouTube) : ViewModel() {
             return task.await()
         } finally {
             task.cancel()
-            currentCoroutineContext().ensureActive()
         }
     }
 }

@@ -11,10 +11,12 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -32,7 +34,7 @@ class SearchTest {
                 override fun usingProxy() = false
                 override fun getOutputStream() = body
                 override fun getResponseCode() = 200
-                override fun getInputStream() = answer(body.toString()).byteInputStream()
+                override fun getInputStream() = answer("$url $body").byteInputStream()
             }
         },
     )
@@ -45,7 +47,7 @@ class SearchTest {
 
     @Test
     fun `a hanging search neither blocks nor changes the next one`() {
-        val hanging = CountDownLatch(1)
+        val hanging = CountDownLatch(2)
         val release = CountDownLatch(1)
         answer = { request ->
             if ("slow" in request) {
@@ -61,8 +63,11 @@ class SearchTest {
             }
             page("fast")
         }
+        val suggestions = search.viewModelScope.launch { search.suggestions("slow") }
         search.search("slow")
         hanging.await()
+        suggestions.cancel()
+        assertTrue(suggestions.isCompleted)
         search.search("quick")
         val quick = search.viewModelScope.coroutineContext.job.children.last()
         runBlocking { quick.join() }
