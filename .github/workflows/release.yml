@@ -1,0 +1,50 @@
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: build signed apk
+        shell: nix develop -c bash -euo pipefail {0}
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          : "${KEYSTORE:?secret ANDROID_KEYSTORE_BASE64 is missing}"
+          version=${GITHUB_REF_NAME#v}
+          IFS=. read -r major minor patch <<< "$version"
+          code=$((major * 1000000 + minor * 1000 + patch))
+          sed -i "s/versionCode = .*/versionCode = $code/; s/versionName = .*/versionName = \"$version\"/" app/build.gradle.kts
+          base64 -d <<< "$KEYSTORE" > "$RUNNER_TEMP/release.keystore"
+          ./gradlew test :app:assembleRelease \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.keystore" \
+            -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          mv app/build/outputs/apk/release/app-release.apk "remora-$version.apk"
+          tools=$ANDROID_HOME/build-tools/37.0.0
+          "$tools/aapt2" dump badging "remora-$version.apk" | grep -F "versionCode='$code' versionName='$version'"
+          certs=$("$tools/apksigner" verify --print-certs "remora-$version.apk")
+          echo "$certs"
+          ! grep -q "CN=Android Debug" <<< "$certs"
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum remora-*.apk > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" remora-*.apk SHA256SUMS.txt \
+            --title "Remora ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md --generate-notes \
+            --prerelease="$([[ $GITHUB_REF_NAME == v0.* ]] && echo true || echo false)"
