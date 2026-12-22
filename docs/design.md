@@ -57,5 +57,5 @@ What a thumb needs sits at the bottom, so search and mini player never move to t
 - **List:** 16:9 images from edge to edge, title and channel below, 24 dp between videos. The search row stays.
 - **Player:** the video sits at the top with title and channel below. A tap shows the controls on it: play in the centre, time and fullscreen in the lower corners, progress on the lower edge. They leave after 3 s while it plays. A thin progress line stays, except in fullscreen.
 - **Gestures on the video:** double tap on the left or right third jumps 10 s, holding plays at 2×, swiping up opens fullscreen and swiping down leaves it.
-- **Fullscreen:** pulling up zooms the video until it touches the upper edge; title and lower edge stay where they are. Only on release does it turn into landscape, as on an iPhone. Tall videos and large screens grow without turning.
+- **Fullscreen:** pulling up zooms the video until it touches the upper edge; title and lower edge stay where they are. Only on release does it turn into landscape, as on an iPhone. On the way back the picture turns with the finger from the start. Tall videos and large screens grow without turning.
 - **Mini player:** a bar above the search row with video, title, channel, pause and close. It does not float, so it never covers a video in the list.

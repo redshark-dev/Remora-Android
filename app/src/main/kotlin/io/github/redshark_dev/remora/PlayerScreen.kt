@@ -14,12 +14,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -30,8 +34,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -59,6 +65,7 @@ import kotlin.math.roundToInt
 
 private val muted = Color(0xFFA3A3A3)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
     val player = playback.player
@@ -106,15 +113,19 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val density = LocalDensity.current
         val window = IntSize(constraints.maxWidth, constraints.maxHeight)
+        val sideways = fullscreen.sideways(window, ratio)
+        val upright = if (sideways) IntSize(window.height, window.width) else window
+        val safe = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
+        val top = if (sideways) fullscreen.top else safe.getTop(density).toFloat()
         SideEffect {
             fullscreen.window = window
             fullscreen.ratio = ratio
+            fullscreen.top = top
         }
         LaunchedEffect(ratio, window) { fullscreen.orient() }
         val full = fit(Size(window.width.toFloat(), window.height.toFloat()), ratio)
-        val top = WindowInsets.safeDrawing.getTop(density).toFloat()
-        val inline = remember(window, ratio, top) {
-            val room = Size(window.width.toFloat(), window.height - top - with(density) { 120.dp.toPx() })
+        val inline = remember(upright, ratio, top) {
+            val room = Size(upright.width.toFloat(), upright.height - top - with(density) { 120.dp.toPx() })
             val fitted = fit(room, ratio)
             Rect(Offset(fitted.left, top), fitted.size)
         }
@@ -141,58 +152,62 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
             },
         )
 
-        if (!inPictureInPicture && !fullscreen.on) playback.video?.let {
-            Column(
-                Modifier
-                    .offset { IntOffset(0, inline.bottom.roundToInt()) }
-                    .graphicsLayer { alpha = (1 - 3 * fullscreen.turn).coerceAtLeast(0f) }
-                    .padding(16.dp),
-                Arrangement.spacedBy(4.dp),
-            ) {
-                BasicText(it.title, style = TextStyle(Color.White, 18.sp, FontWeight.SemiBold, lineHeight = 23.sp))
-                BasicText(it.author, style = TextStyle(muted, 14.sp, lineHeight = 18.sp))
+        Box(
+            with(density) { Modifier.align(Alignment.Center).requiredSize(upright.width.toDp(), upright.height.toDp()) }
+                .graphicsLayer { rotationZ = if (sideways) -fullscreen.degrees else 0f }
+                .drawWithContent {
+                    drawContent()
+                    val still = fullscreen.still ?: return@drawWithContent
+                    val turn = fullscreen.turn
+                    val from = fullscreen.zoomed(inline)
+                    val to = fit(Size(this.size.height, this.size.width), ratio)
+                    val centre = lerp(from.center, center, turn)
+                    val shown = lerp(from.size, to.size, turn)
+                    withTransform({
+                        translate(centre.x, centre.y)
+                        rotate(fullscreen.degrees * turn, Offset.Zero)
+                    }) {
+                        drawImage(
+                            still,
+                            dstOffset = IntOffset((-shown.width / 2).roundToInt(), (-shown.height / 2).roundToInt()),
+                            dstSize = IntSize(shown.width.roundToInt(), shown.height.roundToInt()),
+                        )
+                    }
+                },
+        ) {
+            if (!inPictureInPicture && (!fullscreen.on || fullscreen.still != null)) playback.video?.let {
+                Column(
+                    Modifier
+                        .offset { IntOffset(0, inline.bottom.roundToInt()) }
+                        .graphicsLayer { alpha = (1 - 3 * fullscreen.turn).coerceAtLeast(0f) }
+                        .padding(16.dp),
+                    Arrangement.spacedBy(4.dp),
+                ) {
+                    BasicText(it.title, style = TextStyle(Color.White, 18.sp, FontWeight.SemiBold, lineHeight = 23.sp))
+                    BasicText(it.author, style = TextStyle(muted, 14.sp, lineHeight = 18.sp))
+                }
             }
         }
 
-        Box(
-            Modifier.fillMaxSize().drawBehind {
-                val still = fullscreen.still ?: return@drawBehind
-                val turned = this.size.width > this.size.height
-                val turn = if (turned) 1f else fullscreen.turn
-                val from = fullscreen.zoomed(inline)
-                val to = fullscreen.shrunk(fit(if (turned) this.size else Size(this.size.height, this.size.width), ratio))
-                val centre = lerp(from.center, center, turn)
-                val shown = lerp(from.size, to.size, turn)
-                withTransform({
-                    translate(centre.x, centre.y)
-                    if (!turned) rotate(fullscreen.degrees * turn, Offset.Zero)
-                }) {
-                    drawImage(
-                        still,
-                        dstOffset = IntOffset((-shown.width / 2).roundToInt(), (-shown.height / 2).roundToInt()),
-                        dstSize = IntSize(shown.width.roundToInt(), shown.height.roundToInt()),
-                    )
-                }
-            },
-        )
-
         if (inPictureInPicture) return@BoxWithConstraints
-        val reach = with(density) { if (fullscreen.on) 160.dp.toPx() else inline.top.coerceAtLeast(24.dp.toPx()) }
+        val reach = with(density) { if (fullscreen.on) 240.dp.toPx() else inline.top.coerceAtLeast(24.dp.toPx()) }
         val stage = if (fullscreen.on) Modifier.fillMaxSize()
         else with(density) { Modifier.offset { inline.topLeft.round() }.size(inline.width.toDp(), inline.height.toDp()) }
         Box(
             stage.draggable(
                 rememberDraggableState { fullscreen.drag(it / reach) },
                 Orientation.Vertical,
+                onDragStarted = { fullscreen.grab() },
                 onDragStopped = { fullscreen.release(it, reach) },
             ),
         ) {
             if (!fullscreen.moving) Box(
                 Modifier.graphicsLayer {
-                    val zoom = if (fullscreen.on) fullscreen.shrunk(full).width / full.width else fullscreen.zoomed(inline).width / inline.width
+                    val zoom = if (fullscreen.on) 1f else fullscreen.zoomed(inline).width / inline.width
                     transformOrigin = TransformOrigin(0.5f, if (fullscreen.on) 0.5f else 1f)
                     scaleX = zoom
                     scaleY = zoom
+                    alpha = if (fullscreen.on) (3 * fullscreen.turn - 2).coerceAtLeast(0f) else 1f
                 },
             ) { PlayerControls(playback, playing, wanted, state, fullscreen) }
         }
