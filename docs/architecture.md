@@ -101,3 +101,4 @@ Offer the fix upstream as well, so the copy can go again.
 - Debug builds are much slower than release builds. Never compare them.
 - Blur costs GPU time on every frame. Keep it to small areas.
 - On Android 13, Macrobenchmark uninstalls the measured app unless it runs with `CompilationMode.Ignore()`, and Gradle's `connected…AndroidTest` tasks can uninstall it too. To keep the data on a phone, use `adb install -r` and `adb shell am instrument -e class`. `StartupProfile` belongs on an emulator.
+- The Galaxy A71 can restart with a kernel panic while a benchmark runs (#29). The fault is in Samsung's kernel; Remora only runs when it happens. Run one test at a time, and after a restart check WiFi and mobile data and run that test again.
