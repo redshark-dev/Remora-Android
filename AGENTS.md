@@ -44,6 +44,7 @@ If a rule here fights the task, say so and get sign-off before breaking it.
 
 - Work is an issue. `later` names a condition inside the project, `blocked` waits on something outside.
 - Each issue gets its own branch and worktree. Code reaches `main` through a PR with `Closes #<n>`, squash merged once CI is green.
+- Branch off `origin/main`, never stack on another open PR. Before opening one, `git diff --stat origin/main...HEAD` lists only files the issue needs.
 - Docs and agent rules may go to `main` directly.
 - Commit subject: lowercase `area: what it does`.
 - `.claude/skills/` has `ship`, `auto-ship` and `review` for everyone on the team.

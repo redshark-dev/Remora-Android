@@ -1,7 +1,11 @@
 package io.github.redshark_dev.remora
 
+import android.app.PictureInPictureParams
+import android.graphics.Rect
 import android.text.format.DateUtils
+import android.util.Rational
 import android.view.SurfaceView
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -32,7 +36,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -44,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.toRect
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import kotlinx.coroutines.delay
@@ -51,7 +59,7 @@ import kotlinx.coroutines.delay
 private val muted = Color(0xFFA0A0A0)
 
 @Composable
-fun PlayerScreen(playback: Playback) {
+fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
     val player = playback.player
     var size by remember { mutableStateOf(player.videoSize) }
     var playing by remember { mutableStateOf(player.isPlaying) }
@@ -73,6 +81,17 @@ fun PlayerScreen(playback: Playback) {
         onDispose { player.removeListener(listener) }
     }
 
+    val ratio = if (size == VideoSize.UNKNOWN) 16f / 9 else size.width * size.pixelWidthHeightRatio / size.height
+    var bounds by remember { mutableStateOf(Rect()) }
+    val activity = LocalActivity.current!!
+    DisposableEffect(activity, playing, ratio, bounds) {
+        // Android refuses windows that are narrower or wider than this.
+        val window = Rational((ratio.coerceIn(0.42f, 2.39f) * 1000).toInt(), 1000)
+        val params = PictureInPictureParams.Builder().setAspectRatio(window).setSourceRectHint(bounds)
+        activity.setPictureInPictureParams(params.setAutoEnterEnabled(playing).build())
+        onDispose { activity.setPictureInPictureParams(params.setAutoEnterEnabled(false).build()) }
+    }
+
     Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
         val playPause = stringResource(if (playing) R.string.pause else R.string.play)
         Box(
@@ -85,10 +104,9 @@ fun PlayerScreen(playback: Playback) {
             },
             Alignment.Center,
         ) {
-            val ratio = if (size == VideoSize.UNKNOWN) 16f / 9 else size.width * size.pixelWidthHeightRatio / size.height
             AndroidView(
                 { SurfaceView(it).also(player::setVideoSurfaceView) },
-                Modifier.aspectRatio(ratio),
+                Modifier.aspectRatio(ratio).onGloballyPositioned { bounds = it.boundsInWindow().toAndroidRectF().toRect() },
                 onRelease = player::clearVideoSurfaceView,
             ) { it.keepScreenOn = playing }
             if (visibleId != playback.id) Box(Modifier.matchParentSize().background(Color.Black))
@@ -102,7 +120,7 @@ fun PlayerScreen(playback: Playback) {
                 BasicText(it, Modifier.background(Color(0xB3000000)).padding(12.dp), TextStyle(Color.White, 16.sp))
             }
         }
-        playback.video?.let {
+        if (!inPictureInPicture) playback.video?.let {
             SeekBar(player, playing)
             Column(Modifier.padding(16.dp), Arrangement.spacedBy(4.dp)) {
                 BasicText(it.title, style = TextStyle(Color.White, 18.sp, FontWeight.SemiBold))

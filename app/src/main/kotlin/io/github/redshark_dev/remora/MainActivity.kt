@@ -1,43 +1,44 @@
 package io.github.redshark_dev.remora
 
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.redshark_dev.remora.youtube.videoId
 
 class MainActivity : ComponentActivity() {
-    private val playback by viewModels<Playback>()
+    private val playback get() = (application as Remora).playback
+    private val search by viewModels<Search> { viewModelFactory { initializer { Search((application as Remora).youtube) } } }
+    private var inPictureInPicture by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val bars = SystemBarStyle.dark(Color.Transparent.toArgb())
-        enableEdgeToEdge(bars, bars)
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (playback.id == null) open(intent)
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (playback.id == null || savedInstanceState == null && !fromRecents) open(intent)
         setContent {
-            if (playback.id != null) {
-                PlayerScreen(playback)
-            } else {
-                Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
-                    BasicText(stringResource(R.string.empty), style = TextStyle(Color.White, 18.sp, textAlign = TextAlign.Center))
-                }
+            val playing = playback.id != null
+            val saved = rememberSaveableStateHolder()
+            LaunchedEffect(playing) {
+                val bars = if (playing) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(bars, bars)
             }
+            BackHandler(playing, playback::close)
+            if (playing) PlayerScreen(playback, inPictureInPicture) else saved.SaveableStateProvider("search") { SearchScreen(search, playback::open) }
         }
     }
 
@@ -46,9 +47,21 @@ class MainActivity : ComponentActivity() {
         open(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        playback.visible = true
+    }
+
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) playback.player.pause()
+        if (!isChangingConfigurations) playback.visible = false
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPictureInPicture = isInPictureInPictureMode
+        val dismissed = !isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        if (dismissed) playback.player.pause()
     }
 
     private fun open(intent: Intent) {

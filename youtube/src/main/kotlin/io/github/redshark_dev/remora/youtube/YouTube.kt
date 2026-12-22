@@ -5,6 +5,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.net.URLConnection
+import java.net.URLEncoder
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -15,7 +16,7 @@ import kotlinx.serialization.json.putJsonObject
 
 class Unplayable(reason: String) : Exception(reason)
 
-class Video(val title: String, val author: String, val dash: String)
+class Video(val title: String, val author: String, val thumbnail: String?, val dash: String)
 
 /** All calls block. */
 class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection) {
@@ -39,6 +40,20 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
         },
         ::firstToAnswer,
     )
+
+    fun search(query: String) = searchPageIn(
+        post("search", null) {
+            put("query", query)
+            put("params", VIDEOS_ONLY)
+        },
+    )
+
+    fun moreResults(token: String) = searchPageIn(post("search", null) { put("continuation", token) })
+
+    fun suggestions(text: String): List<String> {
+        val query = URLEncoder.encode(text, Charsets.UTF_8)
+        return suggestionsIn(answer("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=en&oe=utf-8&q=$query"))
+    }
 
     private fun firstToAnswer(servers: List<String>): String {
         val first = CompletableFuture<String>()
@@ -72,18 +87,24 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
             }
             body()
         }
-        val connection = connect(URI("https://www.youtube.com/youtubei/v1/$endpoint?prettyPrint=false").toURL()) as HttpURLConnection
+        return answer("https://www.youtube.com/youtubei/v1/$endpoint?prettyPrint=false") {
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("X-YouTube-Client-Name", "101")
+            setRequestProperty("X-YouTube-Client-Version", "1.02")
+            visitor?.let { setRequestProperty("X-Goog-Visitor-Id", it) }
+            outputStream.use { it.write(request.toString().toByteArray()) }
+        }
+    }
+
+    private fun answer(url: String, send: HttpURLConnection.() -> Unit = {}): String {
+        val connection = connect(URI(url).toURL()) as HttpURLConnection
         try {
             connection.connectTimeout = TIMEOUT_MS
             connection.readTimeout = TIMEOUT_MS
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
             connection.setRequestProperty("User-Agent", USER_AGENT)
-            connection.setRequestProperty("X-YouTube-Client-Name", "101")
-            connection.setRequestProperty("X-YouTube-Client-Version", "1.02")
-            visitor?.let { connection.setRequestProperty("X-Goog-Visitor-Id", it) }
-            connection.outputStream.use { it.write(request.toString().toByteArray()) }
-            if (connection.responseCode != 200) throw IOException("$endpoint answered ${connection.responseCode}")
+            connection.send()
+            if (connection.responseCode != 200) throw IOException("${connection.url.path} answered ${connection.responseCode}")
             return connection.inputStream.use { it.readBytes().decodeToString() }
         } finally {
             connection.disconnect()
@@ -96,6 +117,9 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
 
         private const val TIMEOUT_MS = 10_000
         private const val SERVER_TIMEOUT_MS = 3_000
+
+        // The search filter "Type: Video", a protobuf in Base64.
+        private const val VIDEOS_ONLY = "EgIQAQ=="
 
         // The one client whose stream URLs need neither a token nor a signature. Values from Flow's
         // YouTubeClient.kt at e3c0725; other versions get fewer formats.

@@ -34,6 +34,9 @@ A new module needs a reason such as build time or a platform boundary.
 | UI | Compose Foundation with our own components, no Material | Gestures and animations run without a bridge to another runtime; the look is [our own](design.md) |
 | Video | Media3 on a `SurfaceView` | The display hardware can compose the video: less battery, HDR |
 | Streams | Direct URLs from YouTube's visionOS client, played as DASH | The one client found that needs no SABR, token or signature, so a video starts after a single request |
+| Background | The player belongs to the process, a `MediaSessionService` shows it to the system | Playback outlives the screen, and the UI talks to the player without IPC |
+| Leaving the app | Home shows picture-in-picture, or plays on as sound where that is off. Back in the player ends the video | Closing the small window means stop, so it pauses. The search has no controls for a video that plays on. Without a visible picture no video is loaded |
+| Search | The same client, without a visitor ID | It is answered without one, so a search never waits for a second request |
 | Network | `HttpEngine`, the Cronet built into Android | HTTP/3 and connection reuse without shipping Cronet; phones without it use `HttpURLConnection` |
 | Images | Coil | |
 | Storage | Room | |
@@ -83,6 +86,7 @@ Offer the fix upstream as well, so the copy can go again.
 - Stream URLs are bound to the IP address that asked for them. Player and API requests have to leave through the same network.
 - YouTube can answer 403 in the middle of a video. A new visitor ID is served again; retrying the old URL is not.
 - The assigned stream server is sometimes unreachable. All servers of a video are asked at once and the first to answer comes first in the manifest; waiting for the dead one costs 3 s per start.
+- YouTube repeats videos across result pages. A lazy list crashes on 2 equal keys, so repeated ones are dropped.
 - The emulator cannot judge smoothness: even the system settings app misses every frame there.
 - Debug builds are much slower than release builds. Never compare them.
 - Blur costs GPU time on every frame. Keep it to small areas.

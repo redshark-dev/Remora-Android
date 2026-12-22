@@ -6,7 +6,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-private const val APP = "io.github.redshark_dev.remora"
+const val APP = "io.github.redshark_dev.remora"
 
 @RunWith(AndroidJUnit4::class)
 class StartupProfile {
