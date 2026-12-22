@@ -1,6 +1,10 @@
 <resources>
     <string name="app_name">Remora</string>
-    <string name="empty">Share a YouTube link with Remora</string>
+    <string name="search">Search</string>
+    <string name="clear">Clear</string>
+    <string name="no_results">No results</string>
+    <string name="search_failed">Search failed</string>
+    <string name="try_again">Try again</string>
     <string name="loading">Loading</string>
     <string name="paused">Paused</string>
     <string name="play">Play</string>

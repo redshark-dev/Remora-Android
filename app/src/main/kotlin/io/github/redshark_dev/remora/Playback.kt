@@ -3,9 +3,6 @@ package io.github.redshark_dev.remora
 import android.annotation.SuppressLint
 import android.app.Application
 import android.net.Uri
-import android.net.http.HttpEngine
-import android.os.Build
-import android.os.ext.SdkExtensions
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,12 +42,9 @@ class Playback(app: Application) : AndroidViewModel(app), Player.Listener {
     var error by mutableStateOf<String?>(null)
         private set
 
-    private val http =
-        if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7) HttpEngine.Builder(app).setEnableBrotli(true).build() else null
+    private val http = getApplication<Remora>().http
+    private val youtube = getApplication<Remora>().youtube
     private val httpThreads = Executors.newCachedThreadPool()
-
-    @SuppressLint("NewApi")
-    private val youtube = YouTube { http?.openConnection(it) ?: it.openConnection() }
 
     @SuppressLint("NewApi")
     private val streams = DashMediaSource.Factory(
@@ -81,13 +75,20 @@ class Playback(app: Application) : AndroidViewModel(app), Player.Listener {
     }
 
     fun open(id: String) {
+        close()
         this.id = id
+        player.playWhenReady = true
+        load(id, 0)
+    }
+
+    fun close() {
+        loading?.cancel()
+        id = null
         video = null
+        error = null
         refusedAt = -1
         player.stop()
         player.clearMediaItems()
-        player.playWhenReady = true
-        load(id, 0)
     }
 
     fun retry() {

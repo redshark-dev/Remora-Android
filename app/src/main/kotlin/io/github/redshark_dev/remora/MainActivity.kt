@@ -1,43 +1,37 @@
 package io.github.redshark_dev.remora
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.redshark_dev.remora.youtube.videoId
 
 class MainActivity : ComponentActivity() {
     private val playback by viewModels<Playback>()
+    private val search by viewModels<Search> { viewModelFactory { initializer { Search((application as Remora).youtube) } } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val bars = SystemBarStyle.dark(Color.Transparent.toArgb())
-        enableEdgeToEdge(bars, bars)
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (playback.id == null) open(intent)
         setContent {
-            if (playback.id != null) {
-                PlayerScreen(playback)
-            } else {
-                Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
-                    BasicText(stringResource(R.string.empty), style = TextStyle(Color.White, 18.sp, textAlign = TextAlign.Center))
-                }
+            val playing = playback.id != null
+            val saved = rememberSaveableStateHolder()
+            LaunchedEffect(playing) {
+                val bars = if (playing) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(bars, bars)
             }
+            BackHandler(playing, playback::close)
+            if (playing) PlayerScreen(playback) else saved.SaveableStateProvider("search") { SearchScreen(search, playback::open) }
         }
     }
 
