@@ -36,11 +36,10 @@ Size / line height in sp. Weights are 400 and 600.
 
 | | Size | Weight |
 |---|---|---|
-| Title in the player | 26 / 31 | 600 |
-| Title in the list | 18 / 23 | 600 |
-| Input, suggestions, channel, buttons | 16 / 22 | 400, channel and buttons 600 |
+| Title in the player and the list | 18 / 23 | 600 |
+| Input, suggestions, buttons, notes on the video | 16 / 22 | 400, buttons and notes 600 |
 | Title in the mini player | 14 / 20 | 600 |
-| Channel and age in the list | 14 / 18 | 400 |
+| Channel in the player, channel and age in the list | 14 / 18 | 400 |
 | Times, channel in the mini player | 13 / 18 | 400 |
 | Duration on an image | 12 / 16 | 600 |
 
@@ -48,7 +47,7 @@ Size / line height in sp. Weights are 400 and 600.
 
 - Spacing comes from 4, 8, 12, 16, 24 dp. The screen edge is 16 dp.
 - Radius: 12 dp mini player, 10 dp fields and buttons, 4 dp the video inside the mini player. Images in the list have none.
-- Icons are 24 dp, 20 dp in fields and suggestions, 28 dp for skipping and 40 dp for play and pause in the player, with a 1.75 dp stroke and round ends.
+- Icons are 24 dp, 20 dp in fields and suggestions and 40 dp for play and pause in the player, with a 1.75 dp stroke and round ends.
 
 ## Screens
 
@@ -56,5 +55,7 @@ What a thumb needs sits at the bottom, so search and mini player never move to t
 
 - **Search:** the field and the way to the subscriptions sit in 1 row at the bottom, above the keyboard. Suggestions grow upwards, the best one next to the field.
 - **List:** 16:9 images from edge to edge, title and channel below, 24 dp between videos. The search row stays.
-- **Player:** the video sits at the top and nothing ever covers it. The progress lies on its lower edge, the controls at the bottom of the screen.
+- **Player:** the video sits at the top with title and channel below. A tap shows the controls on it: play in the centre, time and fullscreen in the lower corners, progress on the lower edge. They leave after 3 s while it plays. A thin progress line stays, except in fullscreen.
+- **Gestures on the video:** double tap on the left or right third jumps 10 s, holding plays at 2×, swiping up opens fullscreen and swiping down leaves it.
+- **Fullscreen:** pulling up zooms the video until it touches the upper edge; title and lower edge stay where they are. Only on release does it turn into landscape, as on an iPhone. On the way back the picture follows the finger down, by at most a quarter of the height, and also turns only on release. A swipe from the upper edge belongs to the status bar and moves nothing. Dimming and play icon turn with the picture. Tall videos and large screens grow without turning. Black bars inside a video, as in many trailers, leave the screen, so the picture reaches the edge.
 - **Mini player:** a bar above the search row with video, title, channel, pause and close. It does not float, so it never covers a video in the list.

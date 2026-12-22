@@ -45,9 +45,11 @@ A new module needs a reason such as build time or a platform boundary.
 |---|---|---|
 | UI | Compose Foundation with our own components, no Material | Gestures and animations run without a bridge to another runtime; the look is [our own](design.md) |
 | Video | Media3 on a `SurfaceView` | The display hardware can compose the video: less battery, HDR |
+| Fullscreen | Copies of the running video turn, then Android switches the orientation without an animation | A `SurfaceView` cannot turn, and a `TextureView` would cost battery and HDR all the time. The copies are at most as wide as the upright window, larger ones cost frames. The picture stands still for about 0.1 s while Android switches |
+| Black bars in a video | A tiny copy of the picture is checked once a second while it plays | YouTube does not say that a video has bars. A dark scene looks like bars too, so cutting waits for 3 equal looks and showing more happens at once |
 | Streams | Direct URLs from YouTube's visionOS client, played as DASH | The one client found that needs no SABR, token or signature, so a video starts after a single request |
 | Background | The player belongs to the process, a `MediaSessionService` shows it to the system | Playback outlives the screen, and the UI talks to the player without IPC |
-| Leaving the app | Home shows picture-in-picture, or plays on as sound where that is off. Back in the player ends the video | Closing the small window means stop, so it pauses. The search has no controls for a video that plays on. Without a visible picture no video is loaded |
+| Leaving the app | Home shows picture-in-picture, or plays on as sound where that is off. Back leaves fullscreen first, then ends the video | Closing the small window means stop, so it pauses. The search has no controls for a video that plays on. Without a visible picture no video is loaded |
 | Search | The same client, without a visitor ID | It is answered without one, so a search never waits for a second request |
 | Network | `HttpEngine`, the Cronet built into Android | HTTP/3 and connection reuse without shipping Cronet; phones without it use `HttpURLConnection` |
 | Images | Coil | |
