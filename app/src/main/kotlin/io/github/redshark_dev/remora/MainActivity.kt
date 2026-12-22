@@ -26,17 +26,16 @@ class MainActivity : ComponentActivity() {
     private var inPictureInPicture by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        // Every later rotation applies the style of the first call again, so that one has to know the player.
+        val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { playback.id != null || it.configuration.isNightModeActive }
+        enableEdgeToEdge(bars, bars)
         super.onCreate(savedInstanceState)
         val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (playback.id == null || savedInstanceState == null && !fromRecents) open(intent)
         setContent {
             val playing = playback.id != null
             val saved = rememberSaveableStateHolder()
-            LaunchedEffect(playing) {
-                val bars = if (playing) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
-                enableEdgeToEdge(bars, bars)
-            }
+            LaunchedEffect(playing) { enableEdgeToEdge(bars, bars) }
             BackHandler(playing, playback::close)
             if (playing) PlayerScreen(playback, inPictureInPicture) else saved.SaveableStateProvider("search") { SearchScreen(search, playback::open) }
         }

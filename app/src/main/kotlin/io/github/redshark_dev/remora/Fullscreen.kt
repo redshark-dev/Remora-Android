@@ -2,7 +2,6 @@ package io.github.redshark_dev.remora
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
-import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -29,6 +28,7 @@ import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntSize
+import androidx.core.graphics.createBitmap
 import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
@@ -169,7 +169,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
 
     private suspend fun copy(): ImageBitmap? {
         val view = surface?.takeIf { it.holder.surface.isValid && it.width > 0 } ?: return null
-        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(view.width, view.height)
         return suspendCancellableCoroutine { done ->
             PixelCopy.request(view, bitmap, { done.resume(if (it == PixelCopy.SUCCESS) bitmap.asImageBitmap() else null) }, Handler(Looper.getMainLooper()))
         }
