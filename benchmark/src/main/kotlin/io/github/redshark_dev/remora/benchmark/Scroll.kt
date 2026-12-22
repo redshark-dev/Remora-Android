@@ -2,10 +2,12 @@
 
 package io.github.redshark_dev.remora.benchmark
 
+import android.os.SystemClock
 import android.widget.EditText
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.ExperimentalMacrobenchmarkApi
 import androidx.benchmark.macro.FrameTimingMetric
+import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
@@ -43,13 +45,13 @@ class ScrollBenchmark {
         val x = device.displayWidth / 2
         val top = device.displayHeight / 4
         val bottom = device.displayHeight * 3 / 4
-        repeat(6) {
-            device.swipe(x, bottom, x, top, 8)
-            device.waitForIdle()
-        }
-        repeat(6) {
-            device.swipe(x, top, x, bottom, 8)
-            device.waitForIdle()
-        }
+        repeat(4) { fling(x, bottom, top) }
+        repeat(4) { fling(x, top, bottom) }
+    }
+
+    // Compose never reports that a list came to rest, so UiObject2.fling would wait for its timeout.
+    private fun MacrobenchmarkScope.fling(x: Int, from: Int, to: Int) {
+        device.swipe(x, from, x, to, 8)
+        SystemClock.sleep(1_500)
     }
 }
