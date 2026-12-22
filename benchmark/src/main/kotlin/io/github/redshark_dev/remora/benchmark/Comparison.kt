@@ -1,0 +1,153 @@
+@file:OptIn(ExperimentalMacrobenchmarkApi::class, ExperimentalMetricApi::class)
+
+package io.github.redshark_dev.remora.benchmark
+
+import android.os.SystemClock
+import android.os.Trace
+import androidx.benchmark.macro.CompilationMode
+import androidx.benchmark.macro.ExperimentalMacrobenchmarkApi
+import androidx.benchmark.macro.ExperimentalMetricApi
+import androidx.benchmark.macro.FrameTimingMetric
+import androidx.benchmark.macro.MacrobenchmarkScope
+import androidx.benchmark.macro.Metric
+import androidx.benchmark.macro.StartupMode
+import androidx.benchmark.macro.StartupTimingMetric
+import androidx.benchmark.macro.TraceMetric
+import androidx.benchmark.macro.junit4.MacrobenchmarkRule
+import androidx.benchmark.traceprocessor.TraceProcessor
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import java.util.regex.Pattern
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private const val FLOW = "io.github.aedev.flow"
+private const val VIDEO = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+private const val TAP = "tap video"
+
+@RunWith(AndroidJUnit4::class)
+class Comparison {
+    @get:Rule
+    val rule = MacrobenchmarkRule()
+
+    @Test
+    fun remoraColdStart() = coldStart(APP)
+
+    @Test
+    fun flowColdStart() = coldStart(FLOW)
+
+    @Test
+    fun remoraVideoFromLink() = videoFromLink(APP)
+
+    @Test
+    fun flowVideoFromLink() = videoFromLink(FLOW)
+
+    @Test
+    fun remoraVideoFromList() = videoFromList(APP)
+
+    @Test
+    fun flowVideoFromList() = videoFromList(FLOW)
+
+    @Test
+    fun remoraScroll() = scroll(APP)
+
+    @Test
+    fun flowScroll() = scroll(FLOW)
+
+    @Test
+    fun flowMiniPlayer() = measure(
+        FLOW,
+        FrameTimingMetric(),
+        setup = {
+            search()
+            result().click()
+            SystemClock.sleep(5_000)
+        },
+    ) {
+        swipe(0.15, 0.85, 100)
+    }
+
+    private fun videoFromList(app: String) = measure(app, FirstVideoFrame, setup = { search() }) {
+        val video = result()
+        Trace.beginSection(TAP)
+        video.click()
+        Trace.endSection()
+        SystemClock.sleep(8_000)
+    }
+
+    private fun scroll(app: String) = measure(app, FrameTimingMetric(), setup = { search() }) {
+        repeat(4) { swipe(0.75, 0.25, 8) }
+        repeat(4) { swipe(0.25, 0.75, 8) }
+    }
+
+    private fun coldStart(app: String) = measure(app, StartupTimingMetric(), StartupMode.COLD) { startActivityAndWait() }
+
+    private fun videoFromLink(app: String) = measure(app, FirstVideoFrame, setup = { startActivityAndWait() }) {
+        device.executeShellCommand("am start -a android.intent.action.VIEW -d $VIDEO -p $packageName")
+        SystemClock.sleep(8_000)
+    }
+
+    private fun measure(
+        app: String,
+        metric: Metric,
+        startup: StartupMode? = null,
+        setup: MacrobenchmarkScope.() -> Unit = {},
+        block: MacrobenchmarkScope.() -> Unit,
+    ) = rule.measureRepeated(
+        packageName = app,
+        metrics = listOf(metric),
+        // Every other mode uninstalls the app on Android 13, and its data with it.
+        compilationMode = CompilationMode.Ignore(),
+        startupMode = startup,
+        iterations = 10,
+        setupBlock = {
+            killProcess()
+            pressHome()
+            setup()
+        },
+        measureBlock = block,
+    )
+}
+
+private fun MacrobenchmarkScope.search() {
+    startActivityAndWait()
+    if (packageName == FLOW) find(By.desc(Pattern.compile("Search|Suche"))).click()
+    val field = find(By.clazz("android.widget.EditText"))
+    field.click()
+    field.text = "big buck bunny 60fps 4k"
+    device.pressEnter()
+    result()
+    device.waitForIdle()
+}
+
+private fun MacrobenchmarkScope.result() =
+    find(By.clazz("android.widget.TextView").textStartsWith("Big Buck Bunny 60fps 4K"))
+
+private fun MacrobenchmarkScope.find(selector: BySelector): UiObject2 =
+    checkNotNull(device.wait(Until.findObject(selector), 15_000)) { "$selector is not on the screen" }
+
+private fun MacrobenchmarkScope.swipe(from: Double, to: Double, steps: Int) {
+    val x = device.displayWidth * 3 / 4
+    device.swipe(x, (device.displayHeight * from).toInt(), x, (device.displayHeight * to).toInt(), steps)
+    SystemClock.sleep(1_500)
+}
+
+private object FirstVideoFrame : TraceMetric() {
+    override fun getMeasurements(captureInfo: CaptureInfo, traceSession: TraceProcessor.Session) =
+        traceSession.query(
+            """
+            SELECT (MIN(counter.ts) - start.ts) / 1e6 AS ms
+            FROM (SELECT MIN(ts) AS ts FROM slice WHERE name IN ('$TAP', 'MetricsLogger:launchObserverNotifyIntentStarted')) start
+            JOIN counter ON counter.ts > start.ts AND counter.value > 0
+            JOIN process_counter_track track ON track.id = counter.track_id
+            JOIN process USING (upid)
+            WHERE process.name = '${captureInfo.targetPackageName}'
+              AND (track.name LIKE 'SurfaceView[%' OR track.name LIKE 'SurfaceTexture-%')
+            HAVING ms IS NOT NULL
+            """,
+        ).map { Measurement("firstVideoFrameMs", it.double("ms")) }.toList()
+}
