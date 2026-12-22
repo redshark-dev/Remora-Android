@@ -25,7 +25,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-private const val REMORA = "io.github.redshark_dev.remora"
 private const val FLOW = "io.github.aedev.flow"
 private const val VIDEO = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
 private const val TAP = "tap video"
@@ -36,43 +35,53 @@ class Comparison {
     val rule = MacrobenchmarkRule()
 
     @Test
-    fun remoraColdStart() = coldStart(REMORA)
+    fun remoraColdStart() = coldStart(APP)
 
     @Test
     fun flowColdStart() = coldStart(FLOW)
 
     @Test
-    fun remoraVideoFromLink() = videoFromLink(REMORA)
+    fun remoraVideoFromLink() = videoFromLink(APP)
 
     @Test
     fun flowVideoFromLink() = videoFromLink(FLOW)
 
     @Test
-    fun flowVideoFromList() = measure(FLOW, FirstVideoFrame, setup = { searchInFlow() }) {
-        val video = flowResult()
-        Trace.beginSection(TAP)
-        video.click()
-        Trace.endSection()
-        SystemClock.sleep(8_000)
-    }
+    fun remoraVideoFromList() = videoFromList(APP)
 
     @Test
-    fun flowScroll() = measure(FLOW, FrameTimingMetric(), setup = { searchInFlow() }) {
-        repeat(4) { swipe(0.75, 0.25, 20) }
-        repeat(4) { swipe(0.25, 0.75, 20) }
-    }
+    fun flowVideoFromList() = videoFromList(FLOW)
+
+    @Test
+    fun remoraScroll() = scroll(APP)
+
+    @Test
+    fun flowScroll() = scroll(FLOW)
 
     @Test
     fun flowMiniPlayer() = measure(
         FLOW,
         FrameTimingMetric(),
         setup = {
-            searchInFlow()
-            flowResult().click()
+            search()
+            result().click()
             SystemClock.sleep(5_000)
         },
     ) {
         swipe(0.15, 0.85, 100)
+    }
+
+    private fun videoFromList(app: String) = measure(app, FirstVideoFrame, setup = { search() }) {
+        val video = result()
+        Trace.beginSection(TAP)
+        video.click()
+        Trace.endSection()
+        SystemClock.sleep(8_000)
+    }
+
+    private fun scroll(app: String) = measure(app, FrameTimingMetric(), setup = { search() }) {
+        repeat(4) { swipe(0.75, 0.25, 8) }
+        repeat(4) { swipe(0.25, 0.75, 8) }
     }
 
     private fun coldStart(app: String) = measure(app, StartupTimingMetric(), StartupMode.COLD) { startActivityAndWait() }
@@ -104,16 +113,18 @@ class Comparison {
     )
 }
 
-private fun MacrobenchmarkScope.searchInFlow() {
+private fun MacrobenchmarkScope.search() {
     startActivityAndWait()
-    find(By.desc(Pattern.compile("Search|Suche"))).click()
-    find(By.clazz("android.widget.EditText")).text = "big buck bunny"
+    if (packageName == FLOW) find(By.desc(Pattern.compile("Search|Suche"))).click()
+    val field = find(By.clazz("android.widget.EditText"))
+    field.click()
+    field.text = "big buck bunny"
     device.pressEnter()
-    flowResult()
+    result()
     device.waitForIdle()
 }
 
-private fun MacrobenchmarkScope.flowResult() =
+private fun MacrobenchmarkScope.result() =
     find(By.clazz("android.widget.TextView").text(Pattern.compile("Big Buck Bunny.*60fps.*", Pattern.CASE_INSENSITIVE)))
 
 private fun MacrobenchmarkScope.find(selector: BySelector): UiObject2 =
@@ -122,7 +133,7 @@ private fun MacrobenchmarkScope.find(selector: BySelector): UiObject2 =
 private fun MacrobenchmarkScope.swipe(from: Double, to: Double, steps: Int) {
     val x = device.displayWidth * 3 / 4
     device.swipe(x, (device.displayHeight * from).toInt(), x, (device.displayHeight * to).toInt(), steps)
-    SystemClock.sleep(1_000)
+    SystemClock.sleep(1_500)
 }
 
 private object FirstVideoFrame : TraceMetric() {
