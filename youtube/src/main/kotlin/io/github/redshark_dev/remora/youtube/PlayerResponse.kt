@@ -27,7 +27,8 @@ internal fun videoIn(response: String, pickServer: (List<String>) -> String = { 
             !it.isHdr && !it.isDrc && it.audioTrack?.audioIsDefault != false
     }
     if (formats.isEmpty()) throw Unplayable("YouTube sent no stream this app can play")
-    return Video(details.title, details.author, dash(formats, details.lengthSeconds, pickServer(servers(formats[0].url!!))))
+    val dash = dash(formats, details.lengthSeconds, pickServer(servers(formats[0].url!!)))
+    return Video(details.title, details.author, details.thumbnail.thumbnails.maxByOrNull { it.width }?.url, dash)
 }
 
 private fun dash(formats: List<Format>, seconds: Long, server: String) = buildString {
@@ -81,7 +82,19 @@ private class PlayerResponse(
     class Status(val status: String, val reason: String? = null)
 
     @Serializable
-    class Details(val title: String, val author: String, val lengthSeconds: Long, val isLive: Boolean = false)
+    class Details(
+        val title: String,
+        val author: String,
+        val lengthSeconds: Long,
+        val isLive: Boolean = false,
+        val thumbnail: Thumbnails = Thumbnails(),
+    )
+
+    @Serializable
+    class Thumbnails(val thumbnails: List<Thumbnail> = emptyList())
+
+    @Serializable
+    class Thumbnail(val url: String, val width: Int)
 
     @Serializable
     class Streams(val adaptiveFormats: List<Format> = emptyList())

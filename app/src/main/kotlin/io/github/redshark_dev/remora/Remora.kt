@@ -18,6 +18,7 @@ class Remora : Application(), SingletonImageLoader.Factory {
         if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7) HttpEngine.Builder(this).setEnableBrotli(true).build() else null
     }
     val youtube by lazy { YouTube(::connect) }
+    val playback by lazy { Playback(this) }
 
     @OptIn(ExperimentalCoilApi::class)
     override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context)

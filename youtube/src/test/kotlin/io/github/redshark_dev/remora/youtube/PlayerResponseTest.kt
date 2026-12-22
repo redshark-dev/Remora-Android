@@ -35,6 +35,8 @@ class PlayerResponseTest {
                 """{"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","audioTrack":{"audioIsDefault":false},$STREAM}""",
             ),
         )
+        assertEquals("https://i.ytimg.com/large.jpg", video.thumbnail)
+
         val mpd = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(video.dash.byteInputStream())
         val sets = mpd.elements("AdaptationSet").map { set -> set.elements("Representation").map { it.getAttribute("id") } }
         assertEquals(listOf(listOf("303", "302"), listOf("299"), listOf("251"), listOf("140")), sets)
@@ -59,7 +61,8 @@ class PlayerResponseTest {
     }
 
     private fun response(vararg formats: String) =
-        """{"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"T","author":"A","lengthSeconds":"313"},
+        """{"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"T","author":"A","lengthSeconds":"313","thumbnail":{"thumbnails":[
+            {"url":"https://i.ytimg.com/small.jpg","width":320},{"url":"https://i.ytimg.com/large.jpg","width":1280}]}},
             "streamingData":{"adaptiveFormats":[${formats.joinToString()}]}}"""
 
     private fun org.w3c.dom.Node.elements(tag: String): List<Element> {
