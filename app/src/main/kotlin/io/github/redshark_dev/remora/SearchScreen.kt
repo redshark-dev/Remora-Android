@@ -127,7 +127,7 @@ private fun Results(search: Search, list: LazyGridState, colours: Colours, open:
     }
     LazyVerticalGrid(GridCells.Adaptive(360.dp), Modifier.fillMaxSize(), list, verticalArrangement = Arrangement.spacedBy(24.dp)) {
         items(search.videos, { it.id }, contentType = { "video" }) { Result(it, colours, open) }
-        item("rest", { GridItemSpan(maxLineSpan) }, "rest") { Rest(search, colours) }
+        item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(search, colours) }
     }
 }
 
