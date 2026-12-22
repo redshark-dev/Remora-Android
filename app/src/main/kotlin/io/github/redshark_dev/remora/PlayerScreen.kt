@@ -116,7 +116,7 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
         val sideways = fullscreen.sideways(window, ratio)
         val upright = if (sideways) IntSize(window.height, window.width) else window
         val safe = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
-        val top = if (sideways) fullscreen.top else safe.getTop(density).toFloat()
+        val top = if (sideways || fullscreen.moving) fullscreen.top else safe.getTop(density).toFloat()
         SideEffect {
             fullscreen.window = window
             fullscreen.ratio = ratio
