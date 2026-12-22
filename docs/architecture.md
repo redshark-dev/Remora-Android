@@ -4,6 +4,7 @@
 
 Every frame arrives on time at the display's highest refresh rate, and a tapped video starts at once.
 Flow is the baseline: we compare release builds on the same phone.
+`Comparison` in `benchmark` measures both apps. Its numbers count only while `adb shell dumpsys thermalservice` reports status 0: a hot phone runs its fast cores slower.
 
 ## Name
 
@@ -85,3 +86,4 @@ Offer the fix upstream as well, so the copy can go again.
 - The emulator cannot judge smoothness: even the system settings app misses every frame there.
 - Debug builds are much slower than release builds. Never compare them.
 - Blur costs GPU time on every frame. Keep it to small areas.
+- On Android 13, Macrobenchmark uninstalls the measured app unless it runs with `CompilationMode.Ignore()`, and Gradle's `connected…AndroidTest` tasks can uninstall it too. To keep the data on a phone, use `adb install -r` and `adb shell am instrument -e class`. `StartupProfile` belongs on an emulator.
