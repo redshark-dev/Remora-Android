@@ -3,16 +3,58 @@
 Our own look: calm, high contrast, no filler. The video is the subject and everything else gets out of its way.
 It must not look like a Google app. It still behaves like Android: back gesture, system font size, TalkBack.
 
-This is the direction. Exact values are settled with the first screens (#8).
+The team picked these values and layouts from drafts in #8.
 
 ## Principles
 
 - **Text:** cut every sentence nobody would miss. Labels are nouns, buttons are verbs.
 - **Grouping:** by space and alignment, not by cards, boxes or divider lines.
-- **Colour:** neutral greys and 1 accent that marks 1 thing at a time. Red only for errors.
-- **Type:** few sizes with clear steps, 2 weights, tabular numbers.
+- **Colour:** black, white and neutral greys. The accent is the text colour itself and marks 1 thing at a time, such as the progress or the text cursor. Red only for errors.
+- **Type:** the system font, few sizes with clear steps, 2 weights, tabular numbers.
 - **Shape:** grey fills without borders, small radii, no pills. Inner radius = outer radius minus padding.
 - **Icons:** 1 set in 1 stroke style. Never unicode symbols as icons.
 - **Feedback:** at the place it concerns, no toasts. Undo instead of "Are you sure?".
 - **Motion:** what a finger moves follows it exactly and keeps its speed on release. Everything else is short. Respect the system setting that turns animations off.
 - **Touch:** every target is at least 48 dp.
+
+## Colour
+
+The theme follows the system. The player is always dark.
+
+| | Dark | Light |
+|---|---|---|
+| Background | `#000000` | `#FFFFFF` |
+| Fill | `#1C1C1C` | `#F0F0F0` |
+| Text, icons, accent | `#FFFFFF` | `#0A0A0A` |
+| Secondary text | `#A3A3A3` | `#666666` |
+
+Text on an image is white on 80% black.
+
+## Type
+
+Size / line height in sp. Weights are 400 and 600.
+
+| | Size | Weight |
+|---|---|---|
+| Title in the player | 26 / 31 | 600 |
+| Title in the list | 18 / 23 | 600 |
+| Input, suggestions, channel, buttons | 16 / 22 | 400, channel and buttons 600 |
+| Title in the mini player | 14 / 20 | 600 |
+| Channel and age in the list | 14 / 18 | 400 |
+| Times, channel in the mini player | 13 / 18 | 400 |
+| Duration on an image | 12 / 16 | 600 |
+
+## Space and shape
+
+- Spacing comes from 4, 8, 12, 16, 24 dp. The screen edge is 16 dp.
+- Radius: 12 dp mini player, 10 dp fields and buttons, 4 dp the video inside the mini player. Images in the list have none.
+- Icons are 24 dp, 20 dp in fields and suggestions, 28 dp for skipping and 40 dp for play and pause in the player, with a 1.75 dp stroke and round ends.
+
+## Screens
+
+What a thumb needs sits at the bottom, so search and mini player never move to the top.
+
+- **Search:** the field and the way to the subscriptions sit in 1 row at the bottom, above the keyboard. Suggestions grow upwards, the best one next to the field.
+- **List:** 16:9 images from edge to edge, title and channel below, 24 dp between videos. The search row stays.
+- **Player:** the video sits at the top and nothing ever covers it. The progress lies on its lower edge, the controls at the bottom of the screen.
+- **Mini player:** a bar above the search row with video, title, channel, pause and close. It does not float, so it never covers a video in the list.
