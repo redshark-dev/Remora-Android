@@ -95,7 +95,8 @@ Offer the fix upstream as well, so the copy can go again.
 - When YouTube closes the visionOS client, the way out is SABR with BotGuard tokens and signatures, as Flow does it.
 - Stream URLs are bound to the IP address that asked for them. Player and API requests have to leave through the same network.
 - YouTube can answer 403 in the middle of a video. A new visitor ID is served again; retrying the old URL is not.
-- The assigned stream server is sometimes unreachable. All servers of a video are asked at once and the first to answer comes first in the manifest; waiting for the dead one costs 3 s per start.
+- The assigned stream server is sometimes unreachable. All servers of a video are asked at once and the first to answer takes its place, because waiting for the dead one costs 3 s per start. The player prepares meanwhile; only its first request waits for the answer.
+- Android raises the CPU clock while an activity launches, but not for a tap inside the app. The same code takes about twice as long from the search results as from a link, so measure both.
 - YouTube repeats videos across result pages. A lazy list crashes on 2 equal keys, so repeated ones are dropped.
 - The emulator cannot judge smoothness: even the system settings app misses every frame there.
 - Debug builds are much slower than release builds. Never compare them.
