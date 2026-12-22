@@ -13,6 +13,32 @@ class PlayerTest {
     }
 
     @Test
+    fun `black bars inside the video leave the window before the picture stops growing`() {
+        assertEquals(Rect(0f, -100f, 2000f, 1100f), fit(Size(2000f, 1000f), 2000f / 1200, bars = 0.125f))
+        assertEquals(Rect(0f, 0f, 1600f, 900f), fit(Size(1600f, 900f), 16f / 9, bars = 0.125f))
+    }
+
+    @Test
+    fun `black bars count only what is black on both sides`() {
+        fun rows(top: Int, bottom: Int) = List(100) { if (it < top || it >= 100 - bottom) 10 else 90 }
+        val cases = listOf(rows(0, 0) to 0, rows(12, 12) to 12, rows(12, 4) to 4, rows(40, 40) to null, rows(100, 0) to null)
+        for ((rows, bars) in cases) assertEquals(bars, blackBars(rows))
+    }
+
+    @Test
+    fun `the cut shrinks at once and grows after 3 equal looks`() {
+        val cases = listOf(
+            Triple(0, listOf(12, 12), 0),
+            Triple(0, listOf(0, 12, 13, 12), 12),
+            Triple(0, listOf(12, null, 12, 12), 0),
+            Triple(0, listOf(8, 12, 12), 0),
+            Triple(12, listOf(12, 12, 0), 0),
+            Triple(12, listOf(12, 12, null), 12),
+        )
+        for ((now, seen, cut) in cases) assertEquals(cut, cut(now, seen), "$now with $seen")
+    }
+
+    @Test
     fun `a pull flips past the middle or with a flick, unless it is thrown back`() {
         val cases = listOf(
             Triple(0.4f, 0f, false),

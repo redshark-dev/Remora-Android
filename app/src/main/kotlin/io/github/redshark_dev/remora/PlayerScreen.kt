@@ -120,6 +120,8 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
         onDispose(fullscreen::stop)
     }
     BackHandler(fullscreen.on, fullscreen::toggle)
+    LaunchedEffect(playback.id) { fullscreen.bars.snapTo(0f) }
+    LaunchedEffect(playback.id, playing) { if (playing) fullscreen.watchBars() }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val density = LocalDensity.current
@@ -173,7 +175,7 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                     if (inPictureInPicture || still == null && dim == 0f) return@drawWithContent
                     val turn = if (sideways && still == null) 1f else fullscreen.turn
                     val from = fullscreen.zoomed(inline)
-                    val to = fit(if (fullscreen.turns) Size(this.size.height, this.size.width) else this.size, ratio)
+                    val to = fit(if (fullscreen.turns) Size(this.size.height, this.size.width) else this.size, ratio, fullscreen.bars.value)
                     val down = if (fullscreen.turns) Offset(-fullscreen.degrees / 90, 0f) else Offset(0f, 1f)
                     val centre = lerp(from.center, center, turn) + down * fullscreen.shift
                     val shown = lerp(from.size, to.size, turn)

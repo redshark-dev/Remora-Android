@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -11,6 +12,7 @@ import android.view.SurfaceView
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -28,20 +30,43 @@ import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntSize
+import androidx.core.graphics.blue
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.green
+import androidx.core.graphics.red
 import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
-fun fit(window: Size, ratio: Float): Rect {
-    val width = minOf(window.width, window.height * ratio)
+/** `bars` is the share of the picture that is black at the top and again at the bottom; it may leave the window. */
+fun fit(window: Size, ratio: Float, bars: Float = 0f): Rect {
+    val width = minOf(window.width, window.height * ratio / (1 - 2 * bars))
     val size = Size(width, width / ratio)
     return Rect(Offset((window.width - size.width) / 2, (window.height - size.height) / 2), size)
 }
+
+/** Black rows at the top and again at the bottom, null when the picture is too dark to tell. `rows` holds the brightest value of each row, 0 to 255. */
+fun blackBars(rows: List<Int>): Int? {
+    val top = rows.indexOfFirst { it > BLACK }
+    val bottom = rows.lastIndex - rows.indexOfLast { it > BLACK }
+    return minOf(top, bottom).takeIf { top >= 0 && maxOf(top, bottom) <= rows.size * WIDEST_BAR }
+}
+
+/** Shows more of the picture at once, but cuts more off only when the last 3 looks agree, as a dark scene has black edges too. */
+fun cut(now: Int, seen: List<Int?>): Int {
+    val last = seen.lastOrNull() ?: return now
+    val recent = seen.takeLast(3).filterNotNull()
+    return if (last < now || recent.size == 3 && recent.max() - recent.min() <= 1) recent.min() else now
+}
+
+private const val BLACK = 24
+private const val WIDEST_BAR = 0.18f
 
 /** `pull` in shares of the way, `velocity` in dp/s, both towards the other side. */
 fun flips(pull: Float, velocity: Float) = velocity > FLICK || pull > 0.5f && velocity > -FLICK
@@ -61,6 +86,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
     private var drop by mutableFloatStateOf(0f)
     var still by mutableStateOf<ImageBitmap?>(null)
         private set
+    val bars = Animatable(0f)
     var window by mutableStateOf(IntSize.Zero)
     var ratio = 16f / 9
     var top = 0f
@@ -125,6 +151,25 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         repeat(3) { withFrameNanos {} }
     }
 
+    /** Trailers often carry black bars inside a 16:9 video. */
+    suspend fun watchBars() {
+        val seen = mutableListOf<Int?>()
+        var cut = (bars.value * LOOK_ROWS).roundToInt()
+        val pixels = IntArray(LOOK_COLUMNS * LOOK_ROWS)
+        while (true) {
+            if (ratio > 1 && !moving) copy(LOOK_COLUMNS, LOOK_ROWS)?.let { look ->
+                look.getPixels(pixels, 0, LOOK_COLUMNS, 0, 0, LOOK_COLUMNS, LOOK_ROWS)
+                seen += blackBars(List(LOOK_ROWS) { row ->
+                    (0 until LOOK_COLUMNS).maxOf { pixels[row * LOOK_COLUMNS + it].let { maxOf(it.red, it.green, it.blue) } }
+                })
+                cut = cut(cut, seen)
+                val to = cut.toFloat() / LOOK_ROWS
+                if (on) bars.animateTo(to) else bars.snapTo(to)
+            }
+            delay(1_000)
+        }
+    }
+
     val room get() = window.height / 4f
     val shift get() = drop * turn * room
 
@@ -176,11 +221,11 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         }
         suspend fun spin() = animate(turn, end, animationSpec = tween(SPIN, easing = FastOutSlowInEasing)) { value, _ -> turn = value }
         if (turns) {
-            still = copy()
+            still = frame()
             val live = scope.launch {
                 while (playing) {
                     withFrameNanos {}
-                    still = copy() ?: still
+                    still = frame() ?: still
                 }
             }
             if (still != null) spin()
@@ -193,17 +238,22 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         if (!to) bars?.show(WindowInsets.Type.systemBars())
     }
 
-    private suspend fun copy(): ImageBitmap? {
-        val view = surface?.takeIf { it.holder.surface.isValid && it.width > 0 } ?: return null
+    private suspend fun frame(): ImageBitmap? {
+        val view = surface?.takeIf { it.width > 0 } ?: return null
         val width = minOf(view.width, window.width, window.height)
-        val bitmap = createBitmap(width, width * view.height / view.width)
+        return copy(width, width * view.height / view.width)?.asImageBitmap()
+    }
+
+    private suspend fun copy(width: Int, height: Int): Bitmap? {
+        val view = surface?.takeIf { it.holder.surface.isValid } ?: return null
+        val bitmap = createBitmap(width, height)
         return suspendCancellableCoroutine { done ->
-            PixelCopy.request(view, bitmap, { done.resume(if (it == PixelCopy.SUCCESS) bitmap.asImageBitmap() else null) }, Handler(Looper.getMainLooper()))
+            PixelCopy.request(view, bitmap, { done.resume(if (it == PixelCopy.SUCCESS) bitmap else null) }, Handler(Looper.getMainLooper()))
         }
     }
 
     fun picture(inline: Rect): Rect {
-        val full = fit(Size(window.width.toFloat(), window.height.toFloat()), ratio)
+        val full = fit(Size(window.width.toFloat(), window.height.toFloat()), ratio, bars.value)
         return when {
             !turns -> lerp(zoomed(inline), full, turn).translate(0f, shift)
             window.width > window.height -> full.translate(0f, shift)
@@ -219,6 +269,8 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
     private companion object {
         const val SPIN = 320
         const val EDGE = 48
+        const val LOOK_COLUMNS = 32
+        const val LOOK_ROWS = 180
         val LET_GO = spring(stiffness = 600f, visibilityThreshold = 0.005f)
     }
 }
