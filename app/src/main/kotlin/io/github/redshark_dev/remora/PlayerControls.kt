@@ -486,7 +486,7 @@ private fun BoxScope.Progress(
                         val left = maxOf(start, x(from, width), 0f)
                         val right = minOf(end, x(until, width), width)
                         val height = height((1 - abs(index - raisedChapter)).coerceAtLeast(0f))
-                        if (right > left) drawRoundRect(Color.White, Offset(left, middle - height / 2), Size(right - left, height), CornerRadius(height / 2), alpha = alpha)
+                        if (right > left) drawRoundRect(Color.White, Offset(left, middle - height / 2 * (1 + covered())), Size(right - left, height), CornerRadius(height / 2), alpha = alpha)
                     }
                     fill(0f, 1f, 0.25f)
                     if (duration > 0) loaded().forEach { fill(it.first.toFloat() / duration, it.last.toFloat() / duration, 0.45f) }

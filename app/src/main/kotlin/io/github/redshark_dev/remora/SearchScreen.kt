@@ -74,6 +74,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -175,7 +176,8 @@ private fun Suggestions(search: Search, field: TextFieldState, colours: Colours,
             suggestions = search.suggestions(typed).filterNot { it.equals(typed, true) }.map {
                 buildAnnotatedString {
                     append(it)
-                    if (it.startsWith(typed, true)) addStyle(SpanStyle(colours.secondary), 0, typed.length)
+                    val at = it.indexOf(typed, ignoreCase = true)
+                    if (at >= 0) addStyle(SpanStyle(colours.text, fontWeight = FontWeight.SemiBold), at, at + typed.length)
                 }
             }
         }
@@ -187,7 +189,7 @@ private fun Suggestions(search: Search, field: TextFieldState, colours: Colours,
                 Modifier.fillMaxWidth().clickable { pick(it.text) }.heightIn(min = 48.dp).padding(start = 48.dp + 16.dp, end = 16.dp + 16.dp),
                 Alignment.CenterStart,
             ) {
-                BasicText(it, style = bodyType.copy(colours.text), overflow = TextOverflow.StartEllipsis, maxLines = 1)
+                BasicText(it, style = bodyType.copy(colours.secondary), overflow = TextOverflow.StartEllipsis, maxLines = 1)
             }
         }
     }
