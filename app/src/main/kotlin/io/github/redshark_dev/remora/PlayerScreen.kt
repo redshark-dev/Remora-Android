@@ -69,15 +69,16 @@ import kotlinx.coroutines.delay
 @Composable
 fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
     val player = playback.player
-    var size by remember { mutableStateOf(player.videoSize) }
+    var size by remember(playback.id) { mutableStateOf(player.videoSize) }
     var playing by remember { mutableStateOf(player.isPlaying) }
     var state by remember { mutableStateOf(player.playbackState) }
     var wanted by remember { mutableStateOf(player.playWhenReady) }
     var visibleId by remember { mutableStateOf<String?>(null) }
-    DisposableEffect(player) {
+    DisposableEffect(player, playback.id) {
         val listener = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
-                size = player.videoSize
+                // Unknown for a moment when a refused stream is loaded again.
+                if (player.videoSize != VideoSize.UNKNOWN) size = player.videoSize
                 playing = player.isPlaying
                 state = player.playbackState
                 wanted = player.playWhenReady
@@ -102,6 +103,13 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
         onDispose { activity.setPictureInPictureParams(params.setAutoEnterEnabled(false).build()) }
     }
 
+    var loaded by remember(playback.id) { mutableStateOf(emptyList<LongRange>()) }
+    LaunchedEffect(playback.id) {
+        while (true) {
+            if (player.bufferedPosition > player.currentPosition) loaded = loaded.with(player.currentPosition..player.bufferedPosition)
+            delay(250)
+        }
+    }
     val ended = state == Player.STATE_ENDED
     val running = wanted && !ended
     val controls = remember { Controls(shown = !wanted) }
@@ -233,7 +241,7 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                     translationY = fullscreen.shift
                     alpha = settled.value * (if (fullscreen.on) 3 * fullscreen.turn - 2 else 1 - 3 * fullscreen.turn).coerceAtLeast(0f)
                 },
-            ) { PlayerControls(playback, running, loading, ended, controls, fullscreen) { if (sheet.visible) 1 - sheet.hidden else 0f } }
+            ) { PlayerControls(playback, running, loading, ended, controls, fullscreen, { loaded }) { if (sheet.visible) 1 - sheet.hidden else 0f } }
         }
 
         if (sheet.visible && showsBelow) playback.video?.let {
