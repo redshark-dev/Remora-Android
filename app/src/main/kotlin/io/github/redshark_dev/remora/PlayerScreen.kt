@@ -266,7 +266,7 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
 
         if (!sheet.visible) return@BoxWithConstraints
         // A tall video leaves too little room to read, so the sheet covers a part of it.
-        val height = with(density) { (upright.height - minOf(inline.bottom, upright.height * 0.4f)).toDp() }
+        val height = with(density) { (upright.height - minOf(inline.bottom + 3.dp.toPx(), upright.height * 0.4f)).toDp() }
         val low = Modifier.align(Alignment.BottomCenter).height(height)
         val edge = with(density) { bottom.toDp() }
         when {
