@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,6 +66,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -201,7 +203,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                         when {
                             playback.error != null -> playback.retry()
                             again -> {
-                                controls.shown = false
+                                if (player.playWhenReady) controls.shown = false
                                 skipped = (if (skipped * side > 0) skipped else 0) + side * SKIP_SECONDS
                                 player.seekTo(skipTo(player.currentPosition, player.duration, side * SKIP_SECONDS))
                             }
@@ -221,15 +223,13 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         val rest by animateFloatAsState(if (controls.scrubbing) 0f else 1f)
         val button = Modifier.clip(RoundedCornerShape(10.dp))
         Box(Modifier.fillMaxSize()) {
-            if (!loading) {
-                val action = stringResource(if (playing) R.string.pause else R.string.play)
-                Box(
-                    Modifier.align(Alignment.Center).size(64.dp).then(button).semantics { contentDescription = action }.clickable {
-                        if (ended) player.seekTo(0)
-                        player.playWhenReady = ended || !player.playWhenReady
-                    },
-                )
-            }
+            val action = stringResource(if (playing) R.string.pause else R.string.play)
+            Box(
+                Modifier.align(Alignment.Center).size(64.dp).then(button).semantics { contentDescription = action }.clickable {
+                    if (ended) player.seekTo(0)
+                    player.playWhenReady = ended || !player.playWhenReady
+                },
+            )
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
@@ -283,14 +283,10 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         }
     }
 
-    val note = when {
-        failed != null -> stringResource(R.string.retry, failed)
-        loading -> stringResource(R.string.loading)
-        else -> null
-    }
-    note?.let {
+    AnimatedVisibility(loading && failed == null, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner() }
+    failed?.let {
         BasicText(
-            it,
+            stringResource(R.string.retry, it),
             Modifier
                 .align(Alignment.Center)
                 .clip(RoundedCornerShape(10.dp))
@@ -299,6 +295,27 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             noteStyle,
         )
     }
+}
+
+@Composable
+private fun Spinner() {
+    val label = stringResource(R.string.loading)
+    val turn = rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)))
+    Spacer(
+        Modifier
+            .size(128.dp)
+            .semantics { contentDescription = label }
+            .background(Brush.radialGradient(listOf(Color(0x80000000), Color.Transparent)))
+            .padding(32.dp)
+            .graphicsLayer { rotationZ = turn.value }
+            .drawBehind {
+                val stroke = Stroke(1.75.dp.toPx(), cap = StrokeCap.Round)
+                inset(stroke.width / 2) {
+                    drawCircle(Color.White, alpha = 0.25f, style = stroke)
+                    drawArc(Color.White, -90f, 90f, useCenter = false, style = stroke)
+                }
+            },
+    )
 }
 
 /** [lit] is how bright each one is, from 0 to 1, read while drawing. */
@@ -418,15 +435,16 @@ private fun BoxScope.Preview(
 ) {
     val context = LocalContext.current
     val position = { (fraction() * duration()).toLong() }
-    var sheet by remember(storyboard) { mutableStateOf<Pair<Int, ImageBitmap>?>(null) }
+    val sheets = remember(storyboard) { mutableStateMapOf<Int, ImageBitmap>() }
     LaunchedEffect(storyboard, controls.scrubbing) {
         if (storyboard == null || !controls.scrubbing) return@LaunchedEffect
         val images = SingletonImageLoader.get(context)
         snapshotFlow { storyboard.tile(position(), duration()).sheet }.collectLatest { number ->
-            for (near in listOf(number, number + 1, number - 1)) {
+            val nearby = listOf(number, number + 1, number - 1)
+            sheets.keys.retainAll(nearby)
+            for (near in nearby - sheets.keys) {
                 val request = ImageRequest.Builder(context).data(storyboard.sheet(near) ?: continue).size(CoilSize.ORIGINAL).build()
-                val image = images.execute(request).image ?: continue
-                if (near == number) sheet = number to image.toBitmap().asImageBitmap()
+                sheets[near] = images.execute(request).image?.toBitmap()?.asImageBitmap() ?: continue
             }
         }
     }
@@ -458,10 +476,9 @@ private fun BoxScope.Preview(
                     .clip(RoundedCornerShape(4.dp))
                     .drawBehind {
                         val tile = it.tile(position(), duration())
-                        val loaded = sheet
-                        if (loaded?.first != tile.sheet) return@drawBehind drawRect(Color(0xFF1C1C1C))
+                        val sheet = sheets[tile.sheet] ?: return@drawBehind drawRect(Color(0xFF1C1C1C))
                         drawImage(
-                            loaded.second,
+                            sheet,
                             IntOffset(tile.x, tile.y),
                             IntSize(it.width, it.height),
                             dstSize = size.roundToIntSize(),

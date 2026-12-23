@@ -115,7 +115,7 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
     val waiting = playback.video == null || wanted && state == Player.STATE_BUFFERING && !controls.scrubbing
     var loading by remember { mutableStateOf(false) }
     LaunchedEffect(waiting) {
-        if (waiting) delay(500)
+        if (waiting) delay(1_000)
         loading = waiting
     }
     val dim by animateFloatAsState(if (controls.shown && playback.error == null) 1f else 0f)
@@ -196,7 +196,7 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                         drawRect(Color.Black, corner, shown, alpha = 0.5f * dim)
                         val zoom = lerp(from.width / inline.width, 1f, turn)
                         val side = 40.dp.toPx() * zoom
-                        if (!loading) translate(-side / 2, -side / 2) { with(icon) { draw(Size(side, side), dim * rest) } }
+                        translate(-side / 2, -side / 2) { with(icon) { draw(Size(side, side), dim * rest) } }
                     }
                 },
         ) {
