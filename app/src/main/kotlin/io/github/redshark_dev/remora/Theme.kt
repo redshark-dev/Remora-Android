@@ -60,6 +60,8 @@ val raised = Color(0xFF2E2E2E)
 
 /** Thin lines on [raised]. */
 val hairline = Color(0xFF555555)
+/** What floats above a sheet. */
+val onSheet = Colours(dark.fill, raised, hairline, dark.text, dark.secondary)
 private val light = Colours(Color.White, Color(0xFFF0F0F0), Color(0xFFC8C8C8), Color(0xFF0A0A0A), Color(0xFF666666))
 
 @Composable

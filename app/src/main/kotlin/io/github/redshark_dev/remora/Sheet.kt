@@ -2,9 +2,7 @@ package io.github.redshark_dev.remora
 
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -13,7 +11,6 @@ import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
@@ -24,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -33,18 +29,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
@@ -111,12 +105,13 @@ class Sheet(private val scope: CoroutineScope) : NestedScrollConnection {
 }
 
 @Composable
-fun SheetFrame(sheet: Sheet, name: String, heading: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun SheetFrame(sheet: Sheet, name: String, bottom: Dp, modifier: Modifier, pill: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.(bottom: Dp) -> Unit) {
     val moved = if (sheet.beside) {
         Modifier
             .onSizeChanged { sheet.extent = it.width }
             .graphicsLayer { translationX = sheet.hidden * size.width }
-            .background(dark.fill, RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
+            .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
+            .background(onSheet.background)
             .draggable(rememberDraggableState { sheet.drag(it) }, Orientation.Horizontal, onDragStopped = { sheet.release(it) })
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Right))
     } else {
@@ -124,20 +119,15 @@ fun SheetFrame(sheet: Sheet, name: String, heading: String, modifier: Modifier, 
             .fillMaxWidth()
             .onSizeChanged { sheet.extent = it.height }
             .graphicsLayer { translationY = sheet.hidden * size.height }
-            .background(dark.fill, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+            .background(onSheet.background, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
             .nestedScroll(sheet)
             .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
     }
-    Column(modifier.then(moved).semantics { paneTitle = name }) {
-        if (!sheet.beside) Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(36.dp, 4.dp).background(hairline, CircleShape))
-        Row(Modifier.padding(start = 16.dp, end = 4.dp)) {
-            BasicText(heading, Modifier.weight(1f).padding(vertical = 12.dp), titleStyle)
-            val close = stringResource(R.string.close)
-            Box(
-                Modifier.clickable(role = Role.Button, onClick = sheet::close).semantics { contentDescription = close }.size(48.dp),
-                Alignment.Center,
-            ) { Image(painterResource(R.drawable.ic_close), null) }
+    Box(modifier.then(moved).semantics { paneTitle = name }) {
+        Column {
+            if (!sheet.beside) Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(36.dp, 4.dp).background(hairline, CircleShape))
+            content(bottom + UNDER_BAR)
         }
-        content()
+        Bar(onSheet, R.drawable.ic_close, R.string.close, sheet::close, Modifier.padding(bottom = bottom), pill)
     }
 }

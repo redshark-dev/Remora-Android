@@ -3,6 +3,7 @@ package io.github.redshark_dev.remora
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,11 +47,10 @@ import coil3.toBitmap
 import io.github.redshark_dev.remora.youtube.Storyboard
 import kotlinx.coroutines.delay
 
-private val numberStyle = metaType.copy(dark.secondary, fontFeatureSettings = DIGITS)
+private val timeStyle = metaType.copy(dark.secondary)
 
 @Composable
 fun ChapterSheet(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifier) {
-    val name = stringResource(R.string.chapters)
     val player = playback.player
     val chapters = playback.chapters
     fun now() = chapters.at(player.currentPosition)
@@ -60,10 +60,10 @@ fun ChapterSheet(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifie
             delay(250)
         }
     }
-    SheetFrame(sheet, name, name, modifier) {
+    SheetFrame(sheet, stringResource(R.string.chapters), bottom, modifier) { end ->
         LazyColumn(
             state = rememberLazyListState((current - 1).coerceAtLeast(0)),
-            contentPadding = PaddingValues(8.dp, 0.dp, 8.dp, 8.dp + bottom),
+            contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, end),
         ) {
             itemsIndexed(chapters) { index, chapter ->
                 Row(
@@ -76,8 +76,10 @@ fun ChapterSheet(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifie
                     Alignment.CenterVertically,
                 ) {
                     playback.video?.let { video -> video.storyboard?.let { Still(it, chapter.second * 1000L, video.seconds * 1000, if (sheet.beside) 80.dp else 96.dp) } }
-                    BasicText(chapter.title, Modifier.weight(1f), buttonStyle, overflow = TextOverflow.Ellipsis, maxLines = 2)
-                    BasicText(clock(chapter.second * 1000L), Modifier.padding(end = 8.dp), numberStyle)
+                    Column(Modifier.weight(1f)) {
+                        BasicText(chapter.title, style = buttonStyle, overflow = TextOverflow.Ellipsis, maxLines = 2)
+                        BasicText(clock(chapter.second * 1000L), style = timeStyle)
+                    }
                 }
             }
         }

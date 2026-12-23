@@ -70,6 +70,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -81,6 +84,9 @@ import kotlinx.coroutines.flow.filterNotNull
 
 private const val LOAD_AHEAD = 10
 private val BAR = 56.dp
+
+/** What a list keeps free below its end for the bar. */
+val UNDER_BAR = BAR + 24.dp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -139,39 +145,48 @@ fun Screen(
 ) {
     val edges = WindowInsets.safeDrawing
     Box(Modifier.fillMaxSize().background(colours.background).windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
-        list(edges.asPaddingValues().calculateBottomPadding() + BAR + 24.dp)
-        Row(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(colours.background.copy(alpha = 0f), colours.background)))
-                .windowInsetsPadding(edges.only(WindowInsetsSides.Bottom))
-                .padding(16.dp, 24.dp, 16.dp, 8.dp),
-            Arrangement.spacedBy(12.dp),
-        ) {
-            Box(Modifier.weight(1f).height(BAR).shadow(8.dp, CircleShape).background(colours.fill)) { pill() }
-            Box(
-                Modifier.clickable(role = Role.Button, onClick = leave).size(BAR).shadow(8.dp, CircleShape).background(colours.fill),
-                Alignment.Center,
-            ) { Icon(icon, stringResource(label), colours.text) }
-        }
+        list(edges.asPaddingValues().calculateBottomPadding() + UNDER_BAR)
+        Bar(colours, icon, label, leave, Modifier.windowInsetsPadding(edges.only(WindowInsetsSides.Bottom)), pill)
     }
 }
 
 @Composable
+fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, leave: () -> Unit, inset: Modifier, pill: (@Composable () -> Unit)?) = Row(
+    Modifier
+        .align(Alignment.BottomCenter)
+        .fillMaxWidth()
+        .background(Brush.verticalGradient(listOf(colours.background.copy(alpha = 0f), colours.background)))
+        .then(inset)
+        .padding(16.dp, 24.dp, 16.dp, 8.dp),
+    Arrangement.spacedBy(12.dp, Alignment.End),
+) {
+    pill?.let { Box(Modifier.weight(1f).height(BAR).shadow(8.dp, CircleShape).background(colours.fill)) { it() } }
+    Box(
+        Modifier.clickable(role = Role.Button, onClick = leave).size(BAR).shadow(8.dp, CircleShape).background(colours.fill),
+        Alignment.Center,
+    ) { Icon(icon, stringResource(label), colours.text) }
+}
+
+@Composable
 private fun Suggestions(search: Search, field: TextFieldState, colours: Colours, bottom: Dp, pick: (String) -> Unit) {
-    var suggestions by remember { mutableStateOf(emptyList<String>()) }
-    LaunchedEffect(field) {
-        snapshotFlow { field.text.trim().toString() }.collectLatest { suggestions = search.suggestions(it) }
+    var suggestions by remember { mutableStateOf(emptyList<AnnotatedString>()) }
+    LaunchedEffect(field, colours) {
+        snapshotFlow { field.text.trim().toString() }.collectLatest { typed ->
+            suggestions = search.suggestions(typed).filterNot { it.equals(typed, true) }.map {
+                buildAnnotatedString {
+                    append(it)
+                    if (it.startsWith(typed, true)) addStyle(SpanStyle(colours.secondary), 0, typed.length)
+                }
+            }
+        }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom), reverseLayout = true) {
         items(suggestions) {
-            Row(
-                Modifier.fillMaxWidth().clickable { pick(it) }.heightIn(min = 48.dp).padding(horizontal = 16.dp + 16.dp),
-                Arrangement.spacedBy(12.dp),
-                Alignment.CenterVertically,
+            // Starts where the text in the field does.
+            Box(
+                Modifier.fillMaxWidth().clickable { pick(it.text) }.heightIn(min = 48.dp).padding(start = 48.dp + 16.dp, end = 16.dp + 16.dp),
+                Alignment.CenterStart,
             ) {
-                Icon(R.drawable.ic_search, null, colours.secondary)
                 BasicText(it, style = bodyType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
             }
         }

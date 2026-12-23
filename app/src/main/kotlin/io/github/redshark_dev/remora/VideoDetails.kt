@@ -13,7 +13,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -113,31 +112,32 @@ fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, modifie
 private fun Divider() = Box(Modifier.size(1.dp, 18.dp).background(hairline))
 
 @Composable
-fun Save(playback: Playback) {
+private fun Save(playback: Playback) {
     val scope = rememberCoroutineScope()
     val hop = remember { Animatable(0f) }
-    RoundButton(R.string.save, Modifier.shelfButton(playback, Shelf.Saved) { scope.launch { hop.hop() } }) {
-        Image(painterResource(R.drawable.ic_save), null)
-        // A stored video has its check from the start; only a tap moves it.
-        key(playback.shelves == null) { Sign(Shelf.Saved in playback.shelves.orEmpty(), hop, Offset(17.5f, 17f), 3.5f, saving, dark.text) }
-    }
+    val label = stringResource(R.string.save)
+    Box(
+        Modifier
+            .shelfButton(playback, Shelf.Saved) { scope.launch { hop.hop() } }
+            .semantics { contentDescription = label }
+            .size(48.dp)
+            .drawBehind { drawCircle(raised, 18.dp.toPx()) },
+        Alignment.Center,
+    ) { SaveIcon(playback, hop) }
 }
 
 @Composable
-fun RoundButton(name: Int, modifier: Modifier, icon: @Composable BoxScope.() -> Unit) {
-    val label = stringResource(name)
-    Box(
-        modifier.semantics { contentDescription = label }.size(48.dp).drawBehind { drawCircle(raised, 18.dp.toPx()) },
-        Alignment.Center,
-        content = icon,
-    )
+fun SaveIcon(playback: Playback, hop: Animatable<Float, AnimationVector1D>) = Box {
+    Image(painterResource(R.drawable.ic_save), null)
+    // A stored video has its check from the start; only a tap moves it.
+    key(playback.shelves == null) { Sign(Shelf.Saved in playback.shelves.orEmpty(), hop, Offset(12f, 9.75f), 2.75f, saving, dark.text) }
 }
 
 /** Swings out once and comes back to rest. */
 suspend fun Animatable<Float, AnimationVector1D>.hop() = animateTo(0f, spring(0.4f, 150f), 20f)
 
 private val adding = listOf(Offset(5f, 12.5f), Offset(9.5f, 17f), Offset(19f, 7.5f))
-private val saving = listOf(Offset(14f, 17.5f), Offset(16.5f, 20f), Offset(21f, 15f))
+private val saving = listOf(Offset(9f, 10f), Offset(11.2f, 12.2f), Offset(15f, 7.8f))
 
 /** The 2 strokes of a plus swing into the 2 of a check. Measured in the 24 units of the icons. */
 @Composable
@@ -161,7 +161,7 @@ private fun Sign(on: Boolean, hop: Animatable<Float, AnimationVector1D>, centre:
 }
 
 @Composable
-private fun Modifier.shelfButton(playback: Playback, shelf: Shelf, onChosen: () -> Unit = {}): Modifier {
+fun Modifier.shelfButton(playback: Playback, shelf: Shelf, onChosen: () -> Unit = {}): Modifier {
     val haptics = LocalHapticFeedback.current
     val on = shelf in playback.shelves.orEmpty()
     return selectable(on, enabled = playback.shelves != null, role = Role.Button) {

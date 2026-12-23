@@ -12,8 +12,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -55,24 +56,17 @@ private val descriptionStyle = noteStyle.copy(
     dark.text.copy(alpha = 0.85f),
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.None),
 )
+private val actionStyle = bodyType.copy(dark.text, fontWeight = FontWeight.SemiBold)
 private val linkStyles = TextLinkStyles(SpanStyle(dark.text, fontWeight = FontWeight.SemiBold))
 
 @Composable
 fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, bottom: Dp, modifier: Modifier) =
-    SheetFrame(sheet, stringResource(R.string.description), video.title, modifier) {
+    SheetFrame(sheet, stringResource(R.string.description), bottom, modifier, { Actions(playback) }) { end ->
+        BasicText(video.title, Modifier.padding(16.dp, 12.dp), titleStyle)
         val about = playback.about
         val lines = remember(about) { about?.let { lines(playback, video, it) }.orEmpty() }
-        LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp + bottom)) {
-            item {
-                Row(Modifier.padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Numbers(about, playback.dislikes, Modifier.weight(1f))
-                    // The touch areas reach over the edge, so the shapes end at it.
-                    Row(Modifier.offset(x = 6.dp)) {
-                        Share(playback)
-                        Save(playback)
-                    }
-                }
-            }
+        LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, end)) {
+            item { Numbers(about, playback.dislikes) }
             if (about == null && playback.aboutFailed) item {
                 Box(Modifier.fillMaxWidth(), Alignment.Center) {
                     Retry(stringResource(R.string.loading_failed), bodyType.copy(dark.text), playback::loadAbout)
@@ -95,8 +89,12 @@ fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, bottom: Dp,
         }
     }
 
+private val apart = object : Arrangement.Horizontal by Arrangement.SpaceBetween {
+    override val spacing = 16.dp
+}
+
 @Composable
-private fun Numbers(about: About?, dislikes: String?, modifier: Modifier) = FlowRow(modifier, Arrangement.spacedBy(16.dp), Arrangement.spacedBy(8.dp)) {
+private fun Numbers(about: About?, dislikes: String?) = FlowRow(Modifier.fillMaxWidth().padding(bottom = 16.dp), apart, Arrangement.spacedBy(8.dp)) {
     val likes = stringResource(R.string.likes)
     val disliked = stringResource(R.string.dislikes)
     val numbers = listOfNotNull(
@@ -112,11 +110,11 @@ private fun Numbers(about: About?, dislikes: String?, modifier: Modifier) = Flow
 }
 
 @Composable
-private fun Share(playback: Playback) {
+private fun Actions(playback: Playback) = Row {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val hop = remember { Animatable(0f) }
-    RoundButton(R.string.share, Modifier.clickable(role = Role.Button) {
+    Action(R.string.share, Modifier.clickable(role = Role.Button) {
         scope.launch { hop.hop() }
         val link = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://youtu.be/${playback.id}")
         val self = arrayOf(ComponentName(context, MainActivity::class.java))
@@ -133,6 +131,18 @@ private fun Share(playback: Playback) {
             },
         )
     }
+    val saved = remember { Animatable(0f) }
+    Action(R.string.save, Modifier.shelfButton(playback, Shelf.Saved) { scope.launch { saved.hop() } }) { SaveIcon(playback, saved) }
+}
+
+@Composable
+private fun RowScope.Action(name: Int, modifier: Modifier, icon: @Composable () -> Unit) = Row(
+    modifier.weight(1f).fillMaxHeight(),
+    Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    Alignment.CenterVertically,
+) {
+    icon()
+    BasicText(stringResource(name), style = actionStyle, maxLines = 1)
 }
 
 /** 1 text per line, so a long description only builds what is on the screen. */
