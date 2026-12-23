@@ -25,5 +25,14 @@
     <string name="close">Close</string>
     <string name="share">Share</string>
     <string name="likes">likes</string>
+    <string name="dislikes">dislikes</string>
+    <string name="like">Like</string>
+    <string name="dislike">Dislike</string>
+    <string name="save">Save</string>
+    <string name="library">Library</string>
+    <string name="saved">Saved</string>
+    <string name="liked">Liked</string>
+    <string name="disliked">Disliked</string>
+    <string name="no_videos">No videos</string>
     <string name="loading_failed">Loading failed</string>
 </resources>

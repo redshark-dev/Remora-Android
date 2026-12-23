@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -55,6 +57,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -70,7 +73,7 @@ private const val LOAD_AHEAD = 10
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SearchScreen(search: Search, open: (String) -> Unit) {
+fun SearchScreen(search: Search, library: () -> Library, open: (String) -> Unit) {
     val colours = systemColours()
     val field = rememberTextFieldState()
     val list = rememberLazyGridState()
@@ -84,6 +87,11 @@ fun SearchScreen(search: Search, open: (String) -> Unit) {
         search.search(query)
     }
 
+    var shelf by rememberSaveable { mutableStateOf<Shelf?>(null) }
+    shelf?.let {
+        LibraryScreen(library(), it, colours, { shelf = it }, open)
+        return
+    }
     val keyboard = WindowInsets.isImeVisible
     LaunchedEffect(keyboard) { if (!keyboard) focus.clearFocus() }
     BackHandler(typing) { focus.clearFocus() }
@@ -98,7 +106,13 @@ fun SearchScreen(search: Search, open: (String) -> Unit) {
                 Results(search, list, colours, open)
             }
         }
-        SearchField(field, colours, { typing = it }, ::submit)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SearchField(field, colours, Modifier.weight(1f), { typing = it }, ::submit)
+            BarButton(R.drawable.ic_library, R.string.library, colours) {
+                focus.clearFocus()
+                shelf = Shelf.Saved
+            }
+        }
     }
 }
 
@@ -137,7 +151,7 @@ private fun Results(search: Search, list: LazyGridState, colours: Colours, open:
 }
 
 @Composable
-private fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit) {
+fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit) {
     Column(Modifier.clickable { open(video.id) }) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).background(colours.fill)) {
             AsyncImage(video.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -173,12 +187,12 @@ private fun Rest(search: Search, colours: Colours) {
 }
 
 @Composable
-private fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> Unit, submit: () -> Unit) {
+private fun SearchField(field: TextFieldState, colours: Colours, modifier: Modifier, onTyping: (Boolean) -> Unit, submit: () -> Unit) {
     val style = TextStyle(colours.text, 16.sp, lineHeight = 22.sp)
     val focus = remember { FocusRequester() }
     BasicTextField(
         field,
-        Modifier.padding(16.dp, 8.dp).fillMaxWidth().focusRequester(focus).onFocusChanged { onTyping(it.isFocused) },
+        modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp).focusRequester(focus).onFocusChanged { onTyping(it.isFocused) },
         textStyle = style,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         onKeyboardAction = { submit() },
@@ -210,6 +224,13 @@ private fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Bool
         },
     )
 }
+
+/** Opens the library and, at the same place, closes it. */
+@Composable
+fun BarButton(@DrawableRes icon: Int, @StringRes label: Int, colours: Colours, onClick: () -> Unit) =
+    Box(Modifier.padding(horizontal = 4.dp).clickable(role = Role.Button, onClick = onClick).size(48.dp), Alignment.Center) {
+        Icon(icon, stringResource(label), colours.text)
+    }
 
 @Composable
 private fun Icon(@DrawableRes id: Int, label: String?, colour: Color) =

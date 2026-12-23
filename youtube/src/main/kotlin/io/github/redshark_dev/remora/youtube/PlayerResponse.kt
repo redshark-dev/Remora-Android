@@ -16,6 +16,8 @@ fun videoId(text: String) = videoLink.find(text)?.groupValues?.get(1)
 internal fun visitorIn(response: String) =
     json.decodeFromString<VisitorResponse>(response).responseContext.visitorData
 
+internal fun dislikesIn(response: String) = json.decodeFromString<Votes>(response).dislikes
+
 internal fun videoIn(response: String, firstToAnswer: (List<String>) -> Future<String>): Video {
     val player = json.decodeFromString<PlayerResponse>(response)
     val details = player.videoDetails
@@ -69,6 +71,9 @@ private fun servers(url: String): List<String> {
     val number = query["fvip"] ?: return listOf(uri.host)
     return listOf(uri.host) + servers.map { "rr$number---$it.googlevideo.com" }
 }
+
+@Serializable
+private class Votes(val dislikes: Long)
 
 @Serializable
 private class VisitorResponse(val responseContext: Context) {

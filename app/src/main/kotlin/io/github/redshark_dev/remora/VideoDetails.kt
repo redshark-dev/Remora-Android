@@ -1,5 +1,8 @@
 package io.github.redshark_dev.remora
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
@@ -10,29 +13,39 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -43,10 +56,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.Video
+import kotlinx.coroutines.launch
 
 val titleStyle = TextStyle(dark.text, 18.sp, FontWeight.SemiBold, lineHeight = 23.sp)
 val buttonStyle = TextStyle(dark.text, 14.sp, FontWeight.SemiBold, lineHeight = 18.sp)
@@ -88,6 +103,12 @@ fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, modifie
                 Divider()
                 Subscribe(playback, video)
             }
+            Row(Modifier.pill(), verticalAlignment = Alignment.CenterVertically) {
+                Thumb(playback, Shelf.Liked, R.drawable.ic_like, R.string.like, playback.about?.likes, 12.dp, 8.dp)
+                Divider()
+                Thumb(playback, Shelf.Disliked, R.drawable.ic_dislike, R.string.dislike, playback.dislikes, 8.dp, 12.dp)
+            }
+            Save(playback)
         }
     }
 
@@ -95,12 +116,89 @@ fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, modifie
 private fun Divider() = Box(Modifier.size(1.dp, 18.dp).background(hairline))
 
 @Composable
-fun RoundButton(icon: Int, name: Int, modifier: Modifier) {
+fun Save(playback: Playback) {
+    val scope = rememberCoroutineScope()
+    val hop = remember { Animatable(0f) }
+    RoundButton(R.string.save, Modifier.shelfButton(playback, Shelf.Saved) { scope.launch { hop.hop() } }) {
+        Image(painterResource(R.drawable.ic_save), null)
+        // A stored video has its check from the start; only a tap moves it.
+        key(playback.shelves == null) { Sign(Shelf.Saved in playback.shelves.orEmpty(), hop, Offset(17.5f, 17f), 3.5f, saving, dark.text) }
+    }
+}
+
+@Composable
+fun RoundButton(name: Int, modifier: Modifier, icon: @Composable BoxScope.() -> Unit) {
     val label = stringResource(name)
     Box(
         modifier.semantics { contentDescription = label }.size(48.dp).drawBehind { drawCircle(raised, 18.dp.toPx()) },
         Alignment.Center,
-    ) { Image(painterResource(icon), null) }
+        content = icon,
+    )
+}
+
+/** Swings out once and comes back to rest. */
+suspend fun Animatable<Float, AnimationVector1D>.hop() = animateTo(0f, spring(0.4f, 150f), 20f)
+
+private val adding = listOf(Offset(5f, 12.5f), Offset(9.5f, 17f), Offset(19f, 7.5f))
+private val saving = listOf(Offset(14f, 17.5f), Offset(16.5f, 20f), Offset(21f, 15f))
+
+/** The 2 strokes of a plus swing into the 2 of a check. Measured in the 24 units of the icons. */
+@Composable
+private fun Sign(on: Boolean, hop: Animatable<Float, AnimationVector1D>, centre: Offset, arm: Float, check: List<Offset>, checked: Color) {
+    val added by animateFloatAsState(if (on) 1f else 0f, spring(0.7f, 250f))
+    Spacer(
+        Modifier.size(20.dp).drawBehind {
+            val colour = lerp(dark.text, checked, added.coerceIn(0f, 1f))
+            val (start, corner, end) = check
+            fun line(from: Offset, to: Offset, checkFrom: Offset, checkTo: Offset) =
+                drawLine(colour, lerp(from, checkFrom, added), lerp(to, checkTo, added), 2.1f, StrokeCap.Round)
+            withTransform({
+                scale(size.width / 24, size.height / 24, Offset.Zero)
+                scale(1 + 0.25f * hop.value, 1 + 0.25f * hop.value, centre)
+            }) {
+                line(centre - Offset(0f, arm), centre + Offset(0f, arm), start, corner)
+                line(centre - Offset(arm, 0f), centre + Offset(arm, 0f), corner, end)
+            }
+        },
+    )
+}
+
+@Composable
+private fun Modifier.shelfButton(playback: Playback, shelf: Shelf, onChosen: () -> Unit = {}): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val on = shelf in playback.shelves.orEmpty()
+    return selectable(on, enabled = playback.shelves != null, role = Role.Button) {
+        haptics.performHapticFeedback(if (on) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
+        playback.tap(shelf)
+        if (!on) onChosen()
+    }
+}
+
+/** The chosen thumb hops, the other one steps back. */
+@Composable
+private fun Thumb(playback: Playback, shelf: Shelf, icon: Int, name: Int, count: String?, start: Dp, end: Dp) {
+    val other = if (shelf == Shelf.Liked) Shelf.Disliked else Shelf.Liked
+    val strength by animateFloatAsState(if (other in playback.shelves.orEmpty()) 0.4f else 1f)
+    val scope = rememberCoroutineScope()
+    val hop = remember { Animatable(0f) }
+    val waiting = playback.about == null && !playback.aboutFailed
+    Row(
+        Modifier.shelfButton(playback, shelf) { scope.launch { hop.hop() } }.animateContentSize().height(48.dp).padding(start = start, end = end).graphicsLayer { alpha = strength },
+        Arrangement.spacedBy(6.dp),
+        Alignment.CenterVertically,
+    ) {
+        Image(
+            painterResource(icon),
+            stringResource(name),
+            Modifier.graphicsLayer {
+                rotationZ = -16 * hop.value
+                scaleX = 1 + 0.25f * hop.value
+                scaleY = scaleX
+            },
+        )
+        // Holds a place for the number, so little moves once it arrives.
+        if (count != null || waiting) BasicText(count.orEmpty(), Modifier.widthIn(min = if (count == null) 32.dp else 0.dp), buttonStyle, maxLines = 1)
+    }
 }
 
 @Composable
@@ -113,7 +211,8 @@ private fun Subscribe(playback: Playback, video: Video) {
         return
     }
     val haptics = LocalHapticFeedback.current
-    val added by animateFloatAsState(if (on) 1f else 0f, Press.spring)
+    val scope = rememberCoroutineScope()
+    val hop = remember { Animatable(0f) }
     val label = stringResource(if (on) R.string.subscribed else R.string.subscribe)
     Box(
         Modifier
@@ -121,24 +220,12 @@ private fun Subscribe(playback: Playback, video: Video) {
                 haptics.performHapticFeedback(if (on) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
                 stored = !on
                 playback.subscribe(video, !on)
+                if (!on) scope.launch { hop.hop() }
             }
             .semantics { contentDescription = label }
             .size(48.dp),
         Alignment.Center,
     ) {
-        @Composable
-        fun Symbol(icon: Int, colour: Color, part: () -> Float) = Image(
-            painterResource(icon),
-            null,
-            Modifier.graphicsLayer {
-                val shown = part()
-                alpha = shown.coerceIn(0f, 1f)
-                scaleX = 0.5f + 0.5f * shown
-                scaleY = scaleX
-            },
-            colorFilter = ColorFilter.tint(colour),
-        )
-        Symbol(R.drawable.ic_add, dark.text) { 1 - added }
-        Symbol(R.drawable.ic_added, dark.secondary) { added }
+        Sign(on, hop, Offset(12f, 12f), 7f, adding, dark.secondary)
     }
 }
