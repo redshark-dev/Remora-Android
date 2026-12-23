@@ -68,6 +68,7 @@ class PlayerResponseTest {
         for ((position, tile) in cases) assertEquals(tile, board.tile(position, 640_000), "at $position")
         assertEquals("https://i.ytimg.com/sb/id/storyboard3_L1/M5.jpg?sqp=x&sigh=b", board.sheet(5))
         assertEquals(listOf(null, null), listOf(board.sheet(-1), board.sheet(6)))
+        assertEquals("https://i.ytimg.com/sb/id/storyboard3_L0/default.jpg?sqp=x&sigh=a", board.overview?.sheet(0))
 
         val spread = storyboardIn("$base|48#27#100#10#10#0#default#a")!!
         assertEquals(Storyboard.Tile(0, 0, 135), spread.tile(5_000, 10_000))

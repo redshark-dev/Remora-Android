@@ -24,11 +24,15 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource.HttpDataSourceException
 import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import androidx.media3.datasource.HttpEngineDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ScrubbingModeParameters
@@ -41,6 +45,7 @@ import io.github.redshark_dev.remora.youtube.About
 import io.github.redshark_dev.remora.youtube.Unplayable
 import io.github.redshark_dev.remora.youtube.Video
 import io.github.redshark_dev.remora.youtube.YouTube
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +88,8 @@ class Playback(private val app: Remora) : Player.Listener {
     } else {
         DefaultHttpDataSource.Factory().setUserAgent(YouTube.USER_AGENT).setConnectTimeoutMs(CONNECT_TIMEOUT_MS)
     }
+
+    private val cache = SimpleCache(File(app.cacheDir, "streams"), LeastRecentlyUsedCacheEvictor(CACHE_BYTES), StandaloneDatabaseProvider(app))
 
     val player = ExoPlayer.Builder(app)
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
@@ -135,7 +142,7 @@ class Playback(private val app: Remora) : Player.Listener {
         close()
         this.id = id
         player.playWhenReady = true
-        load(id, 0)
+        load(id)
     }
 
     fun close() {
@@ -152,7 +159,7 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     fun retry() {
-        id?.let { load(it, player.currentPosition) }
+        id?.let(::load)
     }
 
     suspend fun subscribed(video: Video) = withContext(storage) { app.subscriptions.contains(video.channel) }
@@ -162,7 +169,7 @@ class Playback(private val app: Remora) : Player.Listener {
         else app.subscriptions.remove(video.channel)
     }
 
-    private fun load(id: String, position: Long) {
+    private fun load(id: String) {
         error = null
         if (about == null) loadAbout()
         loading?.cancel()
@@ -179,7 +186,9 @@ class Playback(private val app: Remora) : Player.Listener {
                     .setArtworkUri(loaded.thumbnail?.let(Uri::parse))
                     .build()
                 val item = MediaItem.Builder().setMediaId(id).setMediaMetadata(metadata).build()
-                player.setMediaSource(source(loaded).createMediaSource(manifest, item), position)
+                // Read only now: the finger may have moved on since the last stream was refused.
+                val position = if (player.mediaItemCount == 0) 0 else player.currentPosition
+                player.setMediaSource(source(id, loaded).createMediaSource(manifest, item), position)
                 player.prepare()
             } catch (e: Unplayable) {
                 offline = false
@@ -206,10 +215,17 @@ class Playback(private val app: Remora) : Player.Listener {
         }
     }
 
-    private fun source(video: Video) = DashMediaSource.Factory(
-        ResolvingDataSource.Factory(streams) {
-            it.withUri(it.uri.buildUpon().authority(video.server(it.uri.host!!)).build())
-        },
+    private fun source(id: String, video: Video) = DashMediaSource.Factory(
+        CacheDataSource.Factory()
+            .setCache(cache)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            // Every answer names new URLs for the same stream.
+            .setCacheKeyFactory { spec -> listOf("itag", "lmt", "xtags").joinToString(" ", id) { "$it=${spec.uri.getQueryParameter(it)}" } }
+            .setUpstreamDataSourceFactory(
+                ResolvingDataSource.Factory(streams) {
+                    it.withUri(it.uri.buildUpon().authority(video.server(it.uri.host!!)).build())
+                },
+            ),
     ).setLoadErrorHandlingPolicy(StreamErrors)
 
     private fun loadVideoWhileVisible() {
@@ -236,7 +252,7 @@ class Playback(private val app: Remora) : Player.Listener {
         val id = id
         if (refused && id != null && position != refusedAt) {
             refusedAt = position
-            load(id, position)
+            load(id)
         } else {
             offline = error.errorCode in 2000..2999
             this.error = app.getString(if (offline) R.string.no_connection else R.string.playback_failed)
@@ -256,5 +272,6 @@ class Playback(private val app: Remora) : Player.Listener {
     private companion object {
         const val CONNECT_TIMEOUT_MS = 3_000
         const val BACK_BUFFER_MS = 30_000
+        const val CACHE_BYTES = 512L * 1024 * 1024
     }
 }

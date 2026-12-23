@@ -1,5 +1,6 @@
 package io.github.redshark_dev.remora
 
+import android.content.Context
 import android.view.ViewConfiguration
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedContent
@@ -20,7 +21,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,6 +71,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.translate
@@ -83,11 +85,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -98,6 +103,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntSize
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import coil3.SingletonImageLoader
@@ -105,6 +111,7 @@ import coil3.request.ImageRequest
 import coil3.size.Size as CoilSize
 import coil3.toBitmap
 import io.github.redshark_dev.remora.youtube.Storyboard
+import io.github.redshark_dev.remora.youtube.Video
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -118,6 +125,10 @@ private val shade = Color(0x80000000)
 private val noteStyle = TextStyle(Color.White, 16.sp, FontWeight.SemiBold, lineHeight = 22.sp, fontFeatureSettings = "tnum", shadow = Shadow(shade, blurRadius = 12f))
 private val timeStyle = noteStyle.copy(fontSize = 13.sp, lineHeight = 18.sp)
 private val line = 1.75.dp
+private const val MAGNIFIED = 8
+
+/** In a shorter video a finger is precise enough without the magnifier. */
+private const val MAGNIFIABLE = 5 * 60_000L
 
 fun clock(millis: Long): String {
     val seconds = millis / 1000
@@ -131,6 +142,13 @@ fun skipTo(position: Long, duration: Long, seconds: Int): Long {
     return if (duration < 0) to else to.coerceAtMost(duration)
 }
 
+/** Seeking back must not forget what was loaded before. */
+fun List<LongRange>.with(part: LongRange): List<LongRange> {
+    val (touching, apart) = partition { it.first <= part.last && part.first <= it.last }
+    val joined = touching.plusElement(part)
+    return apart.plusElement(joined.minOf { it.first }..joined.maxOf { it.last })
+}
+
 /** The dimming and the play icon belong to the picture, so the player draws them and they turn with it. */
 class Controls(shown: Boolean) {
     var shown by mutableStateOf(shown)
@@ -139,7 +157,7 @@ class Controls(shown: Boolean) {
 }
 
 @Composable
-fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, covered: () -> Float) {
+fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, loaded: () -> List<LongRange>, covered: () -> Float) {
     val player = playback.player
     var fast by remember { mutableStateOf(false) }
     var skipped by remember { mutableIntStateOf(0) }
@@ -232,7 +250,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         Box(Modifier.fillMaxSize()) {
             val action = stringResource(if (playing) R.string.pause else R.string.play)
             Box(
-                Modifier.align(Alignment.Center).size(64.dp).semantics { contentDescription = action }.clickable(controls.press, null) {
+                Modifier.align(Alignment.Center).size(64.dp).semantics { contentDescription = action }.clickable(controls.press, null, role = Role.Button) {
                     if (ended) player.seekTo(0)
                     player.playWhenReady = ended || !player.playWhenReady
                 },
@@ -244,7 +262,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                     .padding(end = 4.dp, bottom = 8.dp)
                     .graphicsLayer { alpha = rest }
                     .size(48.dp)
-                    .clickable(onClick = fullscreen::toggle),
+                    .clickable(role = Role.Button, onClick = fullscreen::toggle),
                 Alignment.Center,
             ) {
                 Image(
@@ -254,7 +272,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             }
         }
     }
-    if (failed == null && (controls.shown || !fullscreen.on)) playback.video?.let { Progress(player, it.storyboard, controls, fullscreen.on, covered) }
+    if (failed == null && (controls.shown || !fullscreen.on)) playback.video?.let { Progress(player, it, playing, controls, fullscreen.on, loaded, covered) }
 
     if (skipped != 0) {
         val back = skipped < 0
@@ -344,27 +362,45 @@ private fun Chevrons(count: Int, back: Boolean, lit: (Int) -> Float) = Spacer(
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun BoxScope.Progress(player: ExoPlayer, storyboard: Storyboard?, controls: Controls, fullscreen: Boolean, covered: () -> Float) {
+private fun BoxScope.Progress(
+    player: ExoPlayer,
+    video: Video,
+    playing: Boolean,
+    controls: Controls,
+    fullscreen: Boolean,
+    loaded: () -> List<LongRange>,
+    covered: () -> Float,
+) {
+    val shown = controls.shown
     var position by remember { mutableLongStateOf(player.currentPosition) }
-    var duration by remember { mutableLongStateOf(player.duration.coerceAtLeast(0)) }
+    var duration by remember { mutableLongStateOf(video.seconds * 1000) }
     var dragged by remember { mutableFloatStateOf(0f) }
+    var finger by remember { mutableFloatStateOf(0f) }
+    var magnified by remember { mutableStateOf(false) }
     LaunchedEffect(player) {
         while (true) {
             position = player.currentPosition
-            duration = player.duration.coerceAtLeast(0)
+            // Unknown for a moment when a refused stream is loaded again.
+            if (player.duration > 0) duration = player.duration
             delay(250)
         }
     }
+    // TalkBack speaks every change, so this one does not follow the playback.
+    var announced by remember(shown, playing) { mutableLongStateOf(player.currentPosition) }
     fun seek(to: Long) {
         player.seekTo(to)
         position = to
+        announced = to
     }
     val fraction = { if (controls.scrubbing) dragged else if (duration > 0) position.toFloat() / duration else 0f }
-    val shown = controls.shown
     val strength by animateFloatAsState(if (shown) 1f else 0f)
     val preview by animateFloatAsState(if (controls.scrubbing) 1f else 0f, tween(120))
+    val lens by animateFloatAsState(if (magnified) 1f else 0f)
+    val haptics = LocalHapticFeedback.current
+    fun x(at: Float, width: Float) = lerp(at * width, finger + (at - dragged) * width * MAGNIFIED, lens)
     val inset = if (fullscreen) Modifier.safeDrawingPadding().padding(horizontal = 16.dp) else Modifier
     val label = stringResource(R.string.position)
+    val spoken = stringResource(R.string.time, clock(announced), clock(duration))
     Box(Modifier.matchParentSize().then(inset)) {
         val time by remember { derivedStateOf { clock(position) to clock(duration) } }
         BasicText(
@@ -375,23 +411,24 @@ private fun BoxScope.Progress(player: ExoPlayer, storyboard: Storyboard?, contro
                 .graphicsLayer { alpha = strength * (1 - preview) },
             timeStyle,
         )
-        if (shown) Preview(storyboard, controls, if (fullscreen) 42.dp else 16.dp, { preview }, { dragged }, { duration })
+        if (shown) Preview(video.storyboard, controls, if (fullscreen) 42.dp else 16.dp, { preview }, { dragged }, { x(dragged, it) }, { duration }, { lens })
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .offset(y = if (fullscreen) 0.dp else 12.dp)
                 .fillMaxWidth()
                 .height(if (fullscreen) 48.dp else 36.dp)
-                .semantics {
-                    contentDescription = label
-                    progressBarRangeInfo = ProgressBarRangeInfo(fraction(), 0f..1f)
-                    setProgress { seek((it * duration).toLong()); true }
-                }
                 .then(
-                    if (!shown) Modifier else Modifier.pointerInput(player) {
+                    if (!shown) Modifier else Modifier.semantics {
+                        contentDescription = label
+                        stateDescription = spoken
+                        progressBarRangeInfo = ProgressBarRangeInfo(if (duration > 0) announced.toFloat() / duration else 0f, 0f..1f)
+                        setProgress { seek((it * duration).toLong()); true }
+                    }.pointerInput(player) {
                         awaitEachGesture {
                             fun follow(x: Float) {
-                                dragged = (x / size.width).coerceIn(0f, 1f)
+                                dragged = (if (magnified) dragged + (x - finger) / size.width / MAGNIFIED else x / size.width).coerceIn(0f, 1f)
+                                finger = x
                                 player.seekTo((dragged * duration).toLong())
                             }
                             val down = awaitFirstDown()
@@ -403,25 +440,36 @@ private fun BoxScope.Progress(player: ExoPlayer, storyboard: Storyboard?, contro
                             follow(down.position.x)
                             controls.scrubbing = true
                             try {
-                                finished = horizontalDrag(down.id) {
+                                finished = drag(down.id) {
                                     follow(it.position.x)
+                                    if (!magnified && duration >= MAGNIFIABLE && it.position.y < -32.dp.toPx()) {
+                                        magnified = true
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
                                     it.consume()
                                 }
                             } finally {
                                 player.isScrubbingModeEnabled = false
                                 seek(if (finished) (dragged * duration).toLong() else before)
                                 controls.scrubbing = false
+                                magnified = false
                             }
                         }
                     },
                 )
                 .drawBehind {
-                    val bar = Size(size.width, (2 + 2 * strength + 3 * preview).dp.toPx())
-                    val top = Offset(0f, 24.dp.toPx() - if (fullscreen) bar.height / 2 else bar.height)
-                    val round = CornerRadius(if (fullscreen) bar.height / 2 else 0f)
-                    drawRoundRect(Color.White, top, bar, round, alpha = 0.3f)
-                    drawRoundRect(Color.White, top, bar.copy(width = bar.width * fraction()), round)
-                    drawCircle(Color.White, (7 + 2 * preview).dp.toPx() * strength * (1 - covered()), Offset(bar.width * fraction(), top.y + bar.height / 2))
+                    val width = size.width
+                    val height = 2.dp.toPx()
+                    val middle = 24.dp.toPx()
+                    fun fill(from: Float, until: Float, alpha: Float) {
+                        val left = maxOf(x(from, width), 0f)
+                        val right = minOf(x(until, width), width)
+                        if (right > left) drawRoundRect(Color.White, Offset(left, middle - height / 2), Size(right - left, height), CornerRadius(height / 2), alpha = alpha)
+                    }
+                    fill(0f, 1f, 0.25f)
+                    if (duration > 0) loaded().forEach { fill(it.first.toFloat() / duration, it.last.toFloat() / duration, 0.45f) }
+                    fill(0f, fraction(), 1f)
+                    drawCircle(Color.White, (4.5f + 1.5f * preview).dp.toPx() * strength * (1 - covered()), Offset(x(fraction(), width), middle))
                 },
         )
     }
@@ -435,21 +483,21 @@ private fun BoxScope.Preview(
     above: Dp,
     visible: () -> Float,
     fraction: () -> Float,
+    x: (Float) -> Float,
     duration: () -> Long,
+    lens: () -> Float,
 ) {
     val context = LocalContext.current
     val position = { (fraction() * duration()).toLong() }
     val sheets = remember(storyboard) { mutableStateMapOf<Int, ImageBitmap>() }
+    var overview by remember(storyboard) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(storyboard, controls.scrubbing) {
         if (storyboard == null || !controls.scrubbing) return@LaunchedEffect
-        val images = SingletonImageLoader.get(context)
+        launch { storyboard.overview?.let { overview = context.sheet(it, 0) } }
         snapshotFlow { storyboard.tile(position(), duration()).sheet }.collectLatest { number ->
             val nearby = listOf(number, number + 1, number - 1)
             sheets.keys.retainAll(nearby)
-            for (near in nearby - sheets.keys) {
-                val request = ImageRequest.Builder(context).data(storyboard.sheet(near) ?: continue).size(CoilSize.ORIGINAL).build()
-                sheets[near] = images.execute(request).image?.toBitmap()?.asImageBitmap() ?: continue
-            }
+            for (near in nearby - sheets.keys) sheets[near] = context.sheet(storyboard, near) ?: continue
         }
     }
     val measurer = rememberTextMeasurer()
@@ -463,7 +511,7 @@ private fun BoxScope.Preview(
                 val last = (constraints.maxWidth - preview.width - edge).coerceAtLeast(edge)
                 layout(constraints.maxWidth, preview.height) {
                     preview.placeWithLayer(0, 0) {
-                        translationX = (fraction() * constraints.maxWidth - preview.width / 2).coerceIn(edge, last)
+                        translationX = (x(constraints.maxWidth.toFloat()) - preview.width / 2).coerceIn(edge, last)
                         alpha = visible()
                     }
                 }
@@ -472,6 +520,13 @@ private fun BoxScope.Preview(
         Arrangement.spacedBy(4.dp),
         Alignment.CenterHorizontally,
     ) {
+        if (duration() >= MAGNIFIABLE) Box(Modifier.clearAndSetSemantics {}, Alignment.Center) {
+            Row(Modifier.graphicsLayer { alpha = 1 - lens() }, verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.ic_more), null, Modifier.size(18.dp).graphicsLayer { rotationZ = 180f })
+                BasicText(stringResource(R.string.pull_to_zoom), style = timeStyle, maxLines = 1)
+            }
+            BasicText(stringResource(R.string.zoomed, MAGNIFIED), Modifier.graphicsLayer { alpha = lens() }, timeStyle)
+        }
         storyboard?.let {
             Spacer(
                 Modifier
@@ -480,13 +535,13 @@ private fun BoxScope.Preview(
                     .shadow(8.dp, RoundedCornerShape(8.dp))
                     .drawBehind {
                         val tile = it.tile(position(), duration())
-                        val sheet = sheets[tile.sheet] ?: return@drawBehind drawRect(Color(0xFF1C1C1C))
-                        drawImage(
-                            sheet,
-                            IntOffset(tile.x, tile.y),
-                            IntSize(it.width, it.height),
-                            dstSize = size.roundToIntSize(),
-                        )
+                        val sheet = sheets[tile.sheet]
+                        val coarse = overview
+                        when {
+                            sheet != null -> drawTile(sheet, it, tile)
+                            coarse != null -> it.overview?.let { drawTile(coarse, it, it.tile(position(), duration())) }
+                            else -> drawRect(Color(0xFF1C1C1C))
+                        }
                     },
             )
         }
@@ -498,3 +553,11 @@ private fun BoxScope.Preview(
         )
     }
 }
+
+private suspend fun Context.sheet(storyboard: Storyboard, number: Int): ImageBitmap? {
+    val request = ImageRequest.Builder(this).data(storyboard.sheet(number) ?: return null).size(CoilSize.ORIGINAL).build()
+    return SingletonImageLoader.get(this).execute(request).image?.toBitmap()?.asImageBitmap()
+}
+
+private fun DrawScope.drawTile(sheet: ImageBitmap, storyboard: Storyboard, tile: Storyboard.Tile) =
+    drawImage(sheet, IntOffset(tile.x, tile.y), IntSize(storyboard.width, storyboard.height), dstSize = size.roundToIntSize())

@@ -9,6 +9,8 @@ class Storyboard(
     private val rows: Int,
     private val interval: Long,
     private val url: String,
+    /** Coarser, but 1 sheet covers the whole video. */
+    val overview: Storyboard? = null,
 ) {
     private val perSheet = columns * rows
 
@@ -25,13 +27,18 @@ class Storyboard(
     data class Tile(val sheet: Int, val x: Int, val y: Int)
 }
 
-/** The levels grow in size, so the last is the sharpest. */
+/** The levels grow in size, so the last is the sharpest and the first the overview. */
 internal fun storyboardIn(spec: String): Storyboard? {
-    val levels = spec.split('|')
-    val level = levels.last().split('#')
+    val levels = spec.split('|').drop(1)
+    val base = spec.substringBefore('|')
+    return storyboard(base, levels, levels.lastIndex, if (levels.size > 1) storyboard(base, levels, 0) else null)
+}
+
+private fun storyboard(base: String, levels: List<String>, index: Int, overview: Storyboard? = null): Storyboard? {
+    val level = levels.getOrNull(index)?.split('#') ?: return null
     val numbers = level.take(6).mapNotNull(String::toIntOrNull)
-    if (levels.size < 2 || level.size < 8 || numbers.size < 6 || numbers.take(5).any { it <= 0 }) return null
+    if (level.size < 8 || numbers.size < 6 || numbers.take(5).any { it <= 0 }) return null
     val (width, height, count, columns, rows) = numbers
-    val url = levels[0].replace("\$L", "${levels.size - 2}").replace("\$N", level[6]) + "&sigh=" + level[7]
-    return Storyboard(width, height, count, columns, rows, numbers[5].toLong(), url)
+    val url = base.replace("\$L", "$index").replace("\$N", level[6]) + "&sigh=" + level[7]
+    return Storyboard(width, height, count, columns, rows, numbers[5].toLong(), url, overview)
 }

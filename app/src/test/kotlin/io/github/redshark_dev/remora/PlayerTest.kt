@@ -62,4 +62,12 @@ class PlayerTest {
         assertEquals("10:35", clock(635_000))
         assertEquals("1:02:03", clock(3_723_000))
     }
+
+    @Test
+    fun `what was loaded stays known after seeking back`() {
+        val before = listOf(100L..150L)
+        assertEquals(listOf(100L..150L, 20L..30L), before.with(20L..30L))
+        assertEquals(listOf(100L..160L), before.with(120L..160L))
+        assertEquals(listOf(20L..150L), before.with(20L..30L).with(30L..100L))
+    }
 }
