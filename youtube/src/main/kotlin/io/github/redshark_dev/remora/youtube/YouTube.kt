@@ -20,6 +20,8 @@ class Unplayable(reason: String) : Exception(reason)
 class Video(
     val title: String,
     val author: String,
+    val channel: String,
+    val seconds: Long,
     val thumbnail: String?,
     val storyboard: Storyboard?,
     val dash: String,
@@ -57,6 +59,8 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
         ::firstToAnswer,
     )
 
+    fun about(id: String) = aboutIn(post("next", null, ABOUT_FIELDS) { put("videoId", id) })
+
     fun search(query: String) = searchPageIn(
         post("search", null) {
             put("query", query)
@@ -92,6 +96,7 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
     private fun post(
         endpoint: String,
         visitor: String?,
+        fields: String? = null,
         body: JsonObjectBuilder.() -> Unit = {},
     ): String {
         val request = buildJsonObject {
@@ -109,6 +114,7 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
             setRequestProperty("X-YouTube-Client-Name", "101")
             setRequestProperty("X-YouTube-Client-Version", "1.02")
             visitor?.let { setRequestProperty("X-Goog-Visitor-Id", it) }
+            fields?.let { setRequestProperty("X-Goog-FieldMask", it) }
             outputStream.use { it.write(request.toString().toByteArray()) }
         }
     }

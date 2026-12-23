@@ -1,0 +1,117 @@
+package io.github.redshark_dev.remora
+
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+/** Follows the finger once its content has reached the top. */
+class Sheet(private val scope: CoroutineScope) : NestedScrollConnection {
+    var open by mutableStateOf(false)
+        private set
+    var extent = 0
+    var hidden by mutableFloatStateOf(1f)
+        private set
+    val visible by derivedStateOf { open || hidden < 1 }
+    private var settling: Job? = null
+
+    fun show() = settle(true)
+
+    fun close() = settle(false)
+
+    private fun settle(open: Boolean, speed: Float = 0f) {
+        this.open = open
+        settling?.cancel()
+        settling = scope.launch {
+            animate(hidden, if (open) 0f else 1f, speed, spring(stiffness = 400f, visibilityThreshold = 0.001f)) { it, _ -> hidden = it.coerceIn(0f, 1f) }
+        }
+    }
+
+    fun drag(by: Float): Float {
+        settling?.cancel()
+        val before = hidden
+        hidden = (before + by / extent).coerceIn(0f, 1f)
+        return (hidden - before) * extent
+    }
+
+    fun release(velocity: Float) {
+        val speed = velocity / extent
+        settle(hidden + speed * 0.2f < 0.5f, speed)
+    }
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource) =
+        if (source == NestedScrollSource.UserInput && hidden > 0) Offset(0f, drag(available.y)) else Offset.Zero
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
+        if (source == NestedScrollSource.UserInput && available.y > 0) Offset(0f, drag(available.y)) else Offset.Zero
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (hidden == 0f) return Velocity.Zero
+        release(available.y)
+        return available
+    }
+}
+
+@Composable
+fun SheetFrame(sheet: Sheet, name: String, heading: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .onSizeChanged { sheet.extent = it.height }
+            .graphicsLayer { translationY = sheet.hidden * size.height }
+            .background(dark.fill, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+            .nestedScroll(sheet)
+            .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
+            .semantics { paneTitle = name },
+    ) {
+        Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(36.dp, 4.dp).background(hairline, CircleShape))
+        Row(Modifier.padding(start = 16.dp, end = 2.dp)) {
+            BasicText(heading, Modifier.weight(1f).padding(vertical = 12.dp), titleStyle)
+            val close = stringResource(R.string.close)
+            Box(
+                Modifier.clickable(role = Role.Button, onClick = sheet::close).semantics { contentDescription = close }.size(48.dp),
+                Alignment.Center,
+            ) { Image(painterResource(R.drawable.ic_close), null) }
+        }
+        content()
+    }
+}

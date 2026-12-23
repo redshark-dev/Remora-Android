@@ -139,7 +139,7 @@ class Controls(shown: Boolean) {
 }
 
 @Composable
-fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen) {
+fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, covered: () -> Float) {
     val player = playback.player
     var fast by remember { mutableStateOf(false) }
     var skipped by remember { mutableIntStateOf(0) }
@@ -254,7 +254,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             }
         }
     }
-    if (failed == null && (controls.shown || !fullscreen.on)) playback.video?.let { Progress(player, it.storyboard, controls, fullscreen.on) }
+    if (failed == null && (controls.shown || !fullscreen.on)) playback.video?.let { Progress(player, it.storyboard, controls, fullscreen.on, covered) }
 
     if (skipped != 0) {
         val back = skipped < 0
@@ -344,7 +344,7 @@ private fun Chevrons(count: Int, back: Boolean, lit: (Int) -> Float) = Spacer(
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun BoxScope.Progress(player: ExoPlayer, storyboard: Storyboard?, controls: Controls, fullscreen: Boolean) {
+private fun BoxScope.Progress(player: ExoPlayer, storyboard: Storyboard?, controls: Controls, fullscreen: Boolean, covered: () -> Float) {
     var position by remember { mutableLongStateOf(player.currentPosition) }
     var duration by remember { mutableLongStateOf(player.duration.coerceAtLeast(0)) }
     var dragged by remember { mutableFloatStateOf(0f) }
@@ -379,9 +379,9 @@ private fun BoxScope.Progress(player: ExoPlayer, storyboard: Storyboard?, contro
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
-                .offset(y = if (fullscreen) 0.dp else 24.dp)
+                .offset(y = if (fullscreen) 0.dp else 12.dp)
                 .fillMaxWidth()
-                .height(48.dp)
+                .height(if (fullscreen) 48.dp else 36.dp)
                 .semantics {
                     contentDescription = label
                     progressBarRangeInfo = ProgressBarRangeInfo(fraction(), 0f..1f)
@@ -417,11 +417,11 @@ private fun BoxScope.Progress(player: ExoPlayer, storyboard: Storyboard?, contro
                 )
                 .drawBehind {
                     val bar = Size(size.width, (2 + 2 * strength + 3 * preview).dp.toPx())
-                    val top = Offset(0f, if (fullscreen) center.y - bar.height / 2 else center.y - bar.height)
+                    val top = Offset(0f, 24.dp.toPx() - if (fullscreen) bar.height / 2 else bar.height)
                     val round = CornerRadius(if (fullscreen) bar.height / 2 else 0f)
                     drawRoundRect(Color.White, top, bar, round, alpha = 0.3f)
                     drawRoundRect(Color.White, top, bar.copy(width = bar.width * fraction()), round)
-                    drawCircle(Color.White, (7 + 2 * preview).dp.toPx() * strength, Offset(bar.width * fraction(), top.y + bar.height / 2))
+                    drawCircle(Color.White, (7 + 2 * preview).dp.toPx() * strength * (1 - covered()), Offset(bar.width * fraction(), top.y + bar.height / 2))
                 },
         )
     }

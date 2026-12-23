@@ -30,9 +30,9 @@ internal fun videoIn(response: String, firstToAnswer: (List<String>) -> Future<S
     if (formats.isEmpty()) throw Unplayable("YouTube sent no stream this app can play")
     val servers = servers(formats[0].url!!)
     val fastest = firstToAnswer(servers)
-    val thumbnail = details.thumbnail.thumbnails.maxByOrNull { it.width }?.url
+    val thumbnail = details.thumbnail.largest
     val storyboard = player.storyboards?.playerStoryboardSpecRenderer?.spec?.let(::storyboardIn)
-    return Video(details.title, details.author, thumbnail, storyboard, dash(formats, details.lengthSeconds), servers.first(), fastest)
+    return Video(details.title, details.author, details.channelId, details.lengthSeconds, thumbnail, storyboard, dash(formats, details.lengthSeconds), servers.first(), fastest)
 }
 
 private fun dash(formats: List<Format>, seconds: Long) = buildString {
@@ -90,16 +90,11 @@ private class PlayerResponse(
     class Details(
         val title: String,
         val author: String,
+        val channelId: String,
         val lengthSeconds: Long,
         val isLive: Boolean = false,
         val thumbnail: Thumbnails = Thumbnails(),
     )
-
-    @Serializable
-    class Thumbnails(val thumbnails: List<Thumbnail> = emptyList())
-
-    @Serializable
-    class Thumbnail(val url: String, val width: Int)
 
     @Serializable
     class Streams(val adaptiveFormats: List<Format> = emptyList())

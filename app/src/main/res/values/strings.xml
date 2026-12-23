@@ -17,4 +17,11 @@
     <string name="double_speed">2×</string>
     <string name="skipped">%+d s</string>
     <string name="time">%1$s / %2$s</string>
+    <string name="subscribe">Subscribe</string>
+    <string name="subscribed">Subscribed</string>
+    <string name="description">Description</string>
+    <string name="close">Close</string>
+    <string name="share">Share</string>
+    <string name="likes">likes</string>
+    <string name="loading_failed">Loading failed</string>
 </resources>

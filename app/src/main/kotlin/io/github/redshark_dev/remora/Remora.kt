@@ -5,6 +5,7 @@ import android.app.Application
 import android.net.http.HttpEngine
 import android.os.Build
 import android.os.ext.SdkExtensions
+import androidx.room.Room
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -18,6 +19,7 @@ class Remora : Application(), SingletonImageLoader.Factory {
         if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7) HttpEngine.Builder(this).setEnableBrotli(true).build() else null
     }
     val youtube by lazy { YouTube(::connect) }
+    val subscriptions by lazy { Room.databaseBuilder(this, Storage::class.java, "remora.db").build().subscriptions() }
     val playback by lazy { Playback(this) }
 
     @OptIn(ExperimentalCoilApi::class)

@@ -50,6 +50,7 @@ A new module needs a reason such as build time or a platform boundary.
 | Streams | Direct URLs from YouTube's visionOS client, played as DASH | The one client found that needs no SABR, token or signature, so a video starts after a single request |
 | Background | The player belongs to the process, a `MediaSessionService` shows it to the system | Playback outlives the screen, and the UI talks to the player without IPC |
 | Leaving the app | Home shows picture-in-picture, or plays on as sound where that is off. Back leaves fullscreen first, then ends the video | Closing the small window means stop, so it pauses. The search has no controls for a video that plays on. Without a visible picture no video is loaded |
+| Description, likes, views, age, channel picture | A second request with a field mask, next to the one that plays the video | The player answer has none of them. The mask makes it 2 to 6 KB instead of 58 KB; playback never waits for it, and without it the player still works |
 | Search | The same client, without a visitor ID | It is answered without one, so a search never waits for a second request |
 | Network | `HttpEngine`, the Cronet built into Android | HTTP/3 and connection reuse without shipping Cronet; phones without it use `HttpURLConnection` |
 | Images | Coil | |

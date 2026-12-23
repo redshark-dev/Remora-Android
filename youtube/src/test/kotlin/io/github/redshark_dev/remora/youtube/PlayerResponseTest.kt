@@ -37,6 +37,7 @@ class PlayerResponseTest {
             ),
         )
         assertEquals("https://i.ytimg.com/large.jpg", video.thumbnail)
+        assertEquals("UCa", video.channel)
 
         val mpd = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(video.dash.byteInputStream())
         val sets = mpd.elements("AdaptationSet").map { set -> set.elements("Representation").map { it.getAttribute("id") } }
@@ -89,7 +90,7 @@ class PlayerResponseTest {
     private fun videoIn(response: String) = videoIn(response) { CompletableFuture.completedFuture(it.first()) }
 
     private fun response(vararg formats: String) =
-        """{"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"T","author":"A","lengthSeconds":"313","thumbnail":{"thumbnails":[
+        """{"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"T","author":"A","channelId":"UCa","lengthSeconds":"313","thumbnail":{"thumbnails":[
             {"url":"https://i.ytimg.com/small.jpg","width":320},{"url":"https://i.ytimg.com/large.jpg","width":1280}]}},
             "streamingData":{"adaptiveFormats":[${formats.joinToString()}]}}"""
 

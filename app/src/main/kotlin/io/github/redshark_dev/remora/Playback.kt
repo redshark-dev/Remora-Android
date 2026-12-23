@@ -37,6 +37,7 @@ import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
+import io.github.redshark_dev.remora.youtube.About
 import io.github.redshark_dev.remora.youtube.Unplayable
 import io.github.redshark_dev.remora.youtube.Video
 import io.github.redshark_dev.remora.youtube.YouTube
@@ -47,12 +48,17 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 
 @OptIn(UnstableApi::class)
 class Playback(private val app: Remora) : Player.Listener {
     var id by mutableStateOf<String?>(null)
         private set
     var video by mutableStateOf<Video?>(null)
+        private set
+    var about by mutableStateOf<About?>(null)
+        private set
+    var aboutFailed by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
         private set
@@ -65,6 +71,8 @@ class Playback(private val app: Remora) : Player.Listener {
         }
 
     private val scope = MainScope()
+    // One at a time, so quick taps are stored in their order.
+    private val storage = Dispatchers.IO.limitedParallelism(1)
     private val http = app.http
     private val youtube = app.youtube
     private val httpThreads = Executors.newCachedThreadPool()
@@ -90,6 +98,7 @@ class Playback(private val app: Remora) : Player.Listener {
         override fun onServiceDisconnected(name: ComponentName) = Unit
     }
     private var loading: Job? = null
+    private var loadingAbout: Job? = null
     private var refusedAt = -1L
 
     init {
@@ -131,8 +140,11 @@ class Playback(private val app: Remora) : Player.Listener {
 
     fun close() {
         loading?.cancel()
+        loadingAbout?.cancel()
         id = null
         video = null
+        about = null
+        aboutFailed = false
         error = null
         refusedAt = -1
         player.stop()
@@ -143,8 +155,16 @@ class Playback(private val app: Remora) : Player.Listener {
         id?.let { load(it, player.currentPosition) }
     }
 
+    suspend fun subscribed(video: Video) = withContext(storage) { app.subscriptions.contains(video.channel) }
+
+    fun subscribe(video: Video, on: Boolean) = scope.launch(storage) {
+        if (on) app.subscriptions.add(Subscription(video.channel, video.author, System.currentTimeMillis()))
+        else app.subscriptions.remove(video.channel)
+    }
+
     private fun load(id: String, position: Long) {
         error = null
+        if (about == null) loadAbout()
         loading?.cancel()
         loading = scope.launch(Dispatchers.Main.immediate) {
             try {
@@ -167,6 +187,21 @@ class Playback(private val app: Remora) : Player.Listener {
             } catch (_: IOException) {
                 offline = true
                 error = app.getString(R.string.no_connection)
+            }
+        }
+    }
+
+    fun loadAbout() {
+        val id = id ?: return
+        aboutFailed = false
+        loadingAbout?.cancel()
+        loadingAbout = scope.launch(Dispatchers.Main.immediate) {
+            try {
+                about = withContext(Dispatchers.IO) { youtube.about(id) }
+            } catch (_: IOException) {
+                aboutFailed = true
+            } catch (_: SerializationException) {
+                aboutFailed = true
             }
         }
     }
