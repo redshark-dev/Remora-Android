@@ -1,6 +1,7 @@
 package io.github.redshark_dev.remora
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
@@ -25,9 +26,9 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.Video
+import kotlinx.coroutines.launch
 
 val titleStyle = TextStyle(dark.text, 18.sp, FontWeight.SemiBold, lineHeight = 23.sp)
 val buttonStyle = TextStyle(dark.text, 14.sp, FontWeight.SemiBold, lineHeight = 18.sp)
@@ -120,28 +122,26 @@ fun RoundButton(icon: Int, name: Int, modifier: Modifier) {
 }
 
 @Composable
-private fun Modifier.shelfButton(playback: Playback, shelf: Shelf): Modifier {
+private fun Modifier.shelfButton(playback: Playback, shelf: Shelf, onChosen: () -> Unit = {}): Modifier {
     val haptics = LocalHapticFeedback.current
     val on = shelf in playback.shelves.orEmpty()
     return selectable(on, enabled = playback.shelves != null, role = Role.Button) {
         haptics.performHapticFeedback(if (on) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
         playback.tap(shelf)
+        if (!on) onChosen()
     }
 }
 
-private val hop = spring<Float>(dampingRatio = 0.4f, stiffness = 300f)
-
-/** The chosen thumb hops and stays tilted, the other one steps back. */
+/** The chosen thumb hops, the other one steps back. */
 @Composable
 private fun Thumb(playback: Playback, shelf: Shelf, icon: Int, name: Int, count: String?, start: Dp, end: Dp) {
     val other = if (shelf == Shelf.Liked) Shelf.Disliked else Shelf.Liked
     val strength by animateFloatAsState(if (other in playback.shelves.orEmpty()) 0.4f else 1f)
-    val on = shelf in playback.shelves.orEmpty()
-    // A stored like is there from the start; only a tap makes it hop.
-    val chosen by key(playback.shelves == null) { animateFloatAsState(if (on) 1f else 0f, hop) }
+    val scope = rememberCoroutineScope()
+    val hop = remember { Animatable(0f) }
     val waiting = playback.about == null && !playback.aboutFailed
     Row(
-        Modifier.shelfButton(playback, shelf).animateContentSize().height(48.dp).padding(start = start, end = end).graphicsLayer { alpha = strength },
+        Modifier.shelfButton(playback, shelf) { scope.launch { hop.animateTo(0f, spring(0.4f, 150f), 20f) } }.animateContentSize().height(48.dp).padding(start = start, end = end).graphicsLayer { alpha = strength },
         Arrangement.spacedBy(6.dp),
         Alignment.CenterVertically,
     ) {
@@ -149,8 +149,8 @@ private fun Thumb(playback: Playback, shelf: Shelf, icon: Int, name: Int, count:
             painterResource(icon),
             stringResource(name),
             Modifier.graphicsLayer {
-                rotationZ = -16 * chosen
-                scaleX = if (on) 1 + (1.2f * chosen * (1 - chosen)).coerceAtLeast(0f) else 1f
+                rotationZ = -16 * hop.value
+                scaleX = 1 + 0.25f * hop.value
                 scaleY = scaleX
             },
         )
