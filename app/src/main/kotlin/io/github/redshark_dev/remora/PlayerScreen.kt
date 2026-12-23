@@ -68,6 +68,7 @@ import androidx.core.graphics.toRect
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private val muted = Color(0xFFA3A3A3)
 
@@ -109,10 +110,17 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
     }
 
     val ended = state == Player.STATE_ENDED
-    val loading = playback.video == null || wanted && state == Player.STATE_BUFFERING
+    val running = wanted && !ended
     val controls = remember { Controls(shown = !wanted) }
-    val dim by animateFloatAsState(if (controls.shown && !controls.scrubbing && playback.error == null) 1f else 0f)
-    val icon = painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+    val waiting = playback.video == null || wanted && state == Player.STATE_BUFFERING && !controls.scrubbing
+    var loading by remember { mutableStateOf(false) }
+    LaunchedEffect(waiting) {
+        if (waiting) delay(500)
+        loading = waiting
+    }
+    val dim by animateFloatAsState(if (controls.shown && playback.error == null) 1f else 0f)
+    val rest by animateFloatAsState(if (controls.scrubbing) 0f else 1f)
+    val icon = painterResource(if (running) R.drawable.ic_pause else R.drawable.ic_play)
     val scope = rememberCoroutineScope()
     val fullscreen = remember { Fullscreen(activity, scope) }
     DisposableEffect(fullscreen) {
@@ -188,7 +196,7 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                         drawRect(Color.Black, corner, shown, alpha = 0.5f * dim)
                         val zoom = lerp(from.width / inline.width, 1f, turn)
                         val side = 40.dp.toPx() * zoom
-                        if (!loading) translate(-side / 2, -side / 2) { with(icon) { draw(Size(side, side), dim) } }
+                        if (!loading) translate(-side / 2, -side / 2) { with(icon) { draw(Size(side, side), dim * rest) } }
                     }
                 },
         ) {
@@ -229,7 +237,7 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                     translationY = fullscreen.shift
                     alpha = settled.value * (if (fullscreen.on) 3 * fullscreen.turn - 2 else 1 - 3 * fullscreen.turn).coerceAtLeast(0f)
                 },
-            ) { PlayerControls(playback, playing, loading, ended, controls, fullscreen) }
+            ) { PlayerControls(playback, running, loading, ended, controls, fullscreen) }
         }
     }
 }

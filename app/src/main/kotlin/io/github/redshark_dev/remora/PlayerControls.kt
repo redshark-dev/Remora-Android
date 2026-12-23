@@ -1,8 +1,15 @@
 package io.github.redshark_dev.remora
 
 import android.view.ViewConfiguration
+import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
@@ -12,19 +19,28 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,17 +49,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -54,15 +82,33 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.roundToIntSize
 import androidx.compose.ui.unit.sp
-import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.size.Size as CoilSize
+import coil3.toBitmap
+import io.github.redshark_dev.remora.youtube.Storyboard
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 private const val SKIP_SECONDS = 10
+private val noteStyle = TextStyle(Color.White, 16.sp, FontWeight.SemiBold, lineHeight = 22.sp, fontFeatureSettings = "tnum")
+private val timeStyle = TextStyle(Color.White, 13.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum")
 
 fun clock(millis: Long): String {
     val seconds = millis / 1000
@@ -95,11 +141,18 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             controls.shown = false
         }
     }
+    val run = remember { Animatable(0f) }
+    val seen = remember { Animatable(0f) }
     LaunchedEffect(skipped) {
-        if (skipped != 0) {
-            delay(700)
-            skipped = 0
+        if (skipped == 0) return@LaunchedEffect
+        launch {
+            run.snapTo(0f)
+            run.animateTo(1f, tween(700, easing = LinearEasing))
         }
+        seen.snapTo(1f)
+        delay(700)
+        seen.animateTo(0f, tween(200))
+        skipped = 0
     }
 
     val scope = rememberCoroutineScope()
@@ -196,64 +249,113 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             }
         }
     }
-    if (playback.video != null && failed == null && (controls.shown || !fullscreen.on)) Progress(player, playing, controls.shown, fullscreen.on) { controls.scrubbing = it }
+    if (failed == null && (controls.shown || !fullscreen.on)) playback.video?.let { Progress(player, it.storyboard, controls, fullscreen.on) }
+
+    if (skipped != 0) {
+        val back = skipped < 0
+        val dark = listOf(Color.Transparent, Color(0xB3000000))
+        Column(
+            Modifier
+                .align(if (back) Alignment.CenterStart else Alignment.CenterEnd)
+                .fillMaxHeight()
+                .fillMaxWidth(0.38f)
+                .graphicsLayer { alpha = seen.value }
+                .background(Brush.horizontalGradient(if (back) dark.reversed() else dark)),
+            Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            Alignment.CenterHorizontally,
+        ) {
+            Chevrons(3, back) { 1 - abs(run.value * 5 - it - 0.6f) / 1.3f }
+            BasicText(stringResource(R.string.skipped, skipped), style = noteStyle)
+        }
+    }
+    AnimatedVisibility(fast, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
+        val time by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = LinearEasing)))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent)))
+                .padding(top = 12.dp, bottom = 40.dp),
+            Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            Alignment.CenterVertically,
+        ) {
+            BasicText(stringResource(R.string.double_speed), style = noteStyle)
+            Chevrons(2, back = false) { 0.5f + 0.5f * cos(2 * PI.toFloat() * (time - it / 3f)) }
+        }
+    }
 
     val note = when {
         failed != null -> stringResource(R.string.retry, failed)
         loading -> stringResource(R.string.loading)
-        fast -> stringResource(R.string.double_speed)
-        skipped != 0 -> stringResource(R.string.skipped, skipped)
         else -> null
     }
     note?.let {
-        val place = when {
-            failed != null || loading -> Alignment.Center
-            fast -> Alignment.TopCenter
-            skipped < 0 -> Alignment.CenterStart
-            else -> Alignment.CenterEnd
-        }
         BasicText(
             it,
             Modifier
-                .align(place)
-                .padding(horizontal = if (failed != null || loading || fast) 0.dp else 48.dp, vertical = 16.dp)
+                .align(Alignment.Center)
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color(0xCC000000))
                 .padding(12.dp, 8.dp),
-            TextStyle(Color.White, 16.sp, FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+            noteStyle,
         )
     }
 }
 
+/** [lit] is how bright each one is, from 0 to 1, read while drawing. */
 @Composable
-private fun BoxScope.Progress(player: Player, playing: Boolean, shown: Boolean, fullscreen: Boolean, onScrub: (Boolean) -> Unit) {
+private fun Chevrons(count: Int, back: Boolean, lit: (Int) -> Float) = Spacer(
+    Modifier
+        .size((count * 10).dp, 16.dp)
+        .graphicsLayer { scaleX = if (back) -1f else 1f }
+        .drawWithCache {
+            val shape = Path().apply {
+                moveTo(2.dp.toPx(), 2.dp.toPx())
+                relativeLineTo(6.dp.toPx(), 6.dp.toPx())
+                relativeLineTo(-6.dp.toPx(), 6.dp.toPx())
+            }
+            val stroke = Stroke(1.75.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            onDrawBehind {
+                repeat(count) {
+                    translate(it * 10.dp.toPx()) { drawPath(shape, Color.White, 0.35f + 0.65f * lit(it).coerceIn(0f, 1f), stroke) }
+                }
+            }
+        },
+)
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun BoxScope.Progress(player: ExoPlayer, storyboard: Storyboard?, controls: Controls, fullscreen: Boolean) {
     var position by remember { mutableLongStateOf(player.currentPosition) }
     var duration by remember { mutableLongStateOf(player.duration.coerceAtLeast(0)) }
-    var dragged by remember { mutableFloatStateOf(Float.NaN) }
-    LaunchedEffect(playing) {
+    var dragged by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(player) {
         while (true) {
             position = player.currentPosition
             duration = player.duration.coerceAtLeast(0)
             delay(250)
         }
     }
-    fun seek(fraction: Float) {
-        player.seekTo((fraction * player.duration.coerceAtLeast(0)).toLong())
-        position = player.currentPosition
+    fun seek(to: Long) {
+        player.seekTo(to)
+        position = to
     }
-    val fraction = { if (!dragged.isNaN()) dragged else if (duration > 0) position.toFloat() / duration else 0f }
+    val fraction = { if (controls.scrubbing) dragged else if (duration > 0) position.toFloat() / duration else 0f }
+    val shown = controls.shown
     val strength by animateFloatAsState(if (shown) 1f else 0f)
+    val preview by animateFloatAsState(if (controls.scrubbing) 1f else 0f, tween(120))
     val inset = if (fullscreen) Modifier.safeDrawingPadding().padding(horizontal = 16.dp) else Modifier
     val label = stringResource(R.string.position)
     Box(Modifier.matchParentSize().then(inset)) {
+        val time by remember { derivedStateOf { clock(position) to clock(duration) } }
         BasicText(
-            stringResource(R.string.time, clock((fraction() * duration).toLong()), clock(duration)),
+            stringResource(R.string.time, time.first, time.second),
             Modifier
                 .align(Alignment.BottomStart)
                 .padding(start = if (fullscreen) 0.dp else 16.dp, bottom = if (fullscreen) 54.dp else 22.dp)
-                .graphicsLayer { alpha = strength },
-            TextStyle(Color.White, 13.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum"),
+                .graphicsLayer { alpha = strength * (1 - preview) },
+            timeStyle,
         )
+        if (shown) Preview(storyboard, controls, if (fullscreen) 42.dp else 16.dp, { preview }, { dragged }, { duration })
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -263,23 +365,33 @@ private fun BoxScope.Progress(player: Player, playing: Boolean, shown: Boolean, 
                 .semantics {
                     contentDescription = label
                     progressBarRangeInfo = ProgressBarRangeInfo(fraction(), 0f..1f)
-                    setProgress { seek(it); true }
+                    setProgress { seek((it * duration).toLong()); true }
                 }
                 .then(
                     if (!shown) Modifier else Modifier.pointerInput(player) {
                         awaitEachGesture {
-                            fun at(x: Float) = (x / size.width).coerceIn(0f, 1f)
+                            fun follow(x: Float) {
+                                dragged = (x / size.width).coerceIn(0f, 1f)
+                                player.seekTo((dragged * duration).toLong())
+                            }
                             val down = awaitFirstDown()
                             down.consume()
-                            dragged = at(down.position.x)
-                            onScrub(true)
-                            val finished = horizontalDrag(down.id) {
-                                dragged = at(it.position.x)
-                                it.consume()
+                            if (duration == 0L) return@awaitEachGesture
+                            val before = player.currentPosition
+                            var finished = false
+                            player.isScrubbingModeEnabled = true
+                            follow(down.position.x)
+                            controls.scrubbing = true
+                            try {
+                                finished = horizontalDrag(down.id) {
+                                    follow(it.position.x)
+                                    it.consume()
+                                }
+                            } finally {
+                                player.isScrubbingModeEnabled = false
+                                seek(if (finished) (dragged * duration).toLong() else before)
+                                controls.scrubbing = false
                             }
-                            if (finished) seek(dragged)
-                            dragged = Float.NaN
-                            onScrub(false)
                         }
                     },
                 )
@@ -290,6 +402,78 @@ private fun BoxScope.Progress(player: Player, playing: Boolean, shown: Boolean, 
                     drawRect(Color.White, top, bar.copy(width = bar.width * fraction()))
                     drawCircle(Color.White, 7.dp.toPx() * strength, Offset(bar.width * fraction(), top.y + bar.height / 2))
                 },
+        )
+    }
+}
+
+/** Everything that follows the finger is read while drawing, so a drag never recomposes. */
+@Composable
+private fun BoxScope.Preview(
+    storyboard: Storyboard?,
+    controls: Controls,
+    above: Dp,
+    visible: () -> Float,
+    fraction: () -> Float,
+    duration: () -> Long,
+) {
+    val context = LocalContext.current
+    val position = { (fraction() * duration()).toLong() }
+    var sheet by remember(storyboard) { mutableStateOf<Pair<Int, ImageBitmap>?>(null) }
+    LaunchedEffect(storyboard, controls.scrubbing) {
+        if (storyboard == null || !controls.scrubbing) return@LaunchedEffect
+        val images = SingletonImageLoader.get(context)
+        snapshotFlow { storyboard.tile(position(), duration()).sheet }.collectLatest { number ->
+            for (near in listOf(number, number + 1, number - 1)) {
+                val request = ImageRequest.Builder(context).data(storyboard.sheet(near) ?: continue).size(CoilSize.ORIGINAL).build()
+                val image = images.execute(request).image ?: continue
+                if (near == number) sheet = number to image.toBitmap().asImageBitmap()
+            }
+        }
+    }
+    val measurer = rememberTextMeasurer()
+    Column(
+        Modifier
+            .align(Alignment.BottomStart)
+            .padding(bottom = above)
+            .layout { measurable, constraints ->
+                val preview = measurable.measure(constraints.copy(minWidth = 0))
+                val edge = 8.dp.toPx()
+                val last = (constraints.maxWidth - preview.width - edge).coerceAtLeast(edge)
+                layout(constraints.maxWidth, preview.height) {
+                    preview.placeWithLayer(0, 0) {
+                        translationX = (fraction() * constraints.maxWidth - preview.width / 2).coerceIn(edge, last)
+                        alpha = visible()
+                    }
+                }
+            }
+            .width(128.dp),
+        Arrangement.spacedBy(4.dp),
+        Alignment.CenterHorizontally,
+    ) {
+        storyboard?.let {
+            Spacer(
+                Modifier
+                    .heightIn(max = 96.dp)
+                    .aspectRatio(it.width.toFloat() / it.height)
+                    .clip(RoundedCornerShape(4.dp))
+                    .drawBehind {
+                        val tile = it.tile(position(), duration())
+                        val loaded = sheet
+                        if (loaded?.first != tile.sheet) return@drawBehind drawRect(Color(0xFF1C1C1C))
+                        drawImage(
+                            loaded.second,
+                            IntOffset(tile.x, tile.y),
+                            IntSize(it.width, it.height),
+                            dstSize = size.roundToIntSize(),
+                        )
+                    },
+            )
+        }
+        Spacer(
+            Modifier.fillMaxWidth().height(18.dp).drawBehind {
+                val text = measurer.measure(clock(position()), timeStyle)
+                drawText(text, topLeft = Offset((size.width - text.size.width) / 2, (size.height - text.size.height) / 2))
+            },
         )
     }
 }
