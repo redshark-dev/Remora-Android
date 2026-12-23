@@ -90,7 +90,6 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -98,7 +97,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -115,8 +113,8 @@ import kotlinx.coroutines.launch
 
 private const val SKIP_SECONDS = 10
 private val shade = Color(0x80000000)
-private val noteStyle = TextStyle(Color.White, 16.sp, FontWeight.SemiBold, lineHeight = 22.sp, fontFeatureSettings = "tnum", shadow = Shadow(shade, blurRadius = 12f))
-private val timeStyle = noteStyle.copy(fontSize = 13.sp, lineHeight = 18.sp)
+private val noteStyle = bodyType.copy(Color.White, fontWeight = FontWeight.SemiBold, fontFeatureSettings = DIGITS, shadow = Shadow(shade, blurRadius = 12f))
+private val timeStyle = timeType.copy(noteStyle.color, fontFeatureSettings = DIGITS, shadow = noteStyle.shadow)
 private val line = 1.75.dp
 private const val MAGNIFIED = 8
 
@@ -260,7 +258,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
-                    .then(if (fullscreen.on) Modifier.safeDrawingPadding().padding(bottom = 32.dp) else Modifier)
+                    .then(if (fullscreen.on) Modifier.safeDrawingPadding().padding(bottom = 24.dp + 8.dp) else Modifier)
                     .padding(end = 4.dp, bottom = 8.dp)
                     .graphicsLayer { alpha = rest }
                     .size(48.dp)
@@ -306,7 +304,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             Modifier
                 .fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color(0x4D000000), Color.Transparent)))
-                .padding(top = 12.dp, bottom = 40.dp),
+                .padding(top = 12.dp, bottom = 24.dp + 16.dp),
             Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             Alignment.CenterVertically,
         ) {
@@ -415,18 +413,19 @@ private fun BoxScope.Progress(
         Row(
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = if (fullscreen) 0.dp else 16.dp, end = 56.dp, bottom = if (fullscreen) 54.dp else 22.dp)
+                .padding(start = if (fullscreen) 0.dp else 16.dp, end = 48.dp + 8.dp, bottom = if (fullscreen) 48.dp + 8.dp else 24.dp)
                 .graphicsLayer { alpha = strength * (1 - preview) }
                 .then(open)
                 .height(48.dp),
-            Arrangement.spacedBy(6.dp),
+            Arrangement.spacedBy(12.dp),
             Alignment.Bottom,
         ) {
             BasicText(stringResource(R.string.time, time.first, time.second), style = timeStyle)
             if (chapter != null) {
-                BasicText("·", Modifier.clearAndSetSemantics {}, timeStyle)
-                BasicText(chapter.title, Modifier.weight(1f, fill = false), timeStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
-                Image(painterResource(R.drawable.ic_more), null, Modifier.size(18.dp).graphicsLayer { rotationZ = if (beside) -90f else 0f })
+                Row(Modifier.weight(1f, fill = false), Arrangement.spacedBy(4.dp)) {
+                    BasicText(chapter.title, Modifier.weight(1f, fill = false), timeStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
+                    Image(painterResource(R.drawable.ic_more), null, Modifier.size(18.dp).graphicsLayer { rotationZ = if (beside) -90f else 0f })
+                }
             }
         }
         if (shown) Preview(video.storyboard, chapters, controls, if (fullscreen) 42.dp else 16.dp, { preview }, { dragged }, { x(dragged, it) }, { duration }, { lens })

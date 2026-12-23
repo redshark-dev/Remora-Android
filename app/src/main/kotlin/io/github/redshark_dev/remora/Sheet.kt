@@ -130,7 +130,7 @@ fun SheetFrame(sheet: Sheet, name: String, heading: String, modifier: Modifier, 
     }
     Column(modifier.then(moved).semantics { paneTitle = name }) {
         if (!sheet.beside) Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(36.dp, 4.dp).background(hairline, CircleShape))
-        Row(Modifier.padding(start = 16.dp, end = 2.dp)) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp)) {
             BasicText(heading, Modifier.weight(1f).padding(vertical = 12.dp), titleStyle)
             val close = stringResource(R.string.close)
             Box(

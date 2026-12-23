@@ -32,7 +32,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -40,7 +39,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.roundToIntSize
-import androidx.compose.ui.unit.sp
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.size.Size as CoilSize
@@ -48,7 +46,7 @@ import coil3.toBitmap
 import io.github.redshark_dev.remora.youtube.Storyboard
 import kotlinx.coroutines.delay
 
-private val numberStyle = TextStyle(dark.secondary, 14.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum")
+private val numberStyle = metaType.copy(dark.secondary, fontFeatureSettings = DIGITS)
 
 @Composable
 fun ChapterSheet(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifier) {

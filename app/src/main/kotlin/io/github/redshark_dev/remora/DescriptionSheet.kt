@@ -38,7 +38,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -46,13 +45,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.About
 import io.github.redshark_dev.remora.youtube.Video
 import kotlinx.coroutines.launch
 
-private val noteStyle = TextStyle(dark.secondary, 14.sp, lineHeight = 20.sp)
+private val noteStyle = textType.copy(dark.secondary)
 private val descriptionStyle = noteStyle.copy(
     dark.text.copy(alpha = 0.85f),
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.None),
@@ -77,7 +75,7 @@ fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, bottom: Dp,
             }
             if (about == null && playback.aboutFailed) item {
                 Box(Modifier.fillMaxWidth(), Alignment.Center) {
-                    Retry(stringResource(R.string.loading_failed), TextStyle(dark.text, 16.sp, lineHeight = 22.sp), playback::loadAbout)
+                    Retry(stringResource(R.string.loading_failed), bodyType.copy(dark.text), playback::loadAbout)
                 }
             }
             items(lines) { BasicText(it, style = descriptionStyle) }

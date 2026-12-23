@@ -53,18 +53,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.Video
 import kotlinx.coroutines.launch
 
-val titleStyle = TextStyle(dark.text, 18.sp, FontWeight.SemiBold, lineHeight = 23.sp)
-val buttonStyle = TextStyle(dark.text, 14.sp, FontWeight.SemiBold, lineHeight = 18.sp)
+val titleStyle = titleType.copy(dark.text)
+val buttonStyle = buttonType.copy(dark.text)
 
 @Composable
 fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, modifier: Modifier) =
@@ -184,7 +181,7 @@ private fun Thumb(playback: Playback, shelf: Shelf, icon: Int, name: Int, count:
     val waiting = playback.about == null && !playback.aboutFailed
     Row(
         Modifier.shelfButton(playback, shelf) { scope.launch { hop.hop() } }.animateContentSize().height(48.dp).padding(start = start, end = end).graphicsLayer { alpha = strength },
-        Arrangement.spacedBy(6.dp),
+        Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
     ) {
         Image(

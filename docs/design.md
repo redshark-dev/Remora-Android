@@ -10,9 +10,9 @@ The team picked these values and layouts from drafts in #8.
 - **Text:** cut every sentence nobody would miss. Labels are nouns, buttons are verbs.
 - **Grouping:** by space and alignment, not by cards, boxes or divider lines.
 - **Colour:** black, white and neutral greys. The accent is the text colour itself and marks 1 thing at a time, such as the progress or the text cursor. Red only for errors.
-- **Type:** the system font, few sizes with clear steps, 2 weights, tabular numbers.
-- **Shape:** grey fills without borders, small radii. Only the grey buttons in the player are fully round. Inner radius = outer radius minus padding.
-- **Icons:** 1 set in 1 stroke style; play and pause are filled with soft corners. Never unicode symbols as icons.
+- **Type:** the system font, few sizes with clear steps, 2 weights. Digits of equal width only where numbers run or stand in a column, never in a list of videos: Android measures such text without its cache, and scrolling stutters.
+- **Shape:** grey fills without borders, small radii. Only the floating bar and the grey buttons in the player are fully round. Inner radius = outer radius minus padding.
+- **Icons:** 1 set in 1 stroke style; play and pause are filled with soft corners. Never unicode symbols as icons, and no dot between 2 texts: a gap separates them.
 - **Press:** whatever is pressed shrinks a little and springs back. A switch changes at the tap and never waits for storage.
 - **Feedback:** at the place it concerns, no toasts. Undo instead of "Are you sure?".
 - **Motion:** what a finger moves follows it exactly and keeps its speed on release. Everything else is short. Respect the system setting that turns animations off.
@@ -26,11 +26,12 @@ The theme follows the system. The player is always dark.
 |---|---|---|
 | Background | `#000000` | `#FFFFFF` |
 | Fill | `#1C1C1C` | `#F0F0F0` |
+| Chosen part of the bar | `#3A3A3A` | `#C8C8C8` |
 | Buttons and cards in the player | `#2E2E2E` | |
 | Text, icons, accent | `#FFFFFF` | `#0A0A0A` |
 | Secondary text | `#A3A3A3` | `#666666` |
 
-No dark box behind white text. Text on the video is white with a soft shadow; on list images there is none.
+No dark box behind white text. Text on the video is white with a soft shadow. The only exception is the duration on list images: white on 60 % black, because it has to be readable on any picture without a second look.
 
 ## Type
 
@@ -43,14 +44,14 @@ Size / line height in sp. Weights are 400 and 600.
 | Title in the mini player | 14 / 20 | 600 |
 | Buttons, channel and numbers in the player | 14 / 18 | 600 |
 | Description | 14 / 20 | 400, links 600 |
-| Channel, age and duration in the list | 14 / 18 | 400 |
-| Times on the video | 13 / 18 | 600 |
+| Channel and age in the list | 14 / 18 | 400 |
+| Times on the video, duration in the list | 13 / 18 | 600 |
 | Channel in the mini player | 13 / 18 | 400 |
 
 ## Space and shape
 
-- Spacing comes from 4, 8, 12, 16, 24 dp. The screen edge is 16 dp.
-- Radius: 16 dp the upper edge of the sheet, 12 dp mini player and cards, 10 dp fields and buttons, 4 dp the video inside the mini player. Images in the list have none.
+- Spacing comes from 4, 8, 12, 16, 24 dp. The screen edge is 16 dp. `DesignTest` checks spacing, radii and that type sizes come from `Theme.kt`.
+- Radius: 16 dp the upper edge of the sheet, 12 dp images in the list, mini player and cards, 10 dp fields and buttons, 4 dp the duration and the video inside the mini player.
 - Icons are 24 dp, 20 dp in fields, suggestions and grey buttons, 32 dp for the retry arrow and 40 dp for play and pause in the player.
 - Every line is 1.75 dp on the screen with round ends, whatever the size of the icon: icons, chevrons, the loading arc. An icon drawn at another size than its viewport needs its stroke scaled back.
 
@@ -58,9 +59,10 @@ Size / line height in sp. Weights are 400 and 600.
 
 What a thumb needs sits at the bottom, so search and mini player never move to the top.
 
-- **Search:** the field and the way to the library sit in 1 row at the bottom, above the keyboard. Suggestions grow upwards, the best one next to the field.
-- **List:** 16:9 images from edge to edge, title, channel, age and duration below, 24 dp between videos. The search row stays.
-- **Library:** the same list as the search. In place of the field sit the shelves Saved, Liked and Disliked, the current one in the text colour. The cross takes the place of the library button; it or back closes it.
+- **Bar:** a pill and a round button next to it, both 56 dp high, float above the list at the bottom, above the keyboard. The list runs on below them and fades out. The pill holds what the screen is about, the button leads to the other screen.
+- **Search:** the pill is the field, the button opens the library. Suggestions grow upwards, the best one next to the field.
+- **List:** rounded 16:9 images with the duration in the lower right corner. Below them the title in 1 line, then the channel on the left and the age on the right. 16 dp between videos.
+- **Library:** the same list as the search. The pill holds the shelves Saved, Liked and Disliked as icons, and a lighter shape slides to the chosen one. The button is a cross; it or back closes the library.
 - **Player:** the video sits at the top, below it the title in 1 line and 1 row of grey buttons that are 36 dp high. The channel button has 2 halves: picture and name, then a plus that turns into a grey check once subscribed. It never changes its size. Next to it like and dislike share a button with their numbers: the icons are never filled. The tapped thumb hops with a tilt and comes back to rest, the other one fades to 40 % and stays so. When subscribing and saving, the 2 strokes of the plus swing into the check with the same hop. The arrow for sharing darts forward and springs back. A number takes only the room it needs, the channel name gets the rest. Then comes saving. The row never scrolls; a long channel name is cut. A tap shows the controls on it: play in the centre, time and fullscreen in the lower corners, progress on the lower edge. They leave after 3 s while it plays. A thin progress line stays, except in fullscreen. The line lies centred on the lower edge of the video, its ends are round and it is 2 dp thin. It is brightest where it was played, brighter where it is loaded, also after seeking back, and has a short gap between chapters if they are at least 12 dp wide on average; with more of them it stays smooth. While the controls show, only the part of the current chapter is thicker, a little more while dragging, and the circle grows with it. Its circle shrinks away while a sheet comes up from below.
 - **Description:** a tap on the title or the channel slides a sheet up to the lower edge of the video, which plays on. The full title is its heading, without a word like "Description" above it. Below come likes, dislikes, views, age, sharing and saving in 1 row, then the text and the channel. Times at an edge of their line jump there; amid a sentence they are a time of day. It covers at least 60 % of the screen, so also a part of a tall video. The cross, back or pulling it down closes it.
 - **Chapters:** the name of the current one stands next to the time and opens the list, with a picture, name and time each. The times stand on the right edge. Upright it is the same sheet as the description. In landscape it comes in from the right with smaller pictures, and the video makes room instead of being covered. A tap jumps and leaves the list open. The name also stands in the preview while seeking.
