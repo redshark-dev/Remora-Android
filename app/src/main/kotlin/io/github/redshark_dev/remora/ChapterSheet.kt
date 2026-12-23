@@ -46,7 +46,7 @@ import coil3.toBitmap
 import io.github.redshark_dev.remora.youtube.Storyboard
 import kotlinx.coroutines.delay
 
-private val numberStyle = metaType.copy(dark.secondary)
+private val numberStyle = metaType.copy(dark.secondary, fontFeatureSettings = DIGITS)
 
 @Composable
 fun ChapterSheet(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifier) {

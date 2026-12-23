@@ -113,8 +113,8 @@ import kotlinx.coroutines.launch
 
 private const val SKIP_SECONDS = 10
 private val shade = Color(0x80000000)
-private val noteStyle = bodyType.copy(Color.White, fontWeight = FontWeight.SemiBold, shadow = Shadow(shade, blurRadius = 12f))
-private val timeStyle = timeType.copy(noteStyle.color, shadow = noteStyle.shadow)
+private val noteStyle = bodyType.copy(Color.White, fontWeight = FontWeight.SemiBold, fontFeatureSettings = DIGITS, shadow = Shadow(shade, blurRadius = 12f))
+private val timeStyle = timeType.copy(noteStyle.color, fontFeatureSettings = DIGITS, shadow = noteStyle.shadow)
 private val line = 1.75.dp
 private const val MAGNIFIED = 8
 

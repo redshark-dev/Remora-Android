@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 private fun type(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
-    TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, fontFeatureSettings = "tnum")
+    TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight)
 
 val titleType = type(18, 23, FontWeight.SemiBold)
 val bodyType = type(16, 22)
@@ -47,6 +47,9 @@ val textType = type(14, 20)
 val metaType = type(14, 18)
 val buttonType = type(14, 18, FontWeight.SemiBold)
 val timeType = type(13, 18, FontWeight.SemiBold)
+
+/** Digits of equal width. Android measures such text without its cache, so it has no place in a list of videos. */
+const val DIGITS = "tnum"
 
 /** [chosen] marks the current one of several on the [fill]. */
 class Colours(val background: Color, val fill: Color, val chosen: Color, val text: Color, val secondary: Color)
