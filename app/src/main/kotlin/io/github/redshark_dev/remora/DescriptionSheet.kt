@@ -2,6 +2,8 @@ package io.github.redshark_dev.remora
 
 import android.content.ComponentName
 import android.content.Intent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,10 +23,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -44,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.About
 import io.github.redshark_dev.remora.youtube.Video
+import kotlinx.coroutines.launch
 
 private val noteStyle = TextStyle(dark.secondary, 14.sp, lineHeight = 20.sp)
 private val descriptionStyle = noteStyle.copy(
@@ -109,11 +116,25 @@ private fun Numbers(about: About?, dislikes: String?, modifier: Modifier) = Flow
 @Composable
 private fun Share(playback: Playback) {
     val context = LocalContext.current
-    RoundButton(R.drawable.ic_share, R.string.share, Modifier.clickable(role = Role.Button) {
+    val scope = rememberCoroutineScope()
+    val hop = remember { Animatable(0f) }
+    RoundButton(R.string.share, Modifier.clickable(role = Role.Button) {
+        scope.launch { hop.hop() }
         val link = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://youtu.be/${playback.id}")
         val self = arrayOf(ComponentName(context, MainActivity::class.java))
         context.startActivity(Intent.createChooser(link, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, self))
-    })
+    }) {
+        Image(
+            painterResource(R.drawable.ic_share),
+            null,
+            Modifier.graphicsLayer {
+                transformOrigin = TransformOrigin(0.17f, 0.8f)
+                translationX = 2.dp.toPx() * hop.value
+                scaleX = 1 + 0.2f * hop.value
+                rotationZ = -8 * hop.value
+            },
+        )
+    }
 }
 
 /** 1 text per line, so a long description only builds what is on the screen. */
