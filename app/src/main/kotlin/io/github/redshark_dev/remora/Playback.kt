@@ -8,6 +8,7 @@ import android.content.ServiceConnection
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.icu.text.CompactDecimalFormat
 import android.net.Uri
 import android.os.Handler
 import android.os.IBinder
@@ -47,6 +48,7 @@ import io.github.redshark_dev.remora.youtube.Video
 import io.github.redshark_dev.remora.youtube.YouTube
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -64,6 +66,12 @@ class Playback(private val app: Remora) : Player.Listener {
     var about by mutableStateOf<About?>(null)
         private set
     var aboutFailed by mutableStateOf(false)
+        private set
+    var dislikes by mutableStateOf<String?>(null)
+        private set
+
+    /** Unknown until storage has answered. */
+    var shelves by mutableStateOf<Set<Shelf>?>(null)
         private set
     var error by mutableStateOf<String?>(null)
         private set
@@ -152,6 +160,8 @@ class Playback(private val app: Remora) : Player.Listener {
         video = null
         about = null
         aboutFailed = false
+        dislikes = null
+        shelves = null
         error = null
         refusedAt = -1
         player.stop()
@@ -162,11 +172,23 @@ class Playback(private val app: Remora) : Player.Listener {
         id?.let(::load)
     }
 
-    suspend fun subscribed(video: Video) = withContext(storage) { app.subscriptions.contains(video.channel) }
+    suspend fun subscribed(video: Video) = withContext(storage) { app.storage.subscriptions().contains(video.channel) }
 
     fun subscribe(video: Video, on: Boolean) = scope.launch(storage) {
-        if (on) app.subscriptions.add(Subscription(video.channel, video.author, System.currentTimeMillis()))
-        else app.subscriptions.remove(video.channel)
+        if (on) app.storage.subscriptions().add(Subscription(video.channel, video.author, System.currentTimeMillis()))
+        else app.storage.subscriptions().remove(video.channel)
+    }
+
+    fun tap(shelf: Shelf) {
+        val id = id ?: return
+        val video = video ?: return
+        val now = shelves?.tapped(shelf) ?: return
+        shelves = now
+        scope.launch(storage) {
+            val since = System.currentTimeMillis()
+            app.storage.library().leaveOnly(id, now)
+            app.storage.library().add(now.map { Kept(id, it, video.title, video.author, video.seconds, video.thumbnail, since) })
+        }
     }
 
     private fun load(id: String) {
@@ -190,6 +212,7 @@ class Playback(private val app: Remora) : Player.Listener {
                 val position = if (player.mediaItemCount == 0) 0 else player.currentPosition
                 player.setMediaSource(source(id, loaded).createMediaSource(manifest, item), position)
                 player.prepare()
+                if (shelves == null) shelves = withContext(storage) { app.storage.library().shelves(id).toSet() }
             } catch (e: Unplayable) {
                 offline = false
                 error = e.message
@@ -205,6 +228,15 @@ class Playback(private val app: Remora) : Player.Listener {
         aboutFailed = false
         loadingAbout?.cancel()
         loadingAbout = scope.launch(Dispatchers.Main.immediate) {
+            launch {
+                try {
+                    val count = withContext(Dispatchers.IO) { youtube.dislikes(id) }
+                    dislikes = CompactDecimalFormat.getInstance(Locale.ENGLISH, CompactDecimalFormat.CompactStyle.SHORT).format(count)
+                } catch (_: IOException) {
+                    // The button works without a number.
+                } catch (_: SerializationException) {
+                }
+            }
             try {
                 about = withContext(Dispatchers.IO) { youtube.about(id) }
             } catch (_: IOException) {

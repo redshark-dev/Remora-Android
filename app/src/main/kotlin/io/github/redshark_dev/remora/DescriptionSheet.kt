@@ -60,9 +60,12 @@ fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, bottom: Dp,
         LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp + bottom)) {
             item {
                 Row(Modifier.padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Numbers(about, Modifier.weight(1f))
-                    // The touch area reaches over the edge, so the shape ends at it.
-                    Box(Modifier.offset(x = 6.dp)) { Share(playback) }
+                    Numbers(about, playback.dislikes, Modifier.weight(1f))
+                    // The touch areas reach over the edge, so the shapes end at it.
+                    Row(Modifier.offset(x = 6.dp)) {
+                        Share(playback)
+                        Save(playback)
+                    }
                 }
             }
             if (about == null && playback.aboutFailed) item {
@@ -88,10 +91,12 @@ fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, bottom: Dp,
     }
 
 @Composable
-private fun Numbers(about: About?, modifier: Modifier) = FlowRow(modifier, Arrangement.spacedBy(16.dp), Arrangement.spacedBy(8.dp)) {
+private fun Numbers(about: About?, dislikes: String?, modifier: Modifier) = FlowRow(modifier, Arrangement.spacedBy(16.dp), Arrangement.spacedBy(8.dp)) {
     val likes = stringResource(R.string.likes)
+    val disliked = stringResource(R.string.dislikes)
     val numbers = listOfNotNull(
         about?.likes?.let { it to likes },
+        dislikes?.let { it to disliked },
         about?.views?.let { it.substringBefore(' ') to it.substringAfter(' ') },
         about?.age?.let { it.substringBeforeLast(' ') to it.substringAfterLast(' ') },
     )

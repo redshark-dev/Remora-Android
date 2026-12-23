@@ -1,5 +1,6 @@
 package io.github.redshark_dev.remora
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
@@ -18,11 +19,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -88,11 +92,23 @@ fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, modifie
                 Divider()
                 Subscribe(playback, video)
             }
+            Row(Modifier.pill(), verticalAlignment = Alignment.CenterVertically) {
+                Thumb(playback, Shelf.Liked, R.drawable.ic_like, R.string.like, playback.about?.likes, 12.dp, 8.dp)
+                Divider()
+                Thumb(playback, Shelf.Disliked, R.drawable.ic_dislike, R.string.dislike, playback.dislikes, 8.dp, 12.dp)
+            }
+            Save(playback)
         }
     }
 
 @Composable
 private fun Divider() = Box(Modifier.size(1.dp, 18.dp).background(hairline))
+
+@Composable
+fun Save(playback: Playback) {
+    val saved = Shelf.Saved in playback.shelves.orEmpty()
+    RoundButton(if (saved) R.drawable.ic_saved else R.drawable.ic_save, R.string.save, Modifier.shelfButton(playback, Shelf.Saved))
+}
 
 @Composable
 fun RoundButton(icon: Int, name: Int, modifier: Modifier) {
@@ -101,6 +117,46 @@ fun RoundButton(icon: Int, name: Int, modifier: Modifier) {
         modifier.semantics { contentDescription = label }.size(48.dp).drawBehind { drawCircle(raised, 18.dp.toPx()) },
         Alignment.Center,
     ) { Image(painterResource(icon), null) }
+}
+
+@Composable
+private fun Modifier.shelfButton(playback: Playback, shelf: Shelf): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val on = shelf in playback.shelves.orEmpty()
+    return selectable(on, enabled = playback.shelves != null, role = Role.Button) {
+        haptics.performHapticFeedback(if (on) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
+        playback.tap(shelf)
+    }
+}
+
+private val hop = spring<Float>(dampingRatio = 0.4f, stiffness = 300f)
+
+/** The chosen thumb hops and stays tilted, the other one steps back. */
+@Composable
+private fun Thumb(playback: Playback, shelf: Shelf, icon: Int, name: Int, count: String?, start: Dp, end: Dp) {
+    val other = if (shelf == Shelf.Liked) Shelf.Disliked else Shelf.Liked
+    val strength by animateFloatAsState(if (other in playback.shelves.orEmpty()) 0.4f else 1f)
+    val on = shelf in playback.shelves.orEmpty()
+    // A stored like is there from the start; only a tap makes it hop.
+    val chosen by key(playback.shelves == null) { animateFloatAsState(if (on) 1f else 0f, hop) }
+    val waiting = playback.about == null && !playback.aboutFailed
+    Row(
+        Modifier.shelfButton(playback, shelf).animateContentSize().height(48.dp).padding(start = start, end = end).graphicsLayer { alpha = strength },
+        Arrangement.spacedBy(6.dp),
+        Alignment.CenterVertically,
+    ) {
+        Image(
+            painterResource(icon),
+            stringResource(name),
+            Modifier.graphicsLayer {
+                rotationZ = -16 * chosen
+                scaleX = if (on) 1 + (1.2f * chosen * (1 - chosen)).coerceAtLeast(0f) else 1f
+                scaleY = scaleX
+            },
+        )
+        // Holds a place for the number, so little moves once it arrives.
+        if (count != null || waiting) BasicText(count.orEmpty(), Modifier.widthIn(min = if (count == null) 32.dp else 0.dp), buttonStyle, maxLines = 1)
+    }
 }
 
 @Composable
