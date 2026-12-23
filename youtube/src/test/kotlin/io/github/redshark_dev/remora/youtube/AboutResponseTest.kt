@@ -47,6 +47,21 @@ class AboutResponseTest {
         assertEquals(emptyList(), about.description)
     }
 
+    @Test
+    fun `reads chapters from the description`() {
+        fun chapters(vararg lines: String) = aboutIn(
+            answer("""{"videoMetadataRenderer":{"description":{"runs":[{"text":"${lines.joinToString("\\n")}"}]}}}"""),
+        ).chapters.map { it.second to it.title }
+
+        assertEquals(
+            listOf(0 to "Intro", 105 to "2D lists (nested)", 3725 to "The range() function"),
+            chapters("Live at 9:30 Uhr", "⌨️ (0:00) Intro", "Today at 1:00 we", "1:45 - 3:00 2D lists (nested)", "The range() function – [1:02:05]", "Correction 0:45 - wrong"),
+        )
+        assertEquals(emptyList(), chapters("0:00 Intro", "1:00 End"))
+        assertEquals(emptyList(), chapters("1. Song 3:45", "2. Song 4:10", "3. Song 5:00"))
+        assertEquals(emptyList(), chapters("0:00", "1:00", "2:00"))
+    }
+
     private fun answer(section: String) =
         """{"contents":{"singleColumnWatchNextResults":{"results":{"watchNextTabbedResultsRenderer":{"tabs":[
         {"tabRenderer":{"content":{"sectionListRenderer":{"contents":[$section]}}}},{"tabRenderer":{"content":{"sectionListRenderer":{}}}}]}}}}}"""

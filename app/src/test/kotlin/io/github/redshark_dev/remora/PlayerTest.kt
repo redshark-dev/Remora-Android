@@ -64,6 +64,12 @@ class PlayerTest {
     }
 
     @Test
+    fun `a gap between chapters never swallows a short one`() {
+        assertEquals(listOf(0f to 98f, 100f to 101f, 102f to 300f), segments(listOf(0f, 100f, 102f), 300f, 2f))
+        assertEquals(listOf(0f to 300f), segments(listOf(0f), 300f, 2f))
+    }
+
+    @Test
     fun `what was loaded stays known after seeking back`() {
         val before = listOf(100L..150L)
         assertEquals(listOf(100L..150L, 20L..30L), before.with(20L..30L))

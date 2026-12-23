@@ -252,8 +252,9 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         }
     }
 
-    fun picture(inline: Rect): Rect {
-        val full = fit(Size(window.width.toFloat(), window.height.toFloat()), ratio, bars.value)
+    /** `panel` is the width taken at the right edge. */
+    fun picture(inline: Rect, panel: Float): Rect {
+        val full = fit(Size(window.width - panel, window.height.toFloat()), ratio, bars.value)
         return when {
             !turns -> lerp(zoomed(inline), full, turn).translate(0f, shift)
             window.width > window.height -> full.translate(0f, shift)

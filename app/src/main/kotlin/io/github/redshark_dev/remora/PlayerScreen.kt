@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,9 +51,12 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -134,7 +139,8 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
     }
     val sheet = remember(playback.id) { Sheet(scope) }
     BackHandler(fullscreen.on, fullscreen::toggle)
-    BackHandler(sheet.open && !fullscreen.on, sheet::close)
+    BackHandler(sheet.open && (!fullscreen.on || sheet.page == Page.Chapters), sheet::close)
+    LaunchedEffect(sheet, fullscreen.moving) { if (fullscreen.moving && sheet.page == Page.Chapters) sheet.close() }
     LaunchedEffect(playback.id) { fullscreen.bars.snapTo(0f) }
     LaunchedEffect(playback.id, playing) { if (playing) fullscreen.watchBars() }
 
@@ -159,7 +165,9 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
             val fitted = fit(room, ratio)
             Rect(Offset(fitted.left, top), fitted.size)
         }
-        val picture = { if (inPictureInPicture) full else fullscreen.picture(inline) }
+        val panelWidth = with(density) { minOf(312.dp.toPx(), window.width * 0.45f) } + WindowInsets.displayCutout.getRight(density, LocalLayoutDirection.current)
+        val panel = { if (sheet.beside) (1 - sheet.hidden) * panelWidth else 0f }
+        val picture = { if (inPictureInPicture) full else fullscreen.picture(inline, panel()) }
 
         AndroidView(
             { SurfaceView(it).also { view -> player.setVideoSurfaceView(view); fullscreen.surface = view } },
@@ -194,9 +202,12 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                     if (inPictureInPicture || still == null && dim == 0f) return@drawWithContent
                     val turn = if (sideways && still == null) 1f else fullscreen.turn
                     val from = fullscreen.zoomed(inline)
-                    val to = fit(if (fullscreen.turns) Size(this.size.height, this.size.width) else this.size, ratio, fullscreen.bars.value)
-                    val down = if (fullscreen.turns) Offset(-fullscreen.degrees / 90, 0f) else Offset(0f, 1f)
-                    val centre = lerp(from.center, center, turn) + down * fullscreen.shift
+                    val room = if (fullscreen.turns) Size(this.size.height, this.size.width) else this.size
+                    val to = fit(room.copy(width = room.width - panel()), ratio, fullscreen.bars.value)
+                    val side = fullscreen.degrees / 90
+                    val down = if (fullscreen.turns) Offset(-side, 0f) else Offset(0f, 1f)
+                    val left = if (fullscreen.turns) Offset(0f, -side) else Offset(-1f, 0f)
+                    val centre = lerp(from.center, center + left * (panel() / 2), turn) + down * fullscreen.shift
                     val shown = lerp(from.size, to.size, turn)
                     val corner = Offset(-shown.width / 2, -shown.height / 2)
                     withTransform({
@@ -207,20 +218,24 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                         drawRect(Color.Black, corner, shown, alpha = 0.5f * dim)
                         val zoom = lerp(from.width / inline.width, 1f, turn)
                         for ((icon, part) in listOf(pause to toPause, play to 1 - toPause)) {
-                            val side = 40.dp.toPx() * zoom * (0.5f + 0.5f * part) * (1 - 0.15f * depth)
-                            translate(-side / 2, -side / 2) { with(icon) { draw(Size(side, side), symbol * part.coerceIn(0f, 1f)) } }
+                            val edge = 40.dp.toPx() * zoom * (0.5f + 0.5f * part) * (1 - 0.15f * depth)
+                            translate(-edge / 2, -edge / 2) { with(icon) { draw(Size(edge, edge), symbol * part.coerceIn(0f, 1f)) } }
                         }
                     }
                 },
         ) {
             if (showsBelow) playback.video?.let {
-                VideoDetails(playback, it, sheet::show, Modifier.offset { IntOffset(0, inline.bottom.roundToInt()) }.then(below))
+                VideoDetails(playback, it, { sheet.show(Page.Description) }, Modifier.offset { IntOffset(0, inline.bottom.roundToInt()) }.then(below))
             }
         }
 
         if (inPictureInPicture) return@BoxWithConstraints
         val reach = with(density) { if (fullscreen.on) fullscreen.room else inline.top.coerceAtLeast(24.dp.toPx()) }
-        val stage = if (fullscreen.on) Modifier.fillMaxSize()
+        val stage = if (fullscreen.on) Modifier.fillMaxSize().layout { measurable, constraints ->
+            val width = constraints.maxWidth - panel().roundToInt()
+            val placed = measurable.measure(Constraints.fixed(width, constraints.maxHeight))
+            layout(constraints.maxWidth, constraints.maxHeight) { placed.place(0, 0) }
+        }
         else with(density) { Modifier.offset { inline.topLeft.round() }.size(inline.width.toDp(), inline.height.toDp()) }
         Box(
             stage.draggable(
@@ -241,15 +256,25 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                     translationY = fullscreen.shift
                     alpha = settled.value * (if (fullscreen.on) 3 * fullscreen.turn - 2 else 1 - 3 * fullscreen.turn).coerceAtLeast(0f)
                 },
-            ) { PlayerControls(playback, running, loading, ended, controls, fullscreen, { loaded }) { if (sheet.visible) 1 - sheet.hidden else 0f } }
+            ) {
+                val beside = fullscreen.on && window.width > window.height
+                PlayerControls(playback, running, loading, ended, controls, fullscreen, { loaded }, { if (sheet.visible && !sheet.beside) 1 - sheet.hidden else 0f }, beside) {
+                    sheet.show(Page.Chapters, beside)
+                }
+            }
         }
 
-        if (sheet.visible && showsBelow) playback.video?.let {
-            // A tall video leaves too little room to read, so the sheet covers a part of it.
-            val height = upright.height - minOf(inline.bottom, upright.height * 0.4f)
-            Box(standing) {
-                DescriptionSheet(playback, it, sheet, with(density) { bottom.toDp() }, Modifier.align(Alignment.BottomCenter).height(with(density) { height.toDp() }).then(below))
+        if (!sheet.visible) return@BoxWithConstraints
+        // A tall video leaves too little room to read, so the sheet covers a part of it.
+        val height = with(density) { (upright.height - minOf(inline.bottom, upright.height * 0.4f)).toDp() }
+        val low = Modifier.align(Alignment.BottomCenter).height(height)
+        val edge = with(density) { bottom.toDp() }
+        when {
+            sheet.page == Page.Description -> if (showsBelow) playback.video?.let {
+                Box(standing) { DescriptionSheet(playback, it, sheet, edge, low.then(below)) }
             }
+            sheet.beside -> ChapterSheet(playback, sheet, 0.dp, with(density) { Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(panelWidth.toDp()) })
+            else -> Box(standing) { ChapterSheet(playback, sheet, edge, low) }
         }
     }
 }
