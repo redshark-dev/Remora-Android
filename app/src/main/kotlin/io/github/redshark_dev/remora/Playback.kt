@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import androidx.annotation.OptIn
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -67,6 +68,12 @@ class Playback(private val app: Remora) : Player.Listener {
         private set
     var aboutFailed by mutableStateOf(false)
         private set
+
+    /** Times past the end belong to something else. */
+    val chapters by derivedStateOf {
+        val seconds = video?.seconds ?: 0
+        about?.chapters.orEmpty().takeIf { it.lastOrNull()?.let { last -> last.second < seconds } == true }.orEmpty()
+    }
     var dislikes by mutableStateOf<String?>(null)
         private set
 

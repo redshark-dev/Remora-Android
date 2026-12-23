@@ -1,6 +1,5 @@
 package io.github.redshark_dev.remora
 
-import android.content.Context
 import android.view.ViewConfiguration
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedContent
@@ -70,8 +69,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.translate
@@ -97,19 +94,15 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.roundToIntSize
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import coil3.SingletonImageLoader
-import coil3.request.ImageRequest
-import coil3.size.Size as CoilSize
-import coil3.toBitmap
+import io.github.redshark_dev.remora.youtube.Chapter
 import io.github.redshark_dev.remora.youtube.Storyboard
 import io.github.redshark_dev.remora.youtube.Video
 import kotlin.math.PI
@@ -136,10 +129,19 @@ fun clock(millis: Long): String {
     return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds % 60) else "%d:%02d".format(minutes, seconds % 60)
 }
 
+/** -1 before the first one. */
+fun List<Chapter>.at(position: Long) = indexOfLast { it.second * 1000L <= position }
+
 /** The duration is negative while it is unknown. */
 fun skipTo(position: Long, duration: Long, seconds: Int): Long {
     val to = (position + seconds * 1000L).coerceAtLeast(0)
     return if (duration < 0) to else to.coerceAtMost(duration)
+}
+
+/** Where each chapter starts and ends on the line. A short one gets a smaller gap, so it never disappears. */
+fun segments(starts: List<Float>, end: Float, gap: Float) = starts.mapIndexed { index, start ->
+    val next = starts.getOrNull(index + 1) ?: return@mapIndexed start to end
+    start to next - minOf(gap, (next - start) / 2)
 }
 
 /** Seeking back must not forget what was loaded before. */
@@ -157,7 +159,7 @@ class Controls(shown: Boolean) {
 }
 
 @Composable
-fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, loaded: () -> List<LongRange>, covered: () -> Float) {
+fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, loaded: () -> List<LongRange>, covered: () -> Float, beside: Boolean, showChapters: () -> Unit) {
     val player = playback.player
     var fast by remember { mutableStateOf(false) }
     var skipped by remember { mutableIntStateOf(0) }
@@ -272,7 +274,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             }
         }
     }
-    if (failed == null && (controls.shown || !fullscreen.on)) playback.video?.let { Progress(player, it, playing, controls, fullscreen.on, loaded, covered) }
+    if (failed == null && (controls.shown || !fullscreen.on)) playback.video?.let { Progress(player, it, playback.chapters, playing, controls, fullscreen.on, loaded, covered, beside, showChapters) }
 
     if (skipped != 0) {
         val back = skipped < 0
@@ -365,11 +367,14 @@ private fun Chevrons(count: Int, back: Boolean, lit: (Int) -> Float) = Spacer(
 private fun BoxScope.Progress(
     player: ExoPlayer,
     video: Video,
+    chapters: List<Chapter>,
     playing: Boolean,
     controls: Controls,
     fullscreen: Boolean,
     loaded: () -> List<LongRange>,
     covered: () -> Float,
+    beside: Boolean,
+    showChapters: () -> Unit,
 ) {
     val shown = controls.shown
     var position by remember { mutableLongStateOf(player.currentPosition) }
@@ -396,6 +401,8 @@ private fun BoxScope.Progress(
     val strength by animateFloatAsState(if (shown) 1f else 0f)
     val preview by animateFloatAsState(if (controls.scrubbing) 1f else 0f, tween(120))
     val lens by animateFloatAsState(if (magnified) 1f else 0f)
+    val current by remember(chapters) { derivedStateOf { chapters.at(if (controls.scrubbing) (dragged * duration).toLong() else position) } }
+    val raisedChapter by animateFloatAsState(current.toFloat())
     val haptics = LocalHapticFeedback.current
     fun x(at: Float, width: Float) = lerp(at * width, finger + (at - dragged) * width * MAGNIFIED, lens)
     val inset = if (fullscreen) Modifier.safeDrawingPadding().padding(horizontal = 16.dp) else Modifier
@@ -403,15 +410,26 @@ private fun BoxScope.Progress(
     val spoken = stringResource(R.string.time, clock(announced), clock(duration))
     Box(Modifier.matchParentSize().then(inset)) {
         val time by remember { derivedStateOf { clock(position) to clock(duration) } }
-        BasicText(
-            stringResource(R.string.time, time.first, time.second),
+        val chapter = chapters.getOrNull(current)
+        val open = if (shown && chapter != null) Modifier.clickable(onClickLabel = stringResource(R.string.chapters), role = Role.Button, onClick = showChapters) else Modifier
+        Row(
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = if (fullscreen) 0.dp else 16.dp, bottom = if (fullscreen) 54.dp else 22.dp)
-                .graphicsLayer { alpha = strength * (1 - preview) },
-            timeStyle,
-        )
-        if (shown) Preview(video.storyboard, controls, if (fullscreen) 42.dp else 16.dp, { preview }, { dragged }, { x(dragged, it) }, { duration }, { lens })
+                .padding(start = if (fullscreen) 0.dp else 16.dp, end = 56.dp, bottom = if (fullscreen) 54.dp else 22.dp)
+                .graphicsLayer { alpha = strength * (1 - preview) }
+                .then(open)
+                .height(48.dp),
+            Arrangement.spacedBy(6.dp),
+            Alignment.Bottom,
+        ) {
+            BasicText(stringResource(R.string.time, time.first, time.second), style = timeStyle)
+            if (chapter != null) {
+                BasicText("·", Modifier.clearAndSetSemantics {}, timeStyle)
+                BasicText(chapter.title, Modifier.weight(1f, fill = false), timeStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
+                Image(painterResource(R.drawable.ic_more), null, Modifier.size(18.dp).graphicsLayer { rotationZ = if (beside) -90f else 0f })
+            }
+        }
+        if (shown) Preview(video.storyboard, chapters, controls, if (fullscreen) 42.dp else 16.dp, { preview }, { dragged }, { x(dragged, it) }, { duration }, { lens })
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -459,17 +477,23 @@ private fun BoxScope.Progress(
                 )
                 .drawBehind {
                     val width = size.width
-                    val height = 2.dp.toPx()
+                    val room = width * lerp(1f, MAGNIFIED.toFloat(), lens) / chapters.size.coerceAtLeast(1)
+                    val split = (room / 4.dp.toPx() - 3).coerceIn(0f, 1f)
+                    val starts = if (split == 0f || duration == 0L) listOf(0f) else chapters.map { it.second * 1000f / duration }.ifEmpty { listOf(0f) }
+                    val parts = segments(starts.map { x(it, width) }, x(1f, width), 2.dp.toPx() * split)
+                    fun height(raised: Float) = (2 + (1.5f + preview) * raised * split * strength).dp.toPx()
                     val middle = 24.dp.toPx()
-                    fun fill(from: Float, until: Float, alpha: Float) {
-                        val left = maxOf(x(from, width), 0f)
-                        val right = minOf(x(until, width), width)
+                    fun fill(from: Float, until: Float, alpha: Float) = parts.forEachIndexed { index, (start, end) ->
+                        val left = maxOf(start, x(from, width), 0f)
+                        val right = minOf(end, x(until, width), width)
+                        val height = height((1 - abs(index - raisedChapter)).coerceAtLeast(0f))
                         if (right > left) drawRoundRect(Color.White, Offset(left, middle - height / 2), Size(right - left, height), CornerRadius(height / 2), alpha = alpha)
                     }
                     fill(0f, 1f, 0.25f)
                     if (duration > 0) loaded().forEach { fill(it.first.toFloat() / duration, it.last.toFloat() / duration, 0.45f) }
                     fill(0f, fraction(), 1f)
-                    drawCircle(Color.White, (4.5f + 1.5f * preview).dp.toPx() * strength * (1 - covered()), Offset(x(fraction(), width), middle))
+                    val height = height(if (current < 0) 0f else 1f)
+                    drawCircle(Color.White, ((3.5f + 1.5f * preview).dp.toPx() + height / 2) * strength * (1 - covered()), Offset(x(fraction(), width), middle))
                 },
         )
     }
@@ -479,6 +503,7 @@ private fun BoxScope.Progress(
 @Composable
 private fun BoxScope.Preview(
     storyboard: Storyboard?,
+    chapters: List<Chapter>,
     controls: Controls,
     above: Dp,
     visible: () -> Float,
@@ -545,19 +570,14 @@ private fun BoxScope.Preview(
                     },
             )
         }
-        Spacer(
+        @Composable
+        fun Note(text: () -> String) = Spacer(
             Modifier.fillMaxWidth().height(18.dp).drawBehind {
-                val text = measurer.measure(clock(position()), timeStyle)
-                drawText(text, topLeft = Offset((size.width - text.size.width) / 2, (size.height - text.size.height) / 2))
+                val note = measurer.measure(text(), timeStyle, TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = size.width.toInt()))
+                drawText(note, topLeft = Offset((size.width - note.size.width) / 2, (size.height - note.size.height) / 2))
             },
         )
+        if (chapters.isNotEmpty()) Note { chapters.getOrNull(chapters.at(position()))?.title.orEmpty() }
+        Note { clock(position()) }
     }
 }
-
-private suspend fun Context.sheet(storyboard: Storyboard, number: Int): ImageBitmap? {
-    val request = ImageRequest.Builder(this).data(storyboard.sheet(number) ?: return null).size(CoilSize.ORIGINAL).build()
-    return SingletonImageLoader.get(this).execute(request).image?.toBitmap()?.asImageBitmap()
-}
-
-private fun DrawScope.drawTile(sheet: ImageBitmap, storyboard: Storyboard, tile: Storyboard.Tile) =
-    drawImage(sheet, IntOffset(tile.x, tile.y), IntSize(storyboard.width, storyboard.height), dstSize = size.roundToIntSize())

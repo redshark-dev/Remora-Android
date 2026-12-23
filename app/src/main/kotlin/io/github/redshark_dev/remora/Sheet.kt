@@ -6,15 +6,22 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -44,9 +51,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+enum class Page { Description, Chapters }
+
 /** Follows the finger once its content has reached the top. */
 class Sheet(private val scope: CoroutineScope) : NestedScrollConnection {
     var open by mutableStateOf(false)
+        private set
+    var page by mutableStateOf(Page.Description)
+        private set
+
+    /** Slides in from the right instead of from below. */
+    var beside by mutableStateOf(false)
         private set
     var extent = 0
     var hidden by mutableFloatStateOf(1f)
@@ -54,7 +69,11 @@ class Sheet(private val scope: CoroutineScope) : NestedScrollConnection {
     val visible by derivedStateOf { open || hidden < 1 }
     private var settling: Job? = null
 
-    fun show() = settle(true)
+    fun show(page: Page, beside: Boolean = false) {
+        this.page = page
+        this.beside = beside
+        settle(true)
+    }
 
     fun close() = settle(false)
 
@@ -93,17 +112,24 @@ class Sheet(private val scope: CoroutineScope) : NestedScrollConnection {
 
 @Composable
 fun SheetFrame(sheet: Sheet, name: String, heading: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier
+    val moved = if (sheet.beside) {
+        Modifier
+            .onSizeChanged { sheet.extent = it.width }
+            .graphicsLayer { translationX = sheet.hidden * size.width }
+            .background(dark.fill, RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
+            .draggable(rememberDraggableState { sheet.drag(it) }, Orientation.Horizontal, onDragStopped = { sheet.release(it) })
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Right))
+    } else {
+        Modifier
             .fillMaxWidth()
             .onSizeChanged { sheet.extent = it.height }
             .graphicsLayer { translationY = sheet.hidden * size.height }
             .background(dark.fill, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
             .nestedScroll(sheet)
             .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
-            .semantics { paneTitle = name },
-    ) {
-        Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(36.dp, 4.dp).background(hairline, CircleShape))
+    }
+    Column(modifier.then(moved).semantics { paneTitle = name }) {
+        if (!sheet.beside) Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(36.dp, 4.dp).background(hairline, CircleShape))
         Row(Modifier.padding(start = 16.dp, end = 2.dp)) {
             BasicText(heading, Modifier.weight(1f).padding(vertical = 12.dp), titleStyle)
             val close = stringResource(R.string.close)

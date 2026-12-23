@@ -14,7 +14,10 @@ class About(
     val views: String?,
     val age: String?,
     val description: List<Passage>,
+    val chapters: List<Chapter>,
 )
+
+class Chapter(val second: Int, val title: String)
 
 /** A piece of a description. It leads to a web page, another video, a second of this one, or nowhere. */
 class Passage(val text: String, val url: String? = null, val video: String? = null, val second: Int? = null)
@@ -35,7 +38,7 @@ internal fun aboutIn(response: String): About {
         val other = it.navigationEndpoint?.watchEndpoint?.videoId
         if (url == null && other == null) withTimes(it.text) else listOf(Passage(it.text, url, other))
     }
-    return About(avatar, text("subscriberCountText"), text("likeCountText"), text("shortViewCountText"), text("dateText"), description)
+    return About(avatar, text("subscriberCountText"), text("likeCountText"), text("shortViewCountText"), text("dateText"), description, chaptersIn(description.joinToString("") { it.text }))
 }
 
 private val time = Regex("""(?<![\d:])(?:\d{1,2}:)?[0-5]?\d:[0-5]\d(?![\d:])(?!\s*(?:Uhr|[ap]\.?m)\b)""", RegexOption.IGNORE_CASE)
@@ -45,11 +48,26 @@ private fun atEdge(text: String, time: IntRange) =
     text.substring(0, time.first).substringAfterLast('\n').none(Char::isLetter) ||
         text.substring(time.last + 1).substringBefore('\n').none(Char::isLetter)
 
+private fun secondsIn(time: String) = time.split(':').fold(0) { sum, part -> sum * 60 + part.toInt() }
+
+/** This client is not told the chapters. YouTube reads them from the description too: at least 3 in order, the first at 0:00. */
+private fun chaptersIn(description: String): List<Chapter> {
+    val marks = description.lines().mapNotNull { line ->
+        val match = time.find(line)?.takeIf { atEdge(line, it.range) } ?: return@mapNotNull null
+        val after = time.replace(line.substring(match.range.last + 1), "").trimStart { it in " \t-–—:|•·.)]" }.trimEnd()
+        val before = line.substring(0, match.range.first).trimStart().trimEnd { it in " \t-–—:|•·([" }
+        val title = listOf(after, before).firstOrNull { it.any(Char::isLetterOrDigit) } ?: return@mapNotNull null
+        Chapter(secondsIn(match.value), title)
+    }.dropWhile { it.second > 0 }
+    val end = (1..marks.lastIndex).firstOrNull { marks[it].second <= marks[it - 1].second } ?: marks.size
+    return marks.take(end).takeIf { it.size >= 3 }.orEmpty()
+}
+
 private fun withTimes(text: String) = buildList {
     var end = 0
     for (match in time.findAll(text).filter { atEdge(text, it.range) }) {
         if (match.range.first > end) add(Passage(text.substring(end, match.range.first)))
-        add(Passage(match.value, second = match.value.split(':').fold(0) { sum, part -> sum * 60 + part.toInt() }))
+        add(Passage(match.value, second = secondsIn(match.value)))
         end = match.range.last + 1
     }
     if (end < text.length) add(Passage(text.substring(end)))

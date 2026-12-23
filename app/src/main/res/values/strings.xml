@@ -22,6 +22,7 @@
     <string name="description">Description</string>
     <string name="pull_to_zoom">Pull up to zoom</string>
     <string name="zoomed">%1$d× zoom</string>
+    <string name="chapters">Chapters</string>
     <string name="close">Close</string>
     <string name="share">Share</string>
     <string name="likes">likes</string>
