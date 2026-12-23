@@ -151,12 +151,12 @@ fun Screen(
 }
 
 @Composable
-fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, leave: () -> Unit, inset: Modifier, pill: (@Composable () -> Unit)?) = Row(
+fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, leave: () -> Unit, modifier: Modifier, pill: (@Composable () -> Unit)?) = Row(
     Modifier
         .align(Alignment.BottomCenter)
         .fillMaxWidth()
         .background(Brush.verticalGradient(listOf(colours.background.copy(alpha = 0f), colours.background)))
-        .then(inset)
+        .then(modifier)
         .padding(16.dp, 24.dp, 16.dp, 8.dp),
     Arrangement.spacedBy(12.dp, Alignment.End),
 ) {
@@ -187,7 +187,7 @@ private fun Suggestions(search: Search, field: TextFieldState, colours: Colours,
                 Modifier.fillMaxWidth().clickable { pick(it.text) }.heightIn(min = 48.dp).padding(start = 48.dp + 16.dp, end = 16.dp + 16.dp),
                 Alignment.CenterStart,
             ) {
-                BasicText(it, style = bodyType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
+                BasicText(it, style = bodyType.copy(colours.text), overflow = TextOverflow.StartEllipsis, maxLines = 1)
             }
         }
     }
