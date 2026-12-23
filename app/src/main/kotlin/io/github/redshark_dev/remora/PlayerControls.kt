@@ -92,7 +92,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -299,25 +298,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
     AnimatedVisibility(loading && failed == null, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner() }
     AnimatedContent(failed, Modifier.align(Alignment.Center), { fadeIn() togetherWith fadeOut() using null }, Alignment.Center) {
         if (it == null) return@AnimatedContent
-        Column(
-            Modifier.padding(horizontal = 24.dp),
-            Arrangement.spacedBy(8.dp),
-            Alignment.CenterHorizontally,
-        ) {
-            if (playback.offline) Image(painterResource(R.drawable.ic_offline), null, Modifier.size(32.dp))
-            BasicText(it, style = noteStyle.copy(textAlign = TextAlign.Center))
-            Box(
-                Modifier
-                    .padding(top = 4.dp)
-                    .clickable(onClick = playback::retry)
-                    .background(Color.White, RoundedCornerShape(10.dp))
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 24.dp),
-                Alignment.Center,
-            ) {
-                BasicText(stringResource(R.string.try_again), style = TextStyle(Color.Black, 16.sp, FontWeight.SemiBold, lineHeight = 22.sp))
-            }
-        }
+        Retry(it, noteStyle, playback::retry)
     }
 }
 
@@ -333,8 +314,7 @@ private fun Spinner() {
             .drawBehind {
                 val stroke = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round)
                 inset(stroke.width) {
-                    drawCircle(Color.Black, alpha = 0.15f, style = Stroke(2 * stroke.width))
-                    drawCircle(Color.White, alpha = 0.3f, style = stroke)
+                    drawArc(Color.Black, -90f, 90f, useCenter = false, alpha = 0.15f, style = Stroke(2 * stroke.width, cap = StrokeCap.Round))
                     drawArc(Color.White, -90f, 90f, useCenter = false, style = stroke)
                 }
             },

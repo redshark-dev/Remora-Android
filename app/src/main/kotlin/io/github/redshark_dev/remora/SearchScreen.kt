@@ -45,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -163,26 +162,12 @@ private fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit
 @Composable
 private fun Rest(search: Search, colours: Colours) {
     val rest = search.rest
-    val text = when {
-        rest is Search.Rest.Failed -> stringResource(rest.reason)
-        rest == Search.Rest.Loading -> stringResource(R.string.loading)
-        rest == Search.Rest.End && search.videos.isEmpty() -> stringResource(R.string.no_results)
-        else -> return
-    }
-    Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-        BasicText(text, style = TextStyle(colours.secondary, 16.sp, lineHeight = 22.sp))
-        if (rest is Search.Rest.Failed) {
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colours.fill)
-                    .clickable { search.retry(rest) }
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 24.dp),
-                Alignment.Center,
-            ) {
-                BasicText(stringResource(R.string.try_again), style = TextStyle(colours.text, 16.sp, FontWeight.SemiBold, lineHeight = 22.sp))
-            }
+    val style = TextStyle(colours.secondary, 16.sp, lineHeight = 22.sp)
+    Box(Modifier.fillMaxWidth(), Alignment.Center) {
+        when {
+            rest is Search.Rest.Failed -> Retry(stringResource(rest.reason), style) { search.retry(rest) }
+            rest == Search.Rest.Loading -> BasicText(stringResource(R.string.loading), Modifier.padding(16.dp), style)
+            rest == Search.Rest.End && search.videos.isEmpty() -> BasicText(stringResource(R.string.no_results), Modifier.padding(16.dp), style)
         }
     }
 }

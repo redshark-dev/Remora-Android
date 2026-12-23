@@ -59,7 +59,7 @@ What a thumb needs sits at the bottom, so search and mini player never move to t
 - **Gestures on the video:** double tap on the left or right third jumps 10 s, holding plays at 2×, swiping up opens fullscreen and swiping down leaves it.
 - **Seeking:** while a finger drags, the dimmed video follows live and a small preview with the time sits above the finger. The exact position comes on release.
 - **Skip and 2×:** no boxes. 3 chevrons run through over a faint gradient, below them the skipped seconds add up with each further tap. 2× shows the same at the top centre.
-- **Loading:** nothing for the first second, then an unfilled ring around the place of the play icon. It never replaces a control.
-- **Errors:** the video dims, in its centre stand the message and a white button to try again. Once the network is back, playback goes on by itself.
+- **Loading:** nothing for the first second, then a turning quarter arc, without a track, around the place of the play icon. It never replaces a control.
+- **Errors:** a circular arrow with the message below it, no button; a tap on it tries again. The same in the player, over the dimmed video, and in the list. Once the network is back, playback goes on by itself.
 - **Fullscreen:** pulling up zooms the video until it touches the upper edge; title and lower edge stay where they are. Only on release does it turn into landscape, as on an iPhone. On the way back the picture follows the finger down, by at most a quarter of the height, and also turns only on release. A swipe from the upper edge belongs to the status bar and moves nothing. Dimming and play icon turn with the picture. Tall videos and large screens grow without turning. Black bars inside a video, as in many trailers, leave the screen, so the picture reaches the edge.
 - **Mini player:** a bar above the search row with video, title, channel, pause and close. It does not float, so it never covers a video in the list.

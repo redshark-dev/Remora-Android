@@ -56,8 +56,7 @@ class Playback(private val app: Remora) : Player.Listener {
         private set
     var error by mutableStateOf<String?>(null)
         private set
-    var offline by mutableStateOf(false)
-        private set
+    private var offline = false
 
     var visible = false
         set(value) {
