@@ -21,6 +21,7 @@ class Video(
     val title: String,
     val author: String,
     val thumbnail: String?,
+    val storyboard: Storyboard?,
     val dash: String,
     private val assigned: String,
     private val fastest: Future<String>,

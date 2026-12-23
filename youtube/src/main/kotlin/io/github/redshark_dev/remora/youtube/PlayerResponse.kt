@@ -31,7 +31,8 @@ internal fun videoIn(response: String, firstToAnswer: (List<String>) -> Future<S
     val servers = servers(formats[0].url!!)
     val fastest = firstToAnswer(servers)
     val thumbnail = details.thumbnail.thumbnails.maxByOrNull { it.width }?.url
-    return Video(details.title, details.author, thumbnail, dash(formats, details.lengthSeconds), servers.first(), fastest)
+    val storyboard = player.storyboards?.playerStoryboardSpecRenderer?.spec?.let(::storyboardIn)
+    return Video(details.title, details.author, thumbnail, storyboard, dash(formats, details.lengthSeconds), servers.first(), fastest)
 }
 
 private fun dash(formats: List<Format>, seconds: Long) = buildString {
@@ -80,6 +81,7 @@ private class PlayerResponse(
     val playabilityStatus: Status,
     val videoDetails: Details? = null,
     val streamingData: Streams? = null,
+    val storyboards: Storyboards? = null,
 ) {
     @Serializable
     class Status(val status: String, val reason: String? = null)
@@ -101,6 +103,12 @@ private class PlayerResponse(
 
     @Serializable
     class Streams(val adaptiveFormats: List<Format> = emptyList())
+
+    @Serializable
+    class Storyboards(val playerStoryboardSpecRenderer: Spec? = null)
+
+    @Serializable
+    class Spec(val spec: String? = null)
 }
 
 @Serializable
