@@ -213,4 +213,4 @@ private fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Bool
 
 @Composable
 private fun Icon(@DrawableRes id: Int, label: String?, colour: Color) =
-    Image(painterResource(id), label, Modifier.size(20.dp), colorFilter = ColorFilter.tint(colour))
+    Image(painterResource(id), label, colorFilter = ColorFilter.tint(colour))

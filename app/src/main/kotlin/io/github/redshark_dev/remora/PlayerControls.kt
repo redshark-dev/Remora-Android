@@ -116,7 +116,8 @@ import kotlinx.coroutines.launch
 private const val SKIP_SECONDS = 10
 private val shade = Color(0x80000000)
 private val noteStyle = TextStyle(Color.White, 16.sp, FontWeight.SemiBold, lineHeight = 22.sp, fontFeatureSettings = "tnum", shadow = Shadow(shade, blurRadius = 12f))
-private val timeStyle = TextStyle(Color.White, 13.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum")
+private val timeStyle = noteStyle.copy(fontSize = 13.sp, lineHeight = 18.sp)
+private val line = 1.75.dp
 
 fun clock(millis: Long): String {
     val seconds = millis / 1000
@@ -249,7 +250,6 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                 Image(
                     painterResource(if (fullscreen.on) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen),
                     stringResource(if (fullscreen.on) R.string.leave_fullscreen else R.string.fullscreen),
-                    Modifier.size(24.dp),
                 )
             }
         }
@@ -312,7 +312,7 @@ private fun Spinner() {
             .semantics { contentDescription = label }
             .graphicsLayer { rotationZ = turn.value }
             .drawBehind {
-                val stroke = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round)
+                val stroke = Stroke(line.toPx(), cap = StrokeCap.Round)
                 inset(stroke.width) {
                     drawArc(Color.Black, -90f, 90f, useCenter = false, alpha = 0.15f, style = Stroke(2 * stroke.width, cap = StrokeCap.Round))
                     drawArc(Color.White, -90f, 90f, useCenter = false, style = stroke)
@@ -333,7 +333,7 @@ private fun Chevrons(count: Int, back: Boolean, lit: (Int) -> Float) = Spacer(
                 relativeLineTo(6.dp.toPx(), 6.dp.toPx())
                 relativeLineTo(-6.dp.toPx(), 6.dp.toPx())
             }
-            val stroke = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val stroke = Stroke(line.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             onDrawBehind {
                 repeat(count) {
                     translate(it * 10.dp.toPx()) { drawPath(shape, Color.White, 0.35f + 0.65f * lit(it).coerceIn(0f, 1f), stroke) }

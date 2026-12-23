@@ -38,16 +38,18 @@ Size / line height in sp. Weights are 400 and 600.
 | | Size | Weight |
 |---|---|---|
 | Title in the player and the list | 18 / 23 | 600 |
-| Input, suggestions, buttons, notes on the video | 16 / 22 | 400, buttons and notes 600 |
+| Input, suggestions, buttons, notes on the video, errors | 16 / 22 | 400, buttons, notes and errors 600 |
 | Title in the mini player | 14 / 20 | 600 |
 | Channel in the player, channel, age and duration in the list | 14 / 18 | 400 |
-| Times, channel in the mini player | 13 / 18 | 400 |
+| Times on the video | 13 / 18 | 600 |
+| Channel in the mini player | 13 / 18 | 400 |
 
 ## Space and shape
 
 - Spacing comes from 4, 8, 12, 16, 24 dp. The screen edge is 16 dp.
 - Radius: 12 dp mini player, 10 dp fields and buttons, 4 dp the video inside the mini player. Images in the list have none.
-- Icons are 24 dp, 20 dp in fields and suggestions and 40 dp for play and pause in the player, with a 1.75 dp stroke and round ends.
+- Icons are 24 dp, 20 dp in fields and suggestions, 32 dp for the retry arrow and 40 dp for play and pause in the player.
+- Every line is 1.75 dp on the screen with round ends, whatever the size of the icon: icons, chevrons, the loading arc. An icon drawn at another size than its viewport needs its stroke scaled back.
 
 ## Screens
 

@@ -28,6 +28,7 @@ import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -79,5 +80,5 @@ fun Retry(message: String, style: TextStyle, retry: () -> Unit) = Column(
     Alignment.CenterHorizontally,
 ) {
     Image(painterResource(R.drawable.ic_retry), null, colorFilter = ColorFilter.tint(style.color))
-    BasicText(message, style = style.copy(textAlign = TextAlign.Center))
+    BasicText(message, style = style.copy(fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center))
 }
