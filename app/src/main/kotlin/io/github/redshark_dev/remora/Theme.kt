@@ -35,17 +35,29 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-class Colours(val background: Color, val fill: Color, val text: Color, val secondary: Color)
+private fun type(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
+    TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, fontFeatureSettings = "tnum")
 
-val dark = Colours(Color.Black, Color(0xFF1C1C1C), Color.White, Color(0xFFA3A3A3))
+val titleType = type(18, 23, FontWeight.SemiBold)
+val bodyType = type(16, 22)
+val textType = type(14, 20)
+val metaType = type(14, 18)
+val buttonType = type(14, 18, FontWeight.SemiBold)
+val timeType = type(13, 18, FontWeight.SemiBold)
+
+/** [chosen] marks the current one of several on the [fill]. */
+class Colours(val background: Color, val fill: Color, val chosen: Color, val text: Color, val secondary: Color)
+
+val dark = Colours(Color.Black, Color(0xFF1C1C1C), Color(0xFF3A3A3A), Color.White, Color(0xFFA3A3A3))
 /** Buttons and cards on the fill or the background of the player. */
 val raised = Color(0xFF2E2E2E)
 
 /** Thin lines on [raised]. */
 val hairline = Color(0xFF555555)
-private val light = Colours(Color.White, Color(0xFFF0F0F0), Color(0xFF0A0A0A), Color(0xFF666666))
+private val light = Colours(Color.White, Color(0xFFF0F0F0), Color(0xFFC8C8C8), Color(0xFF0A0A0A), Color(0xFF666666))
 
 @Composable
 fun systemColours() = if (isSystemInDarkTheme()) dark else light
