@@ -55,6 +55,31 @@ class PlayerResponseTest {
     }
 
     @Test
+    fun `finds the picture of a moment on the sharpest sheets`() {
+        val base = "https://i.ytimg.com/sb/id/storyboard3_L\$L/\$N.jpg?sqp=x"
+        val board = storyboardIn("$base|48#27#100#10#10#0#default#a|160#90#128#5#5#5000#M\$M#b")!!
+        val cases = listOf(
+            0L to Storyboard.Tile(0, 0, 0),
+            34_999L to Storyboard.Tile(0, 160, 90),
+            125_000L to Storyboard.Tile(1, 0, 0),
+            900_000L to Storyboard.Tile(5, 320, 0),
+        )
+        for ((position, tile) in cases) assertEquals(tile, board.tile(position, 640_000), "at $position")
+        assertEquals("https://i.ytimg.com/sb/id/storyboard3_L1/M5.jpg?sqp=x&sigh=b", board.sheet(5))
+        assertEquals(listOf(null, null), listOf(board.sheet(-1), board.sheet(6)))
+
+        val spread = storyboardIn("$base|48#27#100#10#10#0#default#a")!!
+        assertEquals(Storyboard.Tile(0, 0, 135), spread.tile(5_000, 10_000))
+    }
+
+    @Test
+    fun `a storyboard it cannot read is none`() {
+        for (spec in listOf("", "https://i.ytimg.com", "x|160#90#0#5#5#5000#M\$M#b", "x|160#90#a#5#5#5000#M\$M#b", "x|160#90")) {
+            assertEquals(null, storyboardIn(spec), spec)
+        }
+    }
+
+    @Test
     fun `passes on why YouTube refuses a video`() {
         val refusal = """{"playabilityStatus":{"status":"ERROR","reason":"This video is private"}}"""
         assertEquals("This video is private", assertFailsWith<Unplayable> { videoIn(refusal) }.message)

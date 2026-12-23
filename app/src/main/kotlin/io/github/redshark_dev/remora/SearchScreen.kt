@@ -45,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -142,17 +141,6 @@ private fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit
     Column(Modifier.clickable { open(video.id) }) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).background(colours.fill)) {
             AsyncImage(video.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            video.length?.let {
-                BasicText(
-                    it,
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .background(Color(0xCC000000), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 4.dp),
-                    TextStyle(Color.White, 12.sp, FontWeight.SemiBold, lineHeight = 16.sp, fontFeatureSettings = "tnum"),
-                )
-            }
         }
         Column(Modifier.padding(16.dp, 12.dp, 16.dp), Arrangement.spacedBy(4.dp)) {
             BasicText(
@@ -162,7 +150,7 @@ private fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit
                 maxLines = 2,
             )
             BasicText(
-                listOfNotNull(video.channel, video.age).joinToString(" · "),
+                listOfNotNull(video.channel, video.age, video.length).joinToString(" · "),
                 style = TextStyle(colours.secondary, 14.sp, lineHeight = 18.sp),
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 1,
@@ -174,26 +162,12 @@ private fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit
 @Composable
 private fun Rest(search: Search, colours: Colours) {
     val rest = search.rest
-    val text = when {
-        rest is Search.Rest.Failed -> stringResource(rest.reason)
-        rest == Search.Rest.Loading -> stringResource(R.string.loading)
-        rest == Search.Rest.End && search.videos.isEmpty() -> stringResource(R.string.no_results)
-        else -> return
-    }
-    Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-        BasicText(text, style = TextStyle(colours.secondary, 16.sp, lineHeight = 22.sp))
-        if (rest is Search.Rest.Failed) {
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colours.fill)
-                    .clickable { search.retry(rest) }
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 24.dp),
-                Alignment.Center,
-            ) {
-                BasicText(stringResource(R.string.try_again), style = TextStyle(colours.text, 16.sp, FontWeight.SemiBold, lineHeight = 22.sp))
-            }
+    val style = TextStyle(colours.secondary, 16.sp, lineHeight = 22.sp)
+    Box(Modifier.fillMaxWidth(), Alignment.Center) {
+        when {
+            rest is Search.Rest.Failed -> Retry(stringResource(rest.reason), style) { search.retry(rest) }
+            rest == Search.Rest.Loading -> BasicText(stringResource(R.string.loading), Modifier.padding(16.dp), style)
+            rest == Search.Rest.End && search.videos.isEmpty() -> BasicText(stringResource(R.string.no_results), Modifier.padding(16.dp), style)
         }
     }
 }
@@ -239,4 +213,4 @@ private fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Bool
 
 @Composable
 private fun Icon(@DrawableRes id: Int, label: String?, colour: Color) =
-    Image(painterResource(id), label, Modifier.size(20.dp), colorFilter = ColorFilter.tint(colour))
+    Image(painterResource(id), label, colorFilter = ColorFilter.tint(colour))

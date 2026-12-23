@@ -5,8 +5,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,7 +29,9 @@ import androidx.media3.datasource.HttpDataSource.HttpDataSourceException
 import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import androidx.media3.datasource.HttpEngineDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.ScrubbingModeParameters
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
@@ -49,6 +56,7 @@ class Playback(private val app: Remora) : Player.Listener {
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    private var offline = false
 
     var visible = false
         set(value) {
@@ -72,6 +80,9 @@ class Playback(private val app: Remora) : Player.Listener {
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .setHandleAudioBecomingNoisy(true)
         .setWakeMode(C.WAKE_MODE_NETWORK)
+        .setLoadControl(DefaultLoadControl.Builder().setBackBuffer(BACK_BUFFER_MS, true).build())
+        // While a finger drags, key frames are enough and arrive several times faster.
+        .setScrubbingModeParameters(ScrubbingModeParameters.Builder().setFractionalSeekTolerance(1.0, 1.0).build())
         .build()
 
     private val service = object : ServiceConnection {
@@ -83,6 +94,20 @@ class Playback(private val app: Remora) : Player.Listener {
 
     init {
         player.addListener(this)
+        val back = object : ConnectivityManager.NetworkCallback() {
+            private var online = false
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                val now = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                if (now && !online && visible && error != null && offline) retry()
+                online = now
+            }
+
+            override fun onLost(network: Network) {
+                online = false
+            }
+        }
+        app.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(back, Handler(Looper.getMainLooper()))
         scope.launch(Dispatchers.IO) {
             // Choosing the formats of the first video would otherwise wait for these lists.
             listOf(MimeTypes.VIDEO_VP9, MimeTypes.VIDEO_AV1, MimeTypes.VIDEO_H264, MimeTypes.AUDIO_OPUS, MimeTypes.AUDIO_AAC)
@@ -137,8 +162,10 @@ class Playback(private val app: Remora) : Player.Listener {
                 player.setMediaSource(source(loaded).createMediaSource(manifest, item), position)
                 player.prepare()
             } catch (e: Unplayable) {
+                offline = false
                 error = e.message
             } catch (_: IOException) {
+                offline = true
                 error = app.getString(R.string.no_connection)
             }
         }
@@ -176,9 +203,8 @@ class Playback(private val app: Remora) : Player.Listener {
             refusedAt = position
             load(id, position)
         } else {
-            this.error = app.getString(
-                if (error.errorCode in 2000..2999) R.string.no_connection else R.string.playback_failed,
-            )
+            offline = error.errorCode in 2000..2999
+            this.error = app.getString(if (offline) R.string.no_connection else R.string.playback_failed)
         }
     }
 
@@ -194,5 +220,6 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private companion object {
         const val CONNECT_TIMEOUT_MS = 3_000
+        const val BACK_BUFFER_MS = 30_000
     }
 }

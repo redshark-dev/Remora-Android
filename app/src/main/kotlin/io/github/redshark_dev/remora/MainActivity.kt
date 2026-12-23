@@ -10,6 +10,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +39,9 @@ class MainActivity : ComponentActivity() {
             val saved = rememberSaveableStateHolder()
             LaunchedEffect(playing) { enableEdgeToEdge(bars, bars) }
             BackHandler(playing, playback::close)
-            if (playing) PlayerScreen(playback, inPictureInPicture) else saved.SaveableStateProvider("search") { SearchScreen(search, playback::open) }
+            CompositionLocalProvider(LocalIndication provides Press) {
+                if (playing) PlayerScreen(playback, inPictureInPicture) else saved.SaveableStateProvider("search") { SearchScreen(search, playback::open) }
+            }
         }
     }
 
