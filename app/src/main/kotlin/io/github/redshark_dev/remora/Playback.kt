@@ -24,6 +24,7 @@ import androidx.media3.datasource.HttpDataSource.HttpDataSourceException
 import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import androidx.media3.datasource.HttpEngineDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ScrubbingModeParameters
 import androidx.media3.exoplayer.dash.DashMediaSource
@@ -73,6 +74,7 @@ class Playback(private val app: Remora) : Player.Listener {
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .setHandleAudioBecomingNoisy(true)
         .setWakeMode(C.WAKE_MODE_NETWORK)
+        .setLoadControl(DefaultLoadControl.Builder().setBackBuffer(BACK_BUFFER_MS, true).build())
         // While a finger drags, key frames are enough and arrive several times faster.
         .setScrubbingModeParameters(ScrubbingModeParameters.Builder().setFractionalSeekTolerance(1.0, 1.0).build())
         .build()
@@ -197,5 +199,6 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private companion object {
         const val CONNECT_TIMEOUT_MS = 3_000
+        const val BACK_BUFFER_MS = 30_000
     }
 }
