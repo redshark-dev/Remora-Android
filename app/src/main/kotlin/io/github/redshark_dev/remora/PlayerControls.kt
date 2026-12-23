@@ -142,9 +142,6 @@ fun skipTo(position: Long, duration: Long, seconds: Int): Long {
     return if (duration < 0) to else to.coerceAtMost(duration)
 }
 
-/** The time between 2 marks of the ruler, so that 5 of them make a round time. */
-fun tick(atLeast: Float) = listOf(200L, 1_000, 2_000, 6_000, 12_000, 60_000).let { steps -> steps.firstOrNull { it >= atLeast } ?: steps.last() }
-
 /** Seeking back must not forget what was loaded before. */
 fun List<LongRange>.with(part: LongRange): List<LongRange> {
     val (touching, apart) = partition { it.first <= part.last && part.first <= it.last }
@@ -462,19 +459,8 @@ private fun BoxScope.Progress(
                 )
                 .drawBehind {
                     val width = size.width
-                    val height = (2 + 2 * strength + 3 * preview).dp.toPx()
+                    val height = 2.dp.toPx()
                     val middle = 24.dp.toPx()
-                    if (lens > 0) {
-                        val step = tick(duration / width * 12.dp.toPx() / MAGNIFIED)
-                        val from = ((dragged - finger / width / MAGNIFIED) * duration / step).toLong().coerceAtLeast(0)
-                        val until = ((dragged + (width - finger) / width / MAGNIFIED) * duration).toLong().coerceAtMost(duration) / step
-                        for (index in from..until) {
-                            val at = x((index * step).toFloat() / duration, width)
-                            val bottom = middle - 8.dp.toPx()
-                            val top = bottom - (if (index % 5 == 0L) 10 else 5).dp.toPx() * lens
-                            drawLine(Color.White, Offset(at, bottom), Offset(at, top), 1.75.dp.toPx(), StrokeCap.Round, alpha = 0.7f * lens)
-                        }
-                    }
                     fun fill(from: Float, until: Float, alpha: Float) {
                         val left = maxOf(x(from, width), 0f)
                         val right = minOf(x(until, width), width)
@@ -483,7 +469,7 @@ private fun BoxScope.Progress(
                     fill(0f, 1f, 0.25f)
                     if (duration > 0) loaded().forEach { fill(it.first.toFloat() / duration, it.last.toFloat() / duration, 0.45f) }
                     fill(0f, fraction(), 1f)
-                    drawCircle(Color.White, (6 + 2 * preview).dp.toPx() * strength * (1 - covered()), Offset(x(fraction(), width), middle))
+                    drawCircle(Color.White, (4.5f + 1.5f * preview).dp.toPx() * strength * (1 - covered()), Offset(x(fraction(), width), middle))
                 },
         )
     }
