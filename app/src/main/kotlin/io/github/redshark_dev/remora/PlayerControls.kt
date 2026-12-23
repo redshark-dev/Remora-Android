@@ -305,7 +305,7 @@ private fun Spinner() {
         Modifier
             .size(128.dp)
             .semantics { contentDescription = label }
-            .background(Brush.radialGradient(listOf(Color(0x80000000), Color.Transparent)))
+            .background(Brush.radialGradient(0.3f to Color.Transparent, 0.5f to Color(0x80000000), 1f to Color.Transparent))
             .padding(32.dp)
             .graphicsLayer { rotationZ = turn.value }
             .drawBehind {
