@@ -142,17 +142,6 @@ private fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit
     Column(Modifier.clickable { open(video.id) }) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).background(colours.fill)) {
             AsyncImage(video.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            video.length?.let {
-                BasicText(
-                    it,
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .background(Color(0xCC000000), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 4.dp),
-                    TextStyle(Color.White, 12.sp, FontWeight.SemiBold, lineHeight = 16.sp, fontFeatureSettings = "tnum"),
-                )
-            }
         }
         Column(Modifier.padding(16.dp, 12.dp, 16.dp), Arrangement.spacedBy(4.dp)) {
             BasicText(
@@ -162,7 +151,7 @@ private fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit
                 maxLines = 2,
             )
             BasicText(
-                listOfNotNull(video.channel, video.age).joinToString(" · "),
+                listOfNotNull(video.channel, video.age, video.length).joinToString(" · "),
                 style = TextStyle(colours.secondary, 14.sp, lineHeight = 18.sp),
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 1,

@@ -5,8 +5,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +56,8 @@ class Playback(private val app: Remora) : Player.Listener {
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    var offline by mutableStateOf(false)
+        private set
 
     var visible = false
         set(value) {
@@ -88,6 +95,20 @@ class Playback(private val app: Remora) : Player.Listener {
 
     init {
         player.addListener(this)
+        val back = object : ConnectivityManager.NetworkCallback() {
+            private var online = false
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                val now = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                if (now && !online && visible && error != null && offline) retry()
+                online = now
+            }
+
+            override fun onLost(network: Network) {
+                online = false
+            }
+        }
+        app.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(back, Handler(Looper.getMainLooper()))
         scope.launch(Dispatchers.IO) {
             // Choosing the formats of the first video would otherwise wait for these lists.
             listOf(MimeTypes.VIDEO_VP9, MimeTypes.VIDEO_AV1, MimeTypes.VIDEO_H264, MimeTypes.AUDIO_OPUS, MimeTypes.AUDIO_AAC)
@@ -142,8 +163,10 @@ class Playback(private val app: Remora) : Player.Listener {
                 player.setMediaSource(source(loaded).createMediaSource(manifest, item), position)
                 player.prepare()
             } catch (e: Unplayable) {
+                offline = false
                 error = e.message
             } catch (_: IOException) {
+                offline = true
                 error = app.getString(R.string.no_connection)
             }
         }
@@ -181,9 +204,8 @@ class Playback(private val app: Remora) : Player.Listener {
             refusedAt = position
             load(id, position)
         } else {
-            this.error = app.getString(
-                if (error.errorCode in 2000..2999) R.string.no_connection else R.string.playback_failed,
-            )
+            offline = error.errorCode in 2000..2999
+            this.error = app.getString(if (offline) R.string.no_connection else R.string.playback_failed)
         }
     }
 

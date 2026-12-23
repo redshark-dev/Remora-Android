@@ -1,8 +1,24 @@
 package io.github.redshark_dev.remora
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 class Colours(val background: Color, val fill: Color, val text: Color, val secondary: Color)
 
@@ -11,3 +27,35 @@ private val light = Colours(Color.White, Color(0xFFF0F0F0), Color(0xFF0A0A0A), C
 
 @Composable
 fun systemColours() = if (isSystemInDarkTheme()) dark else light
+
+/** Whatever is pressed gives way under the finger. */
+object Press : IndicationNodeFactory {
+    val spring = spring<Float>(dampingRatio = 0.55f, stiffness = 700f)
+
+    override fun create(interactionSource: InteractionSource): DelegatableNode = Node(interactionSource)
+    override fun hashCode() = 0
+    override fun equals(other: Any?) = other === this
+
+    private class Node(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
+        private val depth = Animatable(0f)
+        private var focused by mutableStateOf(false)
+
+        override fun onAttach() {
+            coroutineScope.launch {
+                source.interactions.collect {
+                    when (it) {
+                        is PressInteraction.Press -> launch { depth.animateTo(1f, spring) }
+                        is PressInteraction.Release, is PressInteraction.Cancel -> launch { depth.animateTo(0f, spring) }
+                        is FocusInteraction.Focus -> focused = true
+                        is FocusInteraction.Unfocus -> focused = false
+                    }
+                }
+            }
+        }
+
+        override fun ContentDrawScope.draw() {
+            scale(1 - depth.value * (12.dp.toPx() / size.width).coerceAtMost(0.15f)) { this@draw.drawContent() }
+            if (focused) drawRect(Color.Gray, alpha = 0.3f)
+        }
+    }
+}

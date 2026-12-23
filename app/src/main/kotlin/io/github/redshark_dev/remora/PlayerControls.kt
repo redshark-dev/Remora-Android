@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora
 
 import android.view.ViewConfiguration
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -12,6 +13,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,6 +21,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -53,15 +56,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -71,8 +76,8 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -87,6 +92,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -109,7 +115,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 private const val SKIP_SECONDS = 10
-private val noteStyle = TextStyle(Color.White, 16.sp, FontWeight.SemiBold, lineHeight = 22.sp, fontFeatureSettings = "tnum")
+private val shade = Color(0x80000000)
+private val noteStyle = TextStyle(Color.White, 16.sp, FontWeight.SemiBold, lineHeight = 22.sp, fontFeatureSettings = "tnum", shadow = Shadow(shade, blurRadius = 12f))
 private val timeStyle = TextStyle(Color.White, 13.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum")
 
 fun clock(millis: Long): String {
@@ -128,6 +135,7 @@ fun skipTo(position: Long, duration: Long, seconds: Int): Long {
 class Controls(shown: Boolean) {
     var shown by mutableStateOf(shown)
     var scrubbing by mutableStateOf(false)
+    val press = MutableInteractionSource()
 }
 
 @Composable
@@ -221,11 +229,10 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
     val failed = playback.error
     AnimatedVisibility(controls.shown && failed == null, Modifier.matchParentSize(), fadeIn(), fadeOut()) {
         val rest by animateFloatAsState(if (controls.scrubbing) 0f else 1f)
-        val button = Modifier.clip(RoundedCornerShape(10.dp))
         Box(Modifier.fillMaxSize()) {
             val action = stringResource(if (playing) R.string.pause else R.string.play)
             Box(
-                Modifier.align(Alignment.Center).size(64.dp).then(button).semantics { contentDescription = action }.clickable {
+                Modifier.align(Alignment.Center).size(64.dp).semantics { contentDescription = action }.clickable(controls.press, null) {
                     if (ended) player.seekTo(0)
                     player.playWhenReady = ended || !player.playWhenReady
                 },
@@ -237,7 +244,6 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                     .padding(end = 4.dp, bottom = 8.dp)
                     .graphicsLayer { alpha = rest }
                     .size(48.dp)
-                    .then(button)
                     .clickable(onClick = fullscreen::toggle),
                 Alignment.Center,
             ) {
@@ -253,7 +259,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
 
     if (skipped != 0) {
         val back = skipped < 0
-        val dark = listOf(Color.Transparent, Color(0xB3000000))
+        val dark = listOf(Color.Transparent, Color(0x4D000000))
         Column(
             Modifier
                 .align(if (back) Alignment.CenterStart else Alignment.CenterEnd)
@@ -265,7 +271,14 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             Alignment.CenterHorizontally,
         ) {
             Chevrons(3, back) { 1 - abs(run.value * 5 - it - 0.6f) / 1.3f }
-            BasicText(stringResource(R.string.skipped, skipped), style = noteStyle)
+            BasicText(
+                stringResource(R.string.skipped, skipped),
+                Modifier.graphicsLayer {
+                    scaleX = 1 + 0.2f * (1 - 4 * run.value).coerceAtLeast(0f)
+                    scaleY = scaleX
+                },
+                noteStyle,
+            )
         }
     }
     AnimatedVisibility(fast, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
@@ -273,7 +286,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent)))
+                .background(Brush.verticalGradient(listOf(Color(0x4D000000), Color.Transparent)))
                 .padding(top = 12.dp, bottom = 40.dp),
             Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             Alignment.CenterVertically,
@@ -284,16 +297,27 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
     }
 
     AnimatedVisibility(loading && failed == null, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner() }
-    failed?.let {
-        BasicText(
-            stringResource(R.string.retry, it),
-            Modifier
-                .align(Alignment.Center)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xCC000000))
-                .padding(12.dp, 8.dp),
-            noteStyle,
-        )
+    AnimatedContent(failed, Modifier.align(Alignment.Center), { fadeIn() togetherWith fadeOut() using null }, Alignment.Center) {
+        if (it == null) return@AnimatedContent
+        Column(
+            Modifier.padding(horizontal = 24.dp),
+            Arrangement.spacedBy(8.dp),
+            Alignment.CenterHorizontally,
+        ) {
+            if (playback.offline) Image(painterResource(R.drawable.ic_offline), null, Modifier.size(32.dp))
+            BasicText(it, style = noteStyle.copy(textAlign = TextAlign.Center))
+            Box(
+                Modifier
+                    .padding(top = 4.dp)
+                    .clickable(onClick = playback::retry)
+                    .background(Color.White, RoundedCornerShape(10.dp))
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 24.dp),
+                Alignment.Center,
+            ) {
+                BasicText(stringResource(R.string.try_again), style = TextStyle(Color.Black, 16.sp, FontWeight.SemiBold, lineHeight = 22.sp))
+            }
+        }
     }
 }
 
@@ -303,15 +327,14 @@ private fun Spinner() {
     val turn = rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)))
     Spacer(
         Modifier
-            .size(128.dp)
+            .size(64.dp)
             .semantics { contentDescription = label }
-            .background(Brush.radialGradient(0.3f to Color.Transparent, 0.5f to Color(0x80000000), 1f to Color.Transparent))
-            .padding(32.dp)
             .graphicsLayer { rotationZ = turn.value }
             .drawBehind {
-                val stroke = Stroke(1.75.dp.toPx(), cap = StrokeCap.Round)
-                inset(stroke.width / 2) {
-                    drawCircle(Color.White, alpha = 0.25f, style = stroke)
+                val stroke = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round)
+                inset(stroke.width) {
+                    drawCircle(Color.Black, alpha = 0.15f, style = Stroke(2 * stroke.width))
+                    drawCircle(Color.White, alpha = 0.3f, style = stroke)
                     drawArc(Color.White, -90f, 90f, useCenter = false, style = stroke)
                 }
             },
@@ -330,7 +353,7 @@ private fun Chevrons(count: Int, back: Boolean, lit: (Int) -> Float) = Spacer(
                 relativeLineTo(6.dp.toPx(), 6.dp.toPx())
                 relativeLineTo(-6.dp.toPx(), 6.dp.toPx())
             }
-            val stroke = Stroke(1.75.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val stroke = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             onDrawBehind {
                 repeat(count) {
                     translate(it * 10.dp.toPx()) { drawPath(shape, Color.White, 0.35f + 0.65f * lit(it).coerceIn(0f, 1f), stroke) }
@@ -413,11 +436,12 @@ private fun BoxScope.Progress(player: ExoPlayer, storyboard: Storyboard?, contro
                     },
                 )
                 .drawBehind {
-                    val bar = Size(size.width, (2 + 2 * strength).dp.toPx())
+                    val bar = Size(size.width, (2 + 2 * strength + 3 * preview).dp.toPx())
                     val top = Offset(0f, if (fullscreen) center.y - bar.height / 2 else center.y - bar.height)
-                    drawRect(Color.White, top, bar, alpha = 0.3f)
-                    drawRect(Color.White, top, bar.copy(width = bar.width * fraction()))
-                    drawCircle(Color.White, 7.dp.toPx() * strength, Offset(bar.width * fraction(), top.y + bar.height / 2))
+                    val round = CornerRadius(if (fullscreen) bar.height / 2 else 0f)
+                    drawRoundRect(Color.White, top, bar, round, alpha = 0.3f)
+                    drawRoundRect(Color.White, top, bar.copy(width = bar.width * fraction()), round)
+                    drawCircle(Color.White, (7 + 2 * preview).dp.toPx() * strength, Offset(bar.width * fraction(), top.y + bar.height / 2))
                 },
         )
     }
@@ -473,7 +497,7 @@ private fun BoxScope.Preview(
                 Modifier
                     .heightIn(max = 96.dp)
                     .aspectRatio(it.width.toFloat() / it.height)
-                    .clip(RoundedCornerShape(4.dp))
+                    .shadow(8.dp, RoundedCornerShape(8.dp))
                     .drawBehind {
                         val tile = it.tile(position(), duration())
                         val sheet = sheets[tile.sheet] ?: return@drawBehind drawRect(Color(0xFF1C1C1C))

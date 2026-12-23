@@ -1,6 +1,6 @@
 # Design
 
-Our own look: calm, high contrast, no filler. The video is the subject and everything else gets out of its way.
+Our own look: calm, high contrast, no filler, but never cold: soft shapes, fine shadows and things that give way under the finger. The video is the subject and everything else gets out of its way.
 It must not look like a Google app. It still behaves like Android: back gesture, system font size, TalkBack.
 
 The team picked these values and layouts from drafts in #8.
@@ -12,7 +12,8 @@ The team picked these values and layouts from drafts in #8.
 - **Colour:** black, white and neutral greys. The accent is the text colour itself and marks 1 thing at a time, such as the progress or the text cursor. Red only for errors.
 - **Type:** the system font, few sizes with clear steps, 2 weights, tabular numbers.
 - **Shape:** grey fills without borders, small radii, no pills. Inner radius = outer radius minus padding.
-- **Icons:** 1 set in 1 stroke style. Never unicode symbols as icons.
+- **Icons:** 1 set in 1 stroke style; play and pause are filled with soft corners. Never unicode symbols as icons.
+- **Press:** whatever is pressed shrinks a little and springs back.
 - **Feedback:** at the place it concerns, no toasts. Undo instead of "Are you sure?".
 - **Motion:** what a finger moves follows it exactly and keeps its speed on release. Everything else is short. Respect the system setting that turns animations off.
 - **Touch:** every target is at least 48 dp.
@@ -28,7 +29,7 @@ The theme follows the system. The player is always dark.
 | Text, icons, accent | `#FFFFFF` | `#0A0A0A` |
 | Secondary text | `#A3A3A3` | `#666666` |
 
-Text on an image is white on 80% black.
+No dark box behind white text. Text on the video is white with a soft shadow; on list images there is none.
 
 ## Type
 
@@ -39,9 +40,8 @@ Size / line height in sp. Weights are 400 and 600.
 | Title in the player and the list | 18 / 23 | 600 |
 | Input, suggestions, buttons, notes on the video | 16 / 22 | 400, buttons and notes 600 |
 | Title in the mini player | 14 / 20 | 600 |
-| Channel in the player, channel and age in the list | 14 / 18 | 400 |
+| Channel in the player, channel, age and duration in the list | 14 / 18 | 400 |
 | Times, channel in the mini player | 13 / 18 | 400 |
-| Duration on an image | 12 / 16 | 600 |
 
 ## Space and shape
 
@@ -54,11 +54,12 @@ Size / line height in sp. Weights are 400 and 600.
 What a thumb needs sits at the bottom, so search and mini player never move to the top.
 
 - **Search:** the field and the way to the subscriptions sit in 1 row at the bottom, above the keyboard. Suggestions grow upwards, the best one next to the field.
-- **List:** 16:9 images from edge to edge, title and channel below, 24 dp between videos. The search row stays.
+- **List:** 16:9 images from edge to edge, title, channel, age and duration below, 24 dp between videos. The search row stays.
 - **Player:** the video sits at the top with title and channel below. A tap shows the controls on it: play in the centre, time and fullscreen in the lower corners, progress on the lower edge. They leave after 3 s while it plays. A thin progress line stays, except in fullscreen.
 - **Gestures on the video:** double tap on the left or right third jumps 10 s, holding plays at 2×, swiping up opens fullscreen and swiping down leaves it.
 - **Seeking:** while a finger drags, the dimmed video follows live and a small preview with the time sits above the finger. The exact position comes on release.
-- **Skip and 2×:** no boxes. 3 chevrons run through over a soft dark gradient, below them the skipped seconds add up with each further tap. 2× shows the same at the top centre.
-- **Loading:** nothing for the first second, then a thin ring around the place of the play icon. It never replaces a control.
+- **Skip and 2×:** no boxes. 3 chevrons run through over a faint gradient, below them the skipped seconds add up with each further tap. 2× shows the same at the top centre.
+- **Loading:** nothing for the first second, then an unfilled ring around the place of the play icon. It never replaces a control.
+- **Errors:** the video dims, in its centre stand the message and a white button to try again. Once the network is back, playback goes on by itself.
 - **Fullscreen:** pulling up zooms the video until it touches the upper edge; title and lower edge stay where they are. Only on release does it turn into landscape, as on an iPhone. On the way back the picture follows the finger down, by at most a quarter of the height, and also turns only on release. A swipe from the upper edge belongs to the status bar and moves nothing. Dimming and play icon turn with the picture. Tall videos and large screens grow without turning. Black bars inside a video, as in many trailers, leave the screen, so the picture reaches the edge.
 - **Mini player:** a bar above the search row with video, title, channel, pause and close. It does not float, so it never covers a video in the list.
