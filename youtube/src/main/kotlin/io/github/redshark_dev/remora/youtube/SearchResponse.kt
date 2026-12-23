@@ -22,7 +22,7 @@ internal fun searchPageIn(response: String): SearchPage {
             video.shortBylineText?.toString(),
             video.publishedTimeText?.toString(),
             video.thumbnailOverlays.firstNotNullOfOrNull { it.time }?.text?.toString(),
-            video.thumbnail.thumbnails.maxByOrNull { it.width }?.url,
+            video.thumbnail.largest,
         )
     }
     return SearchPage(videos, sections.flatMap { it.continuations }.firstNotNullOfOrNull { it.next }?.continuation)
@@ -75,18 +75,4 @@ private class SearchResponse(
 
     @Serializable
     class Time(val text: Text? = null)
-
-    @Serializable
-    class Thumbnails(val thumbnails: List<Thumbnail> = emptyList())
-
-    @Serializable
-    class Thumbnail(val url: String, val width: Int = 0)
-
-    @Serializable
-    class Text(val runs: List<Run> = emptyList()) {
-        override fun toString() = runs.joinToString("") { it.text }
-    }
-
-    @Serializable
-    class Run(val text: String)
 }

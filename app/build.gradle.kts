@@ -2,6 +2,8 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose)
     alias(libs.plugins.baselineprofile)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
 android {
@@ -40,6 +42,10 @@ kotlin {
     }
 }
 
+room {
+    schemaDirectory("$projectDir/schemas")
+}
+
 dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
@@ -50,8 +56,10 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
     implementation(libs.profileinstaller)
+    implementation(libs.room.runtime)
     implementation(libs.serialization.json)
     implementation(project(":youtube"))
+    ksp(libs.room.compiler)
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.coroutines.test)
     baselineProfile(project(":benchmark"))

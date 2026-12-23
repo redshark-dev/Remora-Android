@@ -11,12 +11,12 @@ The team picked these values and layouts from drafts in #8.
 - **Grouping:** by space and alignment, not by cards, boxes or divider lines.
 - **Colour:** black, white and neutral greys. The accent is the text colour itself and marks 1 thing at a time, such as the progress or the text cursor. Red only for errors.
 - **Type:** the system font, few sizes with clear steps, 2 weights, tabular numbers.
-- **Shape:** grey fills without borders, small radii, no pills. Inner radius = outer radius minus padding.
+- **Shape:** grey fills without borders, small radii. Only the grey buttons in the player are fully round. Inner radius = outer radius minus padding.
 - **Icons:** 1 set in 1 stroke style; play and pause are filled with soft corners. Never unicode symbols as icons.
-- **Press:** whatever is pressed shrinks a little and springs back.
+- **Press:** whatever is pressed shrinks a little and springs back. A switch changes at the tap and never waits for storage.
 - **Feedback:** at the place it concerns, no toasts. Undo instead of "Are you sure?".
 - **Motion:** what a finger moves follows it exactly and keeps its speed on release. Everything else is short. Respect the system setting that turns animations off.
-- **Touch:** every target is at least 48 dp.
+- **Touch:** every target is at least 48 dp. The progress line below a video has 36 dp, otherwise it would take the taps meant for the title.
 
 ## Colour
 
@@ -26,6 +26,7 @@ The theme follows the system. The player is always dark.
 |---|---|---|
 | Background | `#000000` | `#FFFFFF` |
 | Fill | `#1C1C1C` | `#F0F0F0` |
+| Buttons and cards in the player | `#2E2E2E` | |
 | Text, icons, accent | `#FFFFFF` | `#0A0A0A` |
 | Secondary text | `#A3A3A3` | `#666666` |
 
@@ -37,18 +38,20 @@ Size / line height in sp. Weights are 400 and 600.
 
 | | Size | Weight |
 |---|---|---|
-| Title in the player and the list | 18 / 23 | 600 |
+| Title in the player and the list, heading of the sheet | 18 / 23 | 600 |
 | Input, suggestions, buttons, notes on the video, errors | 16 / 22 | 400, buttons, notes and errors 600 |
 | Title in the mini player | 14 / 20 | 600 |
-| Channel in the player, channel, age and duration in the list | 14 / 18 | 400 |
+| Buttons, channel and numbers in the player | 14 / 18 | 600 |
+| Description | 14 / 20 | 400, links 600 |
+| Channel, age and duration in the list | 14 / 18 | 400 |
 | Times on the video | 13 / 18 | 600 |
 | Channel in the mini player | 13 / 18 | 400 |
 
 ## Space and shape
 
 - Spacing comes from 4, 8, 12, 16, 24 dp. The screen edge is 16 dp.
-- Radius: 12 dp mini player, 10 dp fields and buttons, 4 dp the video inside the mini player. Images in the list have none.
-- Icons are 24 dp, 20 dp in fields and suggestions, 32 dp for the retry arrow and 40 dp for play and pause in the player.
+- Radius: 16 dp the upper edge of the sheet, 12 dp mini player and cards, 10 dp fields and buttons, 4 dp the video inside the mini player. Images in the list have none.
+- Icons are 24 dp, 20 dp in fields, suggestions and grey buttons, 32 dp for the retry arrow and 40 dp for play and pause in the player.
 - Every line is 1.75 dp on the screen with round ends, whatever the size of the icon: icons, chevrons, the loading arc. An icon drawn at another size than its viewport needs its stroke scaled back.
 
 ## Screens
@@ -57,7 +60,8 @@ What a thumb needs sits at the bottom, so search and mini player never move to t
 
 - **Search:** the field and the way to the subscriptions sit in 1 row at the bottom, above the keyboard. Suggestions grow upwards, the best one next to the field.
 - **List:** 16:9 images from edge to edge, title, channel, age and duration below, 24 dp between videos. The search row stays.
-- **Player:** the video sits at the top with title and channel below. A tap shows the controls on it: play in the centre, time and fullscreen in the lower corners, progress on the lower edge. They leave after 3 s while it plays. A thin progress line stays, except in fullscreen.
+- **Player:** the video sits at the top, below it the title in 1 line and 1 row of grey buttons that are 36 dp high. The channel button has 2 halves: picture and name, then a plus that turns into a grey check once subscribed. It never changes its size. A tap shows the controls on it: play in the centre, time and fullscreen in the lower corners, progress on the lower edge. They leave after 3 s while it plays. A thin progress line stays, except in fullscreen. Its circle shrinks away while a sheet comes up from below.
+- **Description:** a tap on the title or the channel slides a sheet up to the lower edge of the video, which plays on. The full title is its heading, without a word like "Description" above it. Below come likes, views, age and sharing in 1 row, then the text and the channel. Times at an edge of their line jump there; amid a sentence they are a time of day. It covers at least 60 % of the screen, so also a part of a tall video. The cross, back or pulling it down closes it.
 - **Gestures on the video:** double tap on the left or right third jumps 10 s, holding plays at 2×, swiping up opens fullscreen and swiping down leaves it.
 - **Seeking:** while a finger drags, the dimmed video follows live and a small preview with the time sits above the finger. The exact position comes on release.
 - **Skip and 2×:** no boxes. 3 chevrons run through over a faint gradient, below them the skipped seconds add up with each further tap. 2× shows the same at the top centre.

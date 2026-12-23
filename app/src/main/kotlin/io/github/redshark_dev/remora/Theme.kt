@@ -19,6 +19,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -35,11 +39,22 @@ import kotlinx.coroutines.launch
 
 class Colours(val background: Color, val fill: Color, val text: Color, val secondary: Color)
 
-private val dark = Colours(Color.Black, Color(0xFF1C1C1C), Color.White, Color(0xFFA3A3A3))
+val dark = Colours(Color.Black, Color(0xFF1C1C1C), Color.White, Color(0xFFA3A3A3))
+/** Buttons and cards on the fill or the background of the player. */
+val raised = Color(0xFF2E2E2E)
+
+/** Thin lines on [raised]. */
+val hairline = Color(0xFF555555)
 private val light = Colours(Color.White, Color(0xFFF0F0F0), Color(0xFF0A0A0A), Color(0xFF666666))
 
 @Composable
 fun systemColours() = if (isSystemInDarkTheme()) dark else light
+
+/** The grey shape of a button, lower than its touch area. */
+fun Modifier.pill() = drawBehind {
+    val pill = Size(size.width, 36.dp.toPx())
+    drawRoundRect(raised, Offset(0f, (size.height - pill.height) / 2), pill, CornerRadius(pill.height / 2))
+}
 
 /** Whatever is pressed gives way under the finger. */
 object Press : IndicationNodeFactory {

@@ -13,21 +13,18 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,14 +52,11 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.roundToIntSize
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.toRect
@@ -70,8 +64,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
-
-private val muted = Color(0xFFA3A3A3)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -132,7 +124,9 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
         fullscreen.start()
         onDispose(fullscreen::stop)
     }
+    val sheet = remember(playback.id) { Sheet(scope) }
     BackHandler(fullscreen.on, fullscreen::toggle)
+    BackHandler(sheet.open && !fullscreen.on, sheet::close)
     LaunchedEffect(playback.id) { fullscreen.bars.snapTo(0f) }
     LaunchedEffect(playback.id, playing) { if (playing) fullscreen.watchBars() }
 
@@ -143,6 +137,7 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
         val upright = if (sideways) IntSize(window.height, window.width) else window
         val safe = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
         val top = if (sideways || fullscreen.moving) fullscreen.top else safe.getTop(density).toFloat()
+        val bottom = safe.getBottom(density)
         SideEffect {
             fullscreen.window = window
             fullscreen.ratio = ratio
@@ -151,8 +146,8 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
         }
         LaunchedEffect(ratio, window) { fullscreen.orient() }
         val full = fit(Size(window.width.toFloat(), window.height.toFloat()), ratio)
-        val inline = remember(upright, ratio, top) {
-            val room = Size(upright.width.toFloat(), upright.height - top - with(density) { 120.dp.toPx() })
+        val inline = remember(upright, ratio, top, bottom) {
+            val room = Size(upright.width.toFloat(), upright.height - top - with(density) { 96.dp.toPx() } - bottom)
             val fitted = fit(room, ratio)
             Rect(Offset(fitted.left, top), fitted.size)
         }
@@ -179,9 +174,12 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
             },
         )
 
+        val standing = with(density) { Modifier.align(Alignment.Center).requiredSize(upright.width.toDp(), upright.height.toDp()) }
+            .graphicsLayer { rotationZ = if (sideways) -fullscreen.degrees else 0f }
+        val below = Modifier.graphicsLayer { alpha = (1 - 3 * fullscreen.turn).coerceAtLeast(0f) }
+        val showsBelow = !inPictureInPicture && (!fullscreen.on || fullscreen.still != null)
         Box(
-            with(density) { Modifier.align(Alignment.Center).requiredSize(upright.width.toDp(), upright.height.toDp()) }
-                .graphicsLayer { rotationZ = if (sideways) -fullscreen.degrees else 0f }
+            standing
                 .drawWithContent {
                     drawContent()
                     val still = fullscreen.still
@@ -207,17 +205,8 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                     }
                 },
         ) {
-            if (!inPictureInPicture && (!fullscreen.on || fullscreen.still != null)) playback.video?.let {
-                Column(
-                    Modifier
-                        .offset { IntOffset(0, inline.bottom.roundToInt()) }
-                        .graphicsLayer { alpha = (1 - 3 * fullscreen.turn).coerceAtLeast(0f) }
-                        .padding(16.dp),
-                    Arrangement.spacedBy(4.dp),
-                ) {
-                    BasicText(it.title, style = TextStyle(Color.White, 18.sp, FontWeight.SemiBold, lineHeight = 23.sp))
-                    BasicText(it.author, style = TextStyle(muted, 14.sp, lineHeight = 18.sp))
-                }
+            if (showsBelow) playback.video?.let {
+                VideoDetails(playback, it, sheet::show, Modifier.offset { IntOffset(0, inline.bottom.roundToInt()) }.then(below))
             }
         }
 
@@ -244,7 +233,15 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                     translationY = fullscreen.shift
                     alpha = settled.value * (if (fullscreen.on) 3 * fullscreen.turn - 2 else 1 - 3 * fullscreen.turn).coerceAtLeast(0f)
                 },
-            ) { PlayerControls(playback, running, loading, ended, controls, fullscreen) }
+            ) { PlayerControls(playback, running, loading, ended, controls, fullscreen) { if (sheet.visible) 1 - sheet.hidden else 0f } }
+        }
+
+        if (sheet.visible && showsBelow) playback.video?.let {
+            // A tall video leaves too little room to read, so the sheet covers a part of it.
+            val height = upright.height - minOf(inline.bottom, upright.height * 0.4f)
+            Box(standing) {
+                DescriptionSheet(playback, it, sheet, with(density) { bottom.toDp() }, Modifier.align(Alignment.BottomCenter).height(with(density) { height.toDp() }).then(below))
+            }
         }
     }
 }

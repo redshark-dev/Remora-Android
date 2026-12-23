@@ -32,7 +32,7 @@ class YouTubeTest {
 
     private companion object {
         const val VISITOR = """{"responseContext":{"visitorData":"v"}}"""
-        const val PLAYER = """{"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"T","author":"A","lengthSeconds":"313"},
+        const val PLAYER = """{"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"T","author":"A","channelId":"UCa","lengthSeconds":"313"},
             "streamingData":{"adaptiveFormats":[{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"","bitrate":1000,
             "initRange":{"start":"0","end":"228"},"indexRange":{"start":"229","end":"1334"},
             "url":"https://rr2---sn-a.googlevideo.com/videoplayback?mn=sn-a%2Csn-b&fvip=5"}]}}"""
