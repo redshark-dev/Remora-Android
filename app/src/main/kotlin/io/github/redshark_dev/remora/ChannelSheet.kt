@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -60,7 +61,7 @@ fun ChannelsRow(channels: List<SubscribedChannel>, colours: Colours, open: () ->
     Alignment.CenterVertically,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
-        channels.take(3).forEach { Picture(it, 32.dp, colours, Modifier.border(2.dp, colours.background, CircleShape).padding(OVERLAP)) }
+        channels.asSequence().filter { it.picture != null }.take(3).toList().ifEmpty { channels.take(3) }.forEach { Picture(it, 32.dp, colours, Modifier.border(2.dp, colours.background, CircleShape).padding(OVERLAP)) }
     }
     BasicText(pluralStringResource(R.plurals.channels, channels.size, channels.size), Modifier.weight(1f), buttonType.copy(colours.text), maxLines = 1)
     Box(Modifier.graphicsLayer { rotationZ = -90f }) { Icon(R.drawable.ic_more, null, colours.secondary) }
@@ -71,7 +72,7 @@ private val OVERLAP = 2.dp
 @Composable
 private fun Picture(channel: SubscribedChannel, size: Dp, colours: Colours, modifier: Modifier = Modifier) =
     Box(modifier.size(size).clip(CircleShape).background(colours.fill), Alignment.Center) {
-        if (channel.picture == null) BasicText(channel.name.take(1).uppercase(), style = buttonType.copy(colours.secondary))
+        if (channel.picture == null) BasicText(channel.name.take(1).uppercase(), style = buttonType.copy(colours.secondary), modifier = Modifier.clearAndSetSemantics {})
         else AsyncImage(channel.picture, null, Modifier.fillMaxSize())
     }
 
@@ -94,13 +95,16 @@ fun BoxScope.ChannelSheet(news: News, channels: List<SubscribedChannel>, sheet: 
         Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.6f * (1 - sheet.hidden)) }
             .pointerInput(sheet) { detectTapGestures { sheet.close() } },
     )
+    val subscribed = channels.count(news::subscribed)
+    val name = pluralStringResource(R.plurals.channels, subscribed, subscribed)
     SheetFrame(
         sheet,
-        pluralStringResource(R.plurals.channels, channels.size, channels.size),
-        Modifier.align(Alignment.BottomCenter).padding(top = 48.dp).then(if (searchable) Modifier.fillMaxHeight() else Modifier),
+        name,
+        Modifier.align(Alignment.BottomCenter).padding(top = 8.dp).then(if (searchable) Modifier.fillMaxHeight() else Modifier),
         colours,
     ) {
-        if (searchable) Box(Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp).height(48.dp).background(colours.fill, CircleShape)) {
+        BasicText(name, Modifier.padding(16.dp, 12.dp), titleType.copy(colours.text))
+        if (searchable) Box(Modifier.padding(16.dp, 0.dp, 16.dp, 4.dp).height(48.dp).background(colours.fill, CircleShape)) {
             SearchField(field, colours, {}, focus::clearFocus)
         }
         LazyColumn(state = list, contentPadding = PaddingValues(top = 8.dp, bottom = bottom)) {
