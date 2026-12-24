@@ -3,10 +3,10 @@ package io.github.redshark_dev.remora
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,7 +30,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import io.github.redshark_dev.remora.youtube.SearchResult
@@ -44,7 +43,7 @@ import kotlinx.coroutines.launch
 private val GAP = 56.dp
 
 @Composable
-fun NewVideos(news: News, channels: Channels, colours: Colours, bottom: Dp, overview: () -> Unit, open: (String) -> Unit) {
+fun NewVideos(news: News, channels: Channels, colours: Colours, edges: PaddingValues, overview: () -> Unit, open: (String) -> Unit) {
     val list = news.list
     var videos by remember { mutableStateOf<List<SearchResult>?>(null) }
     LaunchedEffect(news) {
@@ -71,10 +70,10 @@ fun NewVideos(news: News, channels: Channels, colours: Colours, bottom: Dp, over
     val pull = remember(news, haptics, gap, scope) { Pull(news, haptics, gap, scope) }
     val shown = videos ?: return
     Box(Modifier.fillMaxSize().nestedScroll(pull)) {
-        Arc(pull, colours)
+        val row = channels.subscribed > 0
+        Arc(pull, colours, Modifier.padding(top = edges.calculateTopPadding()))
         Box(Modifier.graphicsLayer { translationY = pull.at }) {
-            if (shown.isNotEmpty()) Videos(list, bottom) {
-                item("channels", { GridItemSpan(maxLineSpan) }, "channels") { ChannelsRow(channels, colours, overview) }
+            if (shown.isNotEmpty()) Videos(list, colours, edges, if (row) UNDER_ROW else 8.dp) {
                 items(shown, { it.id }, contentType = { "video" }) { Result(it, colours, open) }
             }
             else {
@@ -82,17 +81,18 @@ fun NewVideos(news: News, channels: Channels, colours: Colours, bottom: Dp, over
                 else if (channels.subscribed == 0) Empty(R.drawable.ic_new, R.string.no_subscriptions, colours)
                 else if (news.failed.isNotEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Retry(bodyType.copy(colours.secondary), news::retry) }
                 else Empty(R.drawable.ic_new, R.string.no_videos, colours)
-                if (channels.subscribed > 0) Box(Modifier.padding(16.dp, 8.dp)) { ChannelsRow(channels, colours, overview) }
             }
+            val scrolled by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 } }
+            if (row) ChannelsRow(channels, colours, scrolled && shown.isNotEmpty(), Modifier.padding(top = edges.calculateTopPadding()), overview)
         }
     }
 }
 
 @Composable
-private fun Arc(pull: Pull, colours: Colours) {
+private fun Arc(pull: Pull, colours: Colours, modifier: Modifier) {
     val pulled by remember(pull) { derivedStateOf { pull.at > 0 } }
     if (pulled) Box(
-        Modifier.fillMaxWidth().graphicsLayer {
+        modifier.fillMaxWidth().graphicsLayer {
             translationY = (pull.at - size.height) / 2
             alpha = (pull.at / pull.enough).coerceAtMost(1f)
         },

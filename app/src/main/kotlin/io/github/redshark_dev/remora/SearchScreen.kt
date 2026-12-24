@@ -57,10 +57,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -122,21 +124,21 @@ fun SearchScreen(search: Search, library: () -> Library, news: () -> News, open:
             inLibrary = true
         },
         { SearchField(field, colours, { typing = it }, ::submit) },
-    ) { bottom ->
+    ) { edges ->
         if (typing) {
-            Suggestions(search, field, colours, bottom) {
+            Suggestions(search, field, colours, edges) {
                 // New text in a focused field restarts the keyboard while it hides, and the bar jumps.
                 focus.clearFocus()
                 field.setTextAndPlaceCursorAtEnd(it)
                 submit()
             }
         } else {
-            Results(search, list, colours, bottom, open)
+            Results(search, list, colours, edges, open)
         }
     }
 }
 
-/** A list below a floating bar: a pill, and next to it the way to another screen. */
+/** A list below a floating bar: a pill, and next to it the way to another screen. The list runs behind the bar and the status bar. */
 @Composable
 fun Screen(
     colours: Colours,
@@ -144,11 +146,12 @@ fun Screen(
     @StringRes label: Int,
     leave: () -> Unit,
     pill: @Composable () -> Unit,
-    list: @Composable BoxScope.(bottom: Dp) -> Unit,
+    list: @Composable BoxScope.(edges: PaddingValues) -> Unit,
 ) {
     val edges = WindowInsets.safeDrawing
-    Box(Modifier.fillMaxSize().background(colours.background).windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
-        list(edges.asPaddingValues().calculateBottomPadding() + UNDER_BAR)
+    Box(Modifier.fillMaxSize().background(colours.background).windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal))) {
+        val free = edges.asPaddingValues()
+        list(PaddingValues(top = free.calculateTopPadding(), bottom = free.calculateBottomPadding() + UNDER_BAR))
         Bar(colours, icon, label, leave, Modifier.windowInsetsPadding(edges.only(WindowInsetsSides.Bottom)), pill)
     }
 }
@@ -171,7 +174,7 @@ fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int
 }
 
 @Composable
-private fun Suggestions(search: Search, field: TextFieldState, colours: Colours, bottom: Dp, pick: (String) -> Unit) {
+private fun Suggestions(search: Search, field: TextFieldState, colours: Colours, edges: PaddingValues, pick: (String) -> Unit) {
     var suggestions by remember { mutableStateOf(emptyList<AnnotatedString>()) }
     LaunchedEffect(field, colours) {
         snapshotFlow { field.text.trim().toString() }.collectLatest { typed ->
@@ -184,7 +187,7 @@ private fun Suggestions(search: Search, field: TextFieldState, colours: Colours,
             }
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom), reverseLayout = true) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = edges, reverseLayout = true) {
         items(suggestions) {
             // Starts where the text in the field does.
             Box(
@@ -198,26 +201,33 @@ private fun Suggestions(search: Search, field: TextFieldState, colours: Colours,
 }
 
 @Composable
-private fun Results(search: Search, list: LazyGridState, colours: Colours, bottom: Dp, open: (String) -> Unit) {
+private fun Results(search: Search, list: LazyGridState, colours: Colours, edges: PaddingValues, open: (String) -> Unit) {
     LaunchedEffect(search, list) {
         snapshotFlow {
             val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             (search.rest as? Search.Rest.More)?.takeIf { last >= search.videos.size - LOAD_AHEAD }
         }.filterNotNull().collect(search::more)
     }
-    if (search.videos.isEmpty()) Rest(search, colours, Modifier.fillMaxSize().padding(bottom = bottom))
-    else Videos(list, bottom) {
+    if (search.videos.isEmpty()) Rest(search, colours, Modifier.fillMaxSize().padding(edges))
+    else Videos(list, colours, edges) {
         items(search.videos, { it.id }, contentType = { "video" }) { Result(it, colours, open) }
         item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(search, colours, Modifier.fillMaxWidth()) }
     }
 }
 
 @Composable
-fun Videos(list: LazyGridState, bottom: Dp, content: LazyGridScope.() -> Unit) = LazyVerticalGrid(
+fun Videos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp = 8.dp, content: LazyGridScope.() -> Unit) = LazyVerticalGrid(
     GridCells.Adaptive(328.dp),
-    Modifier.fillMaxSize(),
+    Modifier.fillMaxSize().drawWithCache {
+        val shade = Size(size.width, (edges.calculateTopPadding() + 8.dp).toPx())
+        val brush = Brush.verticalGradient(listOf(colours.background, colours.background.copy(alpha = 0f)), endY = shade.height)
+        onDrawWithContent {
+            drawContent()
+            drawRect(brush, size = shade)
+        }
+    },
     list,
-    PaddingValues(16.dp, 8.dp, 16.dp, bottom),
+    PaddingValues(16.dp, edges.calculateTopPadding() + head, 16.dp, edges.calculateBottomPadding()),
     verticalArrangement = Arrangement.spacedBy(16.dp),
     horizontalArrangement = Arrangement.spacedBy(16.dp),
     content = content,

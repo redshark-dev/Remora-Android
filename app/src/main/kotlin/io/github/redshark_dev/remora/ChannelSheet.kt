@@ -1,7 +1,8 @@
 package io.github.redshark_dev.remora
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -10,13 +11,13 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,7 +37,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
@@ -53,21 +56,55 @@ import kotlinx.coroutines.withContext
 
 private const val SEARCH_FROM = 10
 
-/** The way to the overview. */
+/** What a list keeps free above its start for the [ChannelsRow]. */
+val UNDER_ROW = 76.dp
+
+/** The way to the overview. Stands above the list, and becomes a bar like the one below once videos run behind it. */
 @Composable
-fun ChannelsRow(channels: Channels, colours: Colours, open: () -> Unit) = Row(
-    Modifier.fillMaxWidth().height(32.dp).requiredHeight(48.dp).clickable(role = Role.Button, onClick = open),
-    Arrangement.spacedBy(12.dp),
-    Alignment.CenterVertically,
-) {
-    Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
-        channels.pictured.forEach { Picture(it, 32.dp, colours, Modifier.border(2.dp, colours.background, CircleShape).padding(OVERLAP)) }
+fun ChannelsRow(channels: Channels, colours: Colours, scrolled: Boolean, modifier: Modifier, open: () -> Unit) {
+    val floating by animateFloatAsState(if (scrolled) 1f else 0f, spring(stiffness = 400f))
+    fun fill() = (2 * floating).coerceIn(0f, 1f)
+    Box(
+        modifier.padding(16.dp, 8.dp).fillMaxWidth().height(56.dp).graphicsLayer { translationY = -4.dp.toPx() * floating }
+            .clickable(role = Role.Button, onClick = open),
+        Alignment.CenterStart,
+    ) {
+        Spacer(
+            Modifier.fillMaxWidth().height(48.dp).graphicsLayer {
+                alpha = fill()
+                shadowElevation = 8.dp.toPx() * floating
+                shape = CircleShape
+                clip = true
+            }.background(colours.fill),
+        )
+        Row(
+            Modifier.padding(end = 48.dp).graphicsLayer {
+                transformOrigin = TransformOrigin(0f, 0.5f)
+                scaleX = 1 - 0.2f * floating
+                scaleY = scaleX
+                translationX = (8 * floating - RING.value).dp.toPx()
+            },
+            Arrangement.spacedBy(12.dp),
+            Alignment.CenterVertically,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy((-12).dp)) {
+                channels.pictured.forEach {
+                    Picture(it, 40.dp, colours, Modifier.drawBehind { drawCircle(lerp(colours.background, colours.fill, fill())) }.padding(RING))
+                }
+            }
+            BasicText(pluralStringResource(R.plurals.channels, channels.subscribed, channels.subscribed), style = titleType.copy(colours.text), maxLines = 1)
+        }
+        Box(
+            Modifier.align(Alignment.CenterEnd).graphicsLayer {
+                rotationZ = -90f
+                translationX = -12.dp.toPx() * floating
+            },
+        ) { Icon(R.drawable.ic_more, null, colours.secondary) }
     }
-    BasicText(pluralStringResource(R.plurals.channels, channels.subscribed, channels.subscribed), Modifier.weight(1f), buttonType.copy(colours.text), maxLines = 1)
-    Box(Modifier.graphicsLayer { rotationZ = -90f }) { Icon(R.drawable.ic_more, null, colours.secondary) }
 }
 
-private val OVERLAP = 2.dp
+/** Parts a picture from the one below it. */
+private val RING = 2.dp
 
 @Composable
 private fun Picture(channel: SubscribedChannel, size: Dp, colours: Colours, modifier: Modifier = Modifier) =
@@ -78,7 +115,7 @@ private fun Picture(channel: SubscribedChannel, size: Dp, colours: Colours, modi
 
 /** The bar of the screen stands over it, so it has none itself. */
 @Composable
-fun BoxScope.ChannelSheet(news: News, channels: Channels, sheet: Sheet, colours: Colours, bottom: Dp) {
+fun BoxScope.ChannelSheet(news: News, channels: Channels, sheet: Sheet, colours: Colours, edges: PaddingValues) {
     val field = rememberTextFieldState()
     val list = rememberLazyListState()
     val focus = LocalFocusManager.current
@@ -102,14 +139,14 @@ fun BoxScope.ChannelSheet(news: News, channels: Channels, sheet: Sheet, colours:
     SheetFrame(
         sheet,
         name,
-        Modifier.align(Alignment.BottomCenter).padding(top = 8.dp).then(if (searchable) Modifier.fillMaxHeight() else Modifier),
+        Modifier.align(Alignment.BottomCenter).padding(top = edges.calculateTopPadding() + 8.dp).then(if (searchable) Modifier.fillMaxHeight() else Modifier),
         colours,
     ) {
         BasicText(name, Modifier.padding(16.dp, 12.dp), titleType.copy(colours.text))
         if (searchable) Box(Modifier.padding(16.dp, 0.dp, 16.dp, 4.dp).height(48.dp).background(colours.fill, CircleShape)) {
             SearchField(field, colours, {}, focus::clearFocus)
         }
-        LazyColumn(state = list, contentPadding = PaddingValues(top = 8.dp, bottom = bottom)) {
+        LazyColumn(state = list, contentPadding = PaddingValues(top = 8.dp, bottom = edges.calculateBottomPadding())) {
             items(found, { it.channel }) { Channel(it, news, colours) }
         }
     }
