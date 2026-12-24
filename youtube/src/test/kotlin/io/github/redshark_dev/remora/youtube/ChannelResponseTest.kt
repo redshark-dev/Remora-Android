@@ -70,6 +70,22 @@ class ChannelResponseTest {
         assertEquals(listOf("d", "1 month ago", "2"), other.videos.single().let { listOf(it.id, it.age, other.next) })
     }
 
+    @Test
+    fun `finds the videos in a search but no Shorts and none for members`() {
+        fun found(id: String, style: String = "DEFAULT", badge: String = "CC") =
+            """{"itemSectionRenderer":{"contents":[{"videoRenderer":{"videoId":"$id","title":{"runs":[{"text":"A "},{"text":"title"}]},
+                "publishedTimeText":{"simpleText":"Streamed 2 years ago"},"thumbnail":{"thumbnails":[{"url":"small","width":168},{"url":"large","width":336}]},
+                "badges":[{"metadataBadgeRenderer":{"label":"$badge"}}],
+                "thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"style":"$style","text":{"simpleText":"9:06"}}},{}]}}]}}"""
+        fun page(items: String) = channelVideosIn(
+            """{"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{},{"expandableTabRenderer":{"content":{"sectionListRenderer":{"contents":[$items]}}}}]}}}""",
+        )
+        val page = page("${found("a")},${found("b", "SHORTS")},${found("c", badge = "Members only")},${more("next")}")
+        assertEquals(listOf("a", "A title", "2 years ago", "9:06", "large"), page.videos.single().let { listOf(it.id, it.title, it.age, it.length, it.thumbnail) })
+        assertEquals("next", page.next)
+        assertEquals(listOf(emptyList<Any>(), null), page("""{"itemSectionRenderer":{"contents":[{}]}}""").let { listOf(it.videos, it.next) })
+    }
+
     private fun info(content: String) = channelInfoIn(
         """{"onResponseReceivedEndpoints":[{"appendContinuationItemsAction":{"continuationItems":[{"aboutChannelRenderer":{"metadata":{"aboutChannelViewModel":{$content}}}}]}}]}""",
     )

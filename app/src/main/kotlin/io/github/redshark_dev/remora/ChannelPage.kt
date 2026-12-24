@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,14 +11,21 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -30,15 +36,20 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -46,11 +57,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.Sort
-import kotlin.math.abs
 
 @Composable
 fun ChannelPage(
@@ -63,41 +74,68 @@ fun ChannelPage(
     modifier: Modifier,
     above: Dp = 0.dp,
     open: (String) -> Unit,
-) = SheetFrame(
-    sheet,
-    channel.name,
-    modifier,
-    colours,
-    {
-        val close = if (channel.showsInfo) channel::closeInfo else sheet::close
-        Bar(colours, R.drawable.ic_close, R.string.close, close, Modifier.padding(bottom = bottom), null)
-    },
-    above,
 ) {
-    BackHandler(sheet.open && channel.showsInfo, channel::closeInfo)
-    val turn = animateFloatAsState(if (channel.showsInfo) 1f else 0f, spring(stiffness = 500f))
-    val left by remember { derivedStateOf { turn.value > 0 } }
-    Box(Modifier.fillMaxSize()) {
-        // The list stays built, or the way back to it would stutter.
-        Column(Modifier.turned { -turn.value }) { Videos(channel, subscribed, subscribe, colours, bottom + UNDER_BAR, open) }
-        if (left) Box(Modifier.turned { 1 - turn.value }) { Info(channel, colours, bottom + UNDER_BAR) }
-    }
-}
-
-/** 0 is in place, 1 gone to the right and -1 to the left. What is gone takes no touch and is not read out. */
-private fun Modifier.turned(by: () -> Float) = layout { measurable, constraints ->
-    val content = measurable.measure(constraints)
-    layout(content.width, content.height) {
-        if (abs(by()) < 1) content.placeWithLayer(0, 0) {
-            translationX = by() * size.width / 6
-            alpha = (1 - 2 * abs(by())).coerceAtLeast(0f)
+    val focus = LocalFocusManager.current
+    val edge = max(bottom, WindowInsets.ime.asPaddingValues().calculateBottomPadding())
+    val scope = rememberCoroutineScope()
+    val details = remember(channel) { Sheet(scope, channel.showsInfo) }
+    LaunchedEffect(details.open) { channel.showInfo(details.open) }
+    LaunchedEffect(channel) { snapshotFlow { channel.query.text.isEmpty() }.collect { if (it) channel.endSearch() } }
+    SheetFrame(sheet, channel.name, modifier, colours, above = above) {
+        BackHandler(sheet.open && channel.query.text.isNotEmpty()) {
+            focus.clearFocus()
+            channel.endSearch()
+        }
+        BackHandler(sheet.open && details.open, details::close)
+        Box(Modifier.fillMaxSize()) {
+            // The list stays built, or the way back to it would stutter.
+            // A swipe too many would count as a tap on a video, so it is taken here and does nothing.
+            Box(Modifier.below(details).draggable(rememberDraggableState {}, Orientation.Horizontal)) {
+                Column {
+                    Videos(channel, subscribed, subscribe, colours, edge + UNDER_BAR, { details.show() }) {
+                        focus.clearFocus()
+                        open(it)
+                    }
+                }
+                val pill = @Composable {
+                    SearchField(channel.query, colours, {}) {
+                        focus.clearFocus()
+                        channel.search()
+                    }
+                }
+                Bar(colours, R.drawable.ic_close, R.string.close, sheet::close, Modifier.padding(bottom = edge), pill.takeIf { channel.searchable })
+            }
+            if (!details.visible) return@Box
+            // In a layer of its own, or the list would be drawn again for every frame.
+            Spacer(
+                Modifier.fillMaxSize().graphicsLayer {
+                    alpha = 0.6f * (1 - details.hidden)
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }.background(colours.background),
+            )
+            Box(
+                Modifier
+                    .onSizeChanged { details.extent = it.width }
+                    .graphicsLayer { translationX = details.hidden * size.width }
+                    .background(colours.background)
+                    .draggable(rememberDraggableState { details.drag(it) }, Orientation.Horizontal, onDragStopped = { details.release(it) }),
+            ) { Info(channel, colours, bottom + 16.dp) }
         }
     }
 }
 
+/** Gives way to the left while [page] slides over it. Once covered it takes no touch and is not read out. */
+private fun Modifier.below(page: Sheet) = layout { measurable, constraints ->
+    val content = measurable.measure(constraints)
+    layout(content.width, content.height) {
+        if (page.hidden > 0) content.placeWithLayer(0, 0) { translationX = (page.hidden - 1) * size.width / 4 }
+    }
+}
+
 @Composable
-private fun Videos(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean) -> Unit, colours: Colours, end: Dp, open: (String) -> Unit) {
+private fun Videos(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean) -> Unit, colours: Colours, end: Dp, details: () -> Unit, open: (String) -> Unit) {
     val line = channel.line
+    val focus = LocalFocusManager.current
     Row(Modifier.padding(16.dp, 12.dp, 16.dp, if (line == null) 12.dp else 0.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Picture(channel.name, channel.picture, 52.dp, colours)
         Column(Modifier.weight(1f)) {
@@ -110,7 +148,10 @@ private fun Videos(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boole
         }
     }
     if (line != null) Row(
-        Modifier.clickable(role = Role.Button, onClick = channel::openInfo).fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
+        Modifier.clickable(role = Role.Button) {
+            focus.clearFocus()
+            details()
+        }.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
         Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
     ) {
@@ -127,9 +168,9 @@ private fun Videos(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boole
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (channel.orders.size > 1) item(span = { GridItemSpan(maxLineSpan) }, contentType = "orders") { Orders(channel, colours) }
+        if (channel.orders.size > 1 && !channel.searched) item(span = { GridItemSpan(maxLineSpan) }, contentType = "orders") { Orders(channel, colours) }
         items(feed.videos, { it.id }, contentType = { "video" }) { CompactVideo(it, colours, open) }
-        item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(feed, R.string.no_videos, colours, Modifier.fillMaxWidth()) }
+        item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(feed, if (channel.searched) R.string.no_results else R.string.no_videos, colours, Modifier.fillMaxWidth()) }
     }
 }
 

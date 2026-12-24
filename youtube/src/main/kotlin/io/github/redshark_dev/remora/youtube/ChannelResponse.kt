@@ -26,10 +26,16 @@ class ChannelInfo(
     class Link(val title: String, val address: String, val url: String, val logo: String?)
 }
 
-private const val ITEMS =
-    "(continuationItemRenderer.continuationEndpoint.continuationCommand.token,richItemRenderer.content.lockupViewModel(contentId," +
+private const val NEXT = "continuationItemRenderer.continuationEndpoint.continuationCommand.token"
+
+private const val VIDEO =
+    "richItemRenderer.content.lockupViewModel(contentId," +
         "contentImage.thumbnailViewModel(image.sources,overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text)," +
-        "metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows(badges.badgeViewModel.badgeText,metadataParts.text.content))))"
+        "metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows(badges.badgeViewModel.badgeText,metadataParts.text.content)))"
+
+private const val FOUND =
+    "itemSectionRenderer.contents.videoRenderer(videoId,title.runs.text,publishedTimeText.simpleText,thumbnail.thumbnails," +
+        "badges.metadataBadgeRenderer.label,thumbnailOverlays.thumbnailOverlayTimeStatusRenderer(style,text))"
 
 /** Without it the answer is about 15 times as large. */
 internal const val CHANNEL_PAGE_FIELDS =
@@ -38,11 +44,11 @@ internal const val CHANNEL_PAGE_FIELDS =
         "description.descriptionPreviewViewModel(description.content,rendererContext.commandContext.onTap.innertubeCommand.showEngagementPanelEndpoint" +
         ".engagementPanel.engagementPanelSectionListRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents" +
         ".continuationItemRenderer.continuationEndpoint.continuationCommand.token))," +
-        "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer(title,content.richGridRenderer(contents$ITEMS," +
+        "contents.twoColumnBrowseResultsRenderer.tabs(expandableTabRenderer.content.sectionListRenderer.contents($NEXT,$FOUND),tabRenderer(title,content.richGridRenderer(contents($NEXT,$VIDEO)," +
         "header.chipBarViewModel.chips.chipViewModel(text,tapCommand.innertubeCommand(continuationCommand.token," +
         "showSheetCommand.panelLoadingStrategy.inlineContent.sheetViewModel.content.listViewModel.listItems.listItemViewModel" +
-        "(title.content,rendererContext.commandContext.onTap.innertubeCommand.commandExecutorCommand.commands.continuationCommand.token)))))," +
-        "onResponseReceivedActions(appendContinuationItemsAction.continuationItems$ITEMS,reloadContinuationItemsCommand.continuationItems$ITEMS)"
+        "(title.content,rendererContext.commandContext.onTap.innertubeCommand.commandExecutorCommand.commands.continuationCommand.token))))))," +
+        "onResponseReceivedActions(appendContinuationItemsAction.continuationItems($NEXT,$VIDEO,$FOUND),reloadContinuationItemsCommand.continuationItems($NEXT,$VIDEO))"
 
 internal const val CHANNEL_INFO_FIELDS =
     "onResponseReceivedEndpoints.appendContinuationItemsAction.continuationItems.aboutChannelRenderer.metadata.aboutChannelViewModel" +
@@ -111,10 +117,26 @@ private fun videosIn(answer: JsonElement): SearchPage {
             video.image,
         )
     }
-    return SearchPage(videos.toList(), list.find("continuationItemRenderer")?.token)
+    // Only the search of a channel answers with these, and it mixes in its Shorts.
+    val found = list.all("videoRenderer").mapNotNull { video ->
+        val time = video.find("thumbnailOverlayTimeStatusRenderer")
+        if (time?.text("style") == "SHORTS" || video.all("metadataBadgeRenderer").any { it.text("label") == "Members only" }) return@mapNotNull null
+        SearchResult(
+            video.text("videoId") ?: return@mapNotNull null,
+            video.words("title") ?: return@mapNotNull null,
+            null,
+            video.words("publishedTimeText")?.removePrefix("Streamed "),
+            time?.words("text"),
+            video["thumbnail"]?.let { json.decodeFromJsonElement<Thumbnails>(it) }?.largest,
+        )
+    }
+    return SearchPage((videos + found).toList(), list.find("continuationItemRenderer")?.token)
 }
 
 private fun JsonElement.text(name: String) = (this as? JsonObject)?.get(name)?.jsonPrimitive?.content
+
+private fun JsonObject.words(name: String) =
+    this[name]?.let { it.text("simpleText") ?: json.decodeFromJsonElement<Text>(it).toString() }
 
 private val JsonElement.token get() = find("continuationCommand")?.text("token")
 

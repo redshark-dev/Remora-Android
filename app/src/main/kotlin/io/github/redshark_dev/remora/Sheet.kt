@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,6 +40,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -149,6 +151,8 @@ fun SheetFrame(sheet: Sheet, name: String, modifier: Modifier, colours: Colours,
             .nestedScroll(sheet)
             .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
     }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(sheet.open) { if (!sheet.open) focus.clearFocus() }
     Box(modifier.then(moved).semantics { paneTitle = name }) {
         Column {
             if (!sheet.beside) Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(36.dp, 4.dp).background(colours.chosen, CircleShape))

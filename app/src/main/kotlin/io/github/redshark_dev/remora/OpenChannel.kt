@@ -1,6 +1,8 @@
 package io.github.redshark_dev.remora
 
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,7 +27,7 @@ class OpenChannel(private val youtube: YouTube, private val scope: CoroutineScop
         private set
     var infoFailure by mutableStateOf<Int?>(null)
         private set
-    var showsInfo by mutableStateOf(false)
+    var showsInfo = false
         private set
     private var token: String? = null
     private var loadingInfo: Job? = null
@@ -33,25 +35,39 @@ class OpenChannel(private val youtube: YouTube, private val scope: CoroutineScop
         private set
     var order by mutableStateOf<Order?>(null)
         private set
-    var feed by mutableStateOf(feed(::load))
-        private set
+    private var videos by mutableStateOf(feed(::load))
     private val feeds = mutableMapOf<Order?, Feed>()
-    val list = LazyGridState()
+    private val videoList = LazyGridState()
+    val query = TextFieldState()
+    private var found by mutableStateOf<Feed?>(null)
+    private val foundList = LazyGridState()
+    val searched get() = found != null
+    val searchable get() = orders.isNotEmpty() || videos.rest != Feed.Rest.End
+    val feed get() = found ?: videos
+    val list get() = if (searched) foundList else videoList
 
     fun show(order: Order) {
-        feeds[this.order] = feed
+        feeds[this.order] = videos
         this.order = order
-        feed = feeds.getOrPut(order) { feed { youtube.channelVideos(id, order) } }
-        list.requestScrollToItem(0)
+        videos = feeds.getOrPut(order) { feed { youtube.channelVideos(id, order) } }
+        videoList.requestScrollToItem(0)
     }
 
-    fun openInfo() {
-        showsInfo = true
-        if (info == null) loadInfo()
+    fun search() {
+        val query = query.text.trim().toString()
+        if (query.isEmpty()) return
+        found = feed { youtube.searchChannel(id, query) }
+        foundList.requestScrollToItem(0)
     }
 
-    fun closeInfo() {
-        showsInfo = false
+    fun endSearch() {
+        query.clearText()
+        found = null
+    }
+
+    fun showInfo(shown: Boolean) {
+        showsInfo = shown
+        if (shown && info == null) loadInfo()
     }
 
     fun loadInfo() {
