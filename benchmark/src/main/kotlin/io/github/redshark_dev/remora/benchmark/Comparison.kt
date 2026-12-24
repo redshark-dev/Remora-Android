@@ -58,6 +58,20 @@ class Comparison {
     @Test
     fun flowScroll() = scroll(FLOW)
 
+    /** Needs a phone with enough subscriptions to fling through. */
+    @Test
+    fun remoraNewVideos() = measure(
+        APP,
+        FrameTimingMetric(),
+        setup = {
+            startActivityAndWait()
+            find(By.desc("Library")).click()
+            find(By.textEndsWith(" ago"))
+        },
+    ) {
+        flings()
+    }
+
     @Test
     fun flowMiniPlayer() = measure(
         FLOW,
@@ -79,10 +93,7 @@ class Comparison {
         SystemClock.sleep(8_000)
     }
 
-    private fun scroll(app: String) = measure(app, FrameTimingMetric(), setup = { search() }) {
-        repeat(4) { swipe(0.75, 0.25, 8) }
-        repeat(4) { swipe(0.25, 0.75, 8) }
-    }
+    private fun scroll(app: String) = measure(app, FrameTimingMetric(), setup = { search() }) { flings() }
 
     private fun coldStart(app: String) = measure(app, StartupTimingMetric(), StartupMode.COLD) { startActivityAndWait() }
 
@@ -129,6 +140,11 @@ private fun MacrobenchmarkScope.result() =
 
 private fun MacrobenchmarkScope.find(selector: BySelector): UiObject2 =
     checkNotNull(device.wait(Until.findObject(selector), 15_000)) { "$selector is not on the screen" }
+
+private fun MacrobenchmarkScope.flings() {
+    repeat(4) { swipe(0.75, 0.25, 8) }
+    repeat(4) { swipe(0.25, 0.75, 8) }
+}
 
 private fun MacrobenchmarkScope.swipe(from: Double, to: Double, steps: Int) {
     val x = device.displayWidth * 3 / 4
