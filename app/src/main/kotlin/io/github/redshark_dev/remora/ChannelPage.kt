@@ -108,7 +108,6 @@ fun ChannelPage(
     val section = innerPage(channel, Inner.Section)
     val list = innerPage(channel, Inner.List)
     val fold = remember(channel) { Fold(sheet) }
-    val full by remember(sheet) { derivedStateOf { sheet.full > 0.5f } }
     LaunchedEffect(channel) { snapshotFlow { channel.query.text.toString() }.drop(1).collect { channel.typed() } }
     SheetFrame(sheet, channel.name, modifier, colours, above = above, status = status) {
         fun endSearch() {
@@ -130,53 +129,67 @@ fun ChannelPage(
         }
         Box(Modifier.fillMaxSize()) {
             // The list stays built, or the way back to it would stutter.
-            // A swipe too many would count as a tap on a video, so it is taken here and does nothing.
-            Box(Modifier.below(details, section, list).draggable(rememberDraggableState {}, Orientation.Horizontal)) {
-                Column {
-                    Banner(channel, sheet, fold, colours)
-                    Head(channel, subscribed, subscribe, colours) { details.show() }
-                    HorizontalPager(channel.pager, Modifier.fillMaxSize().nestedScroll(fold), userScrollEnabled = !channel.searching) { page ->
-                        val end = edge + UNDER_BAR
-                        when (val category = channel.category(page)) {
-                            Category.Videos, Category.Shorts -> Videos(channel, category, colours, end, ::play)
-                            Category.Lists -> Lists(channel, colours, end, ::show) {
-                                channel.open(it)
-                                section.show()
-                            }
-                            Category.Posts -> Posts(channel, colours, end, ::play)
-                        }
-                    }
-                }
-                val categories = channel.categories
-                // Posts have no titles to search.
-                val searchable by remember(channel) { derivedStateOf { channel.category(channel.pager.currentPage) != Category.Posts } }
-                val field = channel.searching || categories?.size == 1 && searchable
-                val pill = @Composable {
-                    Crossfade(field, animationSpec = tween(150)) { field ->
-                        if (field) {
-                            SearchField(channel.query, colours, {}, start = channel.searching && channel.query.text.isEmpty()) {
+            // A swipe too many would count as a tap on a video, so it is taken here and at most leads back from the info.
+            Column(
+                Modifier.below(section, list).draggable(
+                    rememberDraggableState { if (details.open) details.drag(it) },
+                    Orientation.Horizontal,
+                    onDragStopped = { if (details.open) details.release(it) },
+                ),
+            ) {
+                Banner(channel, sheet, fold, colours)
+                Head(channel, subscribed, subscribe, colours)
+                Box(Modifier.nestedScroll(fold)) {
+                    Box(Modifier.below(details)) {
+                        Column {
+                            Line(channel, colours) {
                                 focus.clearFocus()
-                                channel.search()
+                                details.show()
                             }
-                        } else if (categories != null) {
-                            Tabs(channel.pager, categories.map { it.tab }, colours) {
-                                if (it == channel.pager.targetPage) scope.launch { fold.open() }
-                                scope.launch { channel.pager.choose(it, channel.list(channel.category(it))) }
+                            HorizontalPager(channel.pager, Modifier.fillMaxSize(), userScrollEnabled = !channel.searching) { page ->
+                                val end = edge + UNDER_BAR
+                                when (val category = channel.category(page)) {
+                                    Category.Videos, Category.Shorts -> Videos(channel, category, colours, end, ::play)
+                                    Category.Lists -> Lists(channel, colours, end, ::show) {
+                                        channel.open(it)
+                                        section.show()
+                                    }
+                                    Category.Posts -> Posts(channel, colours, end, ::play)
+                                }
                             }
                         }
+                        val categories = channel.categories
+                        // Posts have no titles to search.
+                        val searchable by remember(channel) { derivedStateOf { channel.category(channel.pager.currentPage) != Category.Posts } }
+                        val field = channel.searching || categories?.size == 1 && searchable
+                        val pill = @Composable {
+                            Crossfade(field, animationSpec = tween(150)) { field ->
+                                if (field) {
+                                    SearchField(channel.query, colours, {}, start = channel.searching && channel.query.text.isEmpty()) {
+                                        focus.clearFocus()
+                                        channel.search()
+                                    }
+                                } else if (categories != null) {
+                                    Tabs(channel.pager, categories.map { it.tab }, colours) {
+                                        if (it == channel.pager.targetPage) scope.launch { fold.open() }
+                                        scope.launch { channel.pager.choose(it, channel.list(channel.category(it))) }
+                                    }
+                                }
+                            }
+                        }
+                        Bar(
+                            colours,
+                            R.drawable.ic_close,
+                            R.string.close,
+                            ::endSearch.takeIf { channel.searching },
+                            Modifier.padding(bottom = edge),
+                            channel::startSearch.takeUnless { field || !searchable || categories?.isEmpty() == true },
+                            pill.takeUnless { categories?.isEmpty() == true },
+                        )
                     }
+                    InnerPage(details, colours) { Info(channel, colours, bottom + 16.dp) }
                 }
-                Bar(
-                    colours,
-                    R.drawable.ic_close,
-                    R.string.close,
-                    { if (channel.searching) endSearch() else sheet.close() }.takeIf { full || channel.searching },
-                    Modifier.padding(bottom = edge),
-                    channel::startSearch.takeUnless { field || !searchable || categories?.isEmpty() == true },
-                    pill.takeUnless { categories?.isEmpty() == true },
-                )
             }
-            InnerPage(details, colours) { Info(channel, colours, bottom + 16.dp) }
             channel.section?.let { InnerPage(section, colours, Modifier.below(list)) { AllLists(it, colours, bottom + 16.dp, ::show) } }
             channel.openList?.let { InnerPage(list, colours) { OneList(it, colours, bottom + 16.dp, ::play) } }
         }
@@ -259,10 +272,8 @@ private fun Banner(channel: OpenChannel, sheet: Sheet, fold: Fold, colours: Colo
 }
 
 @Composable
-private fun Head(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean) -> Unit, colours: Colours, details: () -> Unit) {
-    val line = channel.line
-    val focus = LocalFocusManager.current
-    Row(Modifier.padding(16.dp, 12.dp, 16.dp, if (line == null) 12.dp else 0.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+private fun Head(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean) -> Unit, colours: Colours) =
+    Row(Modifier.padding(16.dp, 12.dp, 16.dp, if (channel.line == null) 12.dp else 0.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Picture(channel.name, channel.picture, 52.dp, colours)
         Column(Modifier.weight(1f)) {
             BasicText(channel.name, style = titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
@@ -273,11 +284,12 @@ private fun Head(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean
             SubscribeButton(subscribed, label, colours, written = true) { subscribe(!subscribed) }
         }
     }
-    if (line != null) Row(
-        Modifier.clickable(role = Role.Button) {
-            focus.clearFocus()
-            details()
-        }.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
+
+@Composable
+private fun Line(channel: OpenChannel, colours: Colours, details: () -> Unit) {
+    val line = channel.line ?: return
+    Row(
+        Modifier.clickable(role = Role.Button, onClick = details).fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
         Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
     ) {

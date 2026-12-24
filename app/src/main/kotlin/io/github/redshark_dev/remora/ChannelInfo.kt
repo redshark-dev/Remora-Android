@@ -30,18 +30,11 @@ import io.github.redshark_dev.remora.youtube.ChannelInfo
 fun Info(channel: OpenChannel, colours: Colours, end: Dp) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = end)) {
     val info = channel.info
     val note = metaType.copy(colours.secondary)
-    Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp)) {
-        Picture(channel.name, channel.picture, 72.dp, colours)
-        Column {
-            BasicText(channel.name, style = titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
-            for (number in listOfNotNull(channel.subscribers, info?.videos, info?.views)) BasicText(number, style = note, maxLines = 1)
-        }
-    }
     if (info == null) return@Column Missing(channel, colours)
-    info.text?.let { BasicText(it, Modifier.padding(16.dp, 16.dp, 16.dp, 0.dp), textType.copy(colours.text)) }
+    info.text?.let { BasicText(it, Modifier.padding(horizontal = 16.dp), textType.copy(colours.text)) }
     if (info.links.isNotEmpty()) Column(Modifier.padding(top = 12.dp)) { info.links.forEach { Link(it, colours) } }
     Column(Modifier.padding(16.dp, 16.dp, 16.dp, 0.dp), Arrangement.spacedBy(4.dp)) {
-        for (fact in listOfNotNull(info.joined, info.country)) BasicText(fact, style = note)
+        for (fact in listOfNotNull(info.videos, info.views, info.joined, info.country)) BasicText(fact, style = note)
     }
 }
 
