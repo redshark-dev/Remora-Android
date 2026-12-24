@@ -54,8 +54,8 @@ interface Library {
     @Query("SELECT shelf FROM kept WHERE video = :video")
     fun shelves(video: String): List<Shelf>
 
-    @Query("SELECT * FROM kept WHERE shelf = :shelf ORDER BY since DESC")
-    fun videos(shelf: Shelf): Flow<List<Kept>>
+    @Query("SELECT * FROM kept ORDER BY since DESC")
+    fun videos(): Flow<List<Kept>>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun add(kept: List<Kept>)

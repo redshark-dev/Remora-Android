@@ -105,9 +105,9 @@ fun SearchScreen(search: Search, library: () -> Library, open: (String) -> Unit)
         search.search(query)
     }
 
-    var shelf by rememberSaveable { mutableStateOf<Shelf?>(null) }
-    shelf?.let {
-        LibraryScreen(library(), it, colours, { shelf = it }, open)
+    var inLibrary by rememberSaveable { mutableStateOf(false) }
+    if (inLibrary) {
+        LibraryScreen(library(), colours, { inLibrary = false }, open)
         return
     }
     val keyboard = WindowInsets.isImeVisible
@@ -119,7 +119,7 @@ fun SearchScreen(search: Search, library: () -> Library, open: (String) -> Unit)
         R.string.library,
         {
             focus.clearFocus()
-            shelf = Shelf.Saved
+            inLibrary = true
         },
         { SearchField(field, colours, { typing = it }, ::submit) },
     ) { bottom ->
