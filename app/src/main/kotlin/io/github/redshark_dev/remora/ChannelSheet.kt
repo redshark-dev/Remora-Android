@@ -37,9 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -156,15 +154,13 @@ fun BoxScope.ChannelSheet(news: News, channels: Channels, sheet: Sheet, colours:
     }
 }
 
-/** Leaves out what an open sheet covers from [top] on, except behind its round corners. */
-fun Modifier.under(sheet: Sheet, top: Dp) = drawWithContent {
-    clipRect(bottom = if (sheet.hidden > 0) size.height else (top + 16.dp).toPx()) { this@drawWithContent.drawContent() }
-}
+/** Leaves out what an open [page] covers. */
+fun Modifier.under(page: Sheet) = drawWithContent { if (page.hidden > 0) drawContent() }
 
-/** Darkens what lies below a sheet and closes it. Above [top] another one does so already. */
+/** Darkens what lies below a sheet and closes it. */
 @Composable
-fun Scrim(sheet: Sheet, top: Dp = 0.dp) = Box(
-    Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, Offset(0f, top.toPx()), alpha = 0.6f * (1 - sheet.hidden)) }
+fun Scrim(sheet: Sheet) = Box(
+    Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.6f * (1 - sheet.hidden)) }
         .pointerInput(sheet) { detectTapGestures { sheet.close() } },
 )
 

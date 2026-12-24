@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -51,10 +49,9 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
     }
     val channels by news.channels.collectAsState(null)
     val sheet = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it) })) { Sheet(scope) }
-    val page = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it && news.channel != null) })) { Sheet(scope) }
+    val page = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it && news.channel != null, whole = true) })) { Sheet(scope, whole = true) }
     val lists = shelves.map { (shelf) -> if (shelf == null) news.list else rememberLazyGridState() }
     val safe = WindowInsets.safeDrawing.asPaddingValues()
-    val top = safe.calculateTopPadding() + 8.dp
     BackHandler(onBack = ::close)
     BackHandler(sheet.open, sheet::close)
     Screen(
@@ -69,7 +66,7 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
                 if (!covered) scope.launch { pager.choose(index, lists[index]) }
             }
         },
-        Modifier.under(page, top),
+        Modifier.under(page),
     ) { edges ->
         val all = kept ?: return@Screen
         HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
@@ -96,7 +93,7 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
     LaunchedEffect(page.visible) { if (!page.visible) news.closeChannel() }
     BackHandler(page.open, page::close)
     Box(Modifier.fillMaxSize()) {
-        Scrim(page, top)
+        Scrim(page)
         val stored = remember(channels, channel) { channels?.all?.find { it.channel == channel.id } }
         ChannelPage(
             channel,
@@ -105,7 +102,8 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
             page,
             colours,
             safe.calculateBottomPadding(),
-            Modifier.align(Alignment.BottomCenter).padding(top = top).fillMaxHeight(),
+            Modifier.fillMaxSize(),
+            status = safe.calculateTopPadding(),
             open = open,
         )
     }

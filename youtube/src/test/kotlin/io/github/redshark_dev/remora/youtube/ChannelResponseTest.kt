@@ -20,6 +20,7 @@ class ChannelResponseTest {
 
     private fun page(chips: String, vararg tabs: String) = channelPageIn(
         """{"header":{"pageHeaderRenderer":{"content":{"pageHeaderViewModel":{
+            "banner":{"imageBannerViewModel":{"image":{"sources":[{"url":"https://yt3/b=w320","width":320},{"url":"https://yt3/b=w1060","width":1060}]}}},
             "image":{"decoratedAvatarViewModel":{"avatar":{"avatarViewModel":{"image":{"sources":[{"url":"https://yt3/x=s72-c","width":72}]}}}}},
             "metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"@name"}}]},
             {"metadataParts":[{"text":{"content":"17.3M subscribers"}},{"text":{"content":"1.7K videos"}}]}]}},
@@ -33,6 +34,7 @@ class ChannelResponseTest {
     fun `reads the head and the videos without those for members`() {
         val page = page("", "Videos")
         assertEquals("https://yt3/x=s176-c", page.picture)
+        assertEquals("https://yt3/b=w1060", page.banner)
         assertEquals("17.3M subscribers", page.subscribers)
         assertEquals(listOf("The start of the text", "info"), listOf(page.line, page.info))
         val video = page.videos.items.single()

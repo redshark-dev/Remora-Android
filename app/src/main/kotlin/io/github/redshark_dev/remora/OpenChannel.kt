@@ -40,6 +40,8 @@ class OpenChannel(private val youtube: YouTube, private val scope: CoroutineScop
         private set
     var picture by mutableStateOf(picture)
         private set
+    var banner by mutableStateOf<String?>(null)
+        private set
     var subscribers by mutableStateOf(subscribers)
         private set
     var line by mutableStateOf<String?>(null)
@@ -188,6 +190,7 @@ class OpenChannel(private val youtube: YouTube, private val scope: CoroutineScop
         val page = youtube.channelPage(id)
         name = page.name ?: name
         picture = page.picture ?: picture
+        banner = page.banner
         subscribers = page.subscribers ?: subscribers
         token = page.info
         line = page.line.takeIf { token != null }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -169,7 +170,7 @@ fun Screen(
 }
 
 @Composable
-fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, leave: () -> Unit, modifier: Modifier, search: (() -> Unit)? = null, pill: (@Composable () -> Unit)?) = Row(
+fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, leave: (() -> Unit)?, modifier: Modifier, search: (() -> Unit)? = null, pill: (@Composable () -> Unit)?) = Row(
     Modifier
         .align(Alignment.BottomCenter)
         .fillMaxWidth()
@@ -179,20 +180,23 @@ fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int
     Arrangement.End,
 ) {
     pill?.let { Box(Modifier.weight(1f).height(BAR).shadow(8.dp, CircleShape).background(colours.fill)) { it() } }
-    // Melts into the pill, which takes its place.
-    AnimatedVisibility(
-        search != null,
-        enter = expandHorizontally(spring(stiffness = 700f), clip = false) + scaleIn(spring(stiffness = 700f)) + fadeIn(spring(stiffness = 700f)),
-        exit = shrinkHorizontally(spring(stiffness = 700f), clip = false) + scaleOut(spring(stiffness = 700f)) + fadeOut(spring(stiffness = 1500f)),
-    ) { RoundButton(colours, R.drawable.ic_search, R.string.search) { search?.invoke() } }
+    RoundButton(colours, R.drawable.ic_search, R.string.search, search)
     RoundButton(colours, icon, label, leave)
 }
 
 @Composable
-private fun RoundButton(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, press: () -> Unit) = Box(
-    Modifier.padding(start = 12.dp).clickable(role = Role.Button, onClick = press).size(BAR).shadow(8.dp, CircleShape).background(colours.fill),
-    Alignment.Center,
-) { Icon(icon, stringResource(label), colours.text) }
+private fun RowScope.RoundButton(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, press: (() -> Unit)?) =
+    // Melts into the pill, which takes its place.
+    AnimatedVisibility(
+        press != null,
+        enter = expandHorizontally(spring(stiffness = 700f), clip = false) + scaleIn(spring(stiffness = 700f)) + fadeIn(spring(stiffness = 700f)),
+        exit = shrinkHorizontally(spring(stiffness = 700f), clip = false) + scaleOut(spring(stiffness = 700f)) + fadeOut(spring(stiffness = 1500f)),
+    ) {
+        Box(
+            Modifier.padding(start = 12.dp).clickable(role = Role.Button) { press?.invoke() }.size(BAR).shadow(8.dp, CircleShape).background(colours.fill),
+            Alignment.Center,
+        ) { Icon(icon, stringResource(label), colours.text) }
+    }
 
 /** The content of a pill that switches between the pages of [pager]. */
 @Composable

@@ -13,7 +13,7 @@ enum class Sort { Latest, Popular, Oldest, Live }
 class Order(val sort: Sort, internal val token: String? = null)
 
 /** `orders` holds only those the channel has, `line` is the start of its text and `info` the token for all of it. */
-data class ChannelPage(val name: String?, val picture: String?, val subscribers: String?, val line: String?, val info: String?, val orders: List<Order>, val shorts: Boolean, val lists: List<Kind>, val posts: Boolean, val videos: Batch<SearchResult>)
+data class ChannelPage(val name: String?, val picture: String?, val banner: String?, val subscribers: String?, val line: String?, val info: String?, val orders: List<Order>, val shorts: Boolean, val lists: List<Kind>, val posts: Boolean, val videos: Batch<SearchResult>)
 
 class ChannelInfo(
     val text: String?,
@@ -44,7 +44,7 @@ internal const val FOUND =
 /** Without it the answer is about 15 times as large. */
 internal const val CHANNEL_PAGE_FIELDS =
     "header.pageHeaderRenderer(pageTitle,content.pageHeaderViewModel" +
-        "(image.decoratedAvatarViewModel.avatar.avatarViewModel.image.sources,metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content," +
+        "(banner.imageBannerViewModel.image.sources,image.decoratedAvatarViewModel.avatar.avatarViewModel.image.sources,metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content," +
         "description.descriptionPreviewViewModel(description.content,rendererContext.commandContext.onTap.innertubeCommand.showEngagementPanelEndpoint" +
         ".engagementPanel.engagementPanelSectionListRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents" +
         ".continuationItemRenderer.continuationEndpoint.continuationCommand.token)))," +
@@ -84,7 +84,8 @@ internal fun channelPageIn(response: String): ChannelPage {
     val preview = header?.find("descriptionPreviewViewModel")
     return ChannelPage(
         answer.find("pageHeaderRenderer")?.text("pageTitle"),
-        header?.image?.let(::avatar),
+        header?.find("decoratedAvatarViewModel")?.image?.let(::avatar),
+        header?.find("imageBannerViewModel")?.find("image")?.get("sources")?.let { Thumbnails(json.decodeFromJsonElement(it)).atLeast(1000) },
         header?.all("text")?.mapNotNull { it.text("content") }?.firstOrNull { "subscriber" in it },
         preview?.find("description")?.text("content")?.trim()?.ifEmpty { null },
         preview?.token,

@@ -5,6 +5,8 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,15 +48,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -68,9 +80,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.Playlist
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.Sort
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
@@ -84,6 +98,7 @@ fun ChannelPage(
     bottom: Dp,
     modifier: Modifier,
     above: Dp = 0.dp,
+    status: Dp,
     open: (String) -> Unit,
 ) {
     val focus = LocalFocusManager.current
@@ -92,8 +107,10 @@ fun ChannelPage(
     val details = innerPage(channel, Inner.Info)
     val section = innerPage(channel, Inner.Section)
     val list = innerPage(channel, Inner.List)
+    val fold = remember(channel) { Fold(sheet) }
+    val full by remember(sheet) { derivedStateOf { sheet.full > 0.5f } }
     LaunchedEffect(channel) { snapshotFlow { channel.query.text.toString() }.drop(1).collect { channel.typed() } }
-    SheetFrame(sheet, channel.name, modifier, colours, above = above) {
+    SheetFrame(sheet, channel.name, modifier, colours, above = above, status = status) {
         fun endSearch() {
             focus.clearFocus()
             channel.endSearch()
@@ -116,8 +133,9 @@ fun ChannelPage(
             // A swipe too many would count as a tap on a video, so it is taken here and does nothing.
             Box(Modifier.below(details, section, list).draggable(rememberDraggableState {}, Orientation.Horizontal)) {
                 Column {
+                    Banner(channel, sheet, fold, colours)
                     Head(channel, subscribed, subscribe, colours) { details.show() }
-                    HorizontalPager(channel.pager, Modifier.fillMaxSize(), userScrollEnabled = !channel.searching) { page ->
+                    HorizontalPager(channel.pager, Modifier.fillMaxSize().nestedScroll(fold), userScrollEnabled = !channel.searching) { page ->
                         val end = edge + UNDER_BAR
                         when (val category = channel.category(page)) {
                             Category.Videos, Category.Shorts -> Videos(channel, category, colours, end, ::play)
@@ -142,6 +160,7 @@ fun ChannelPage(
                             }
                         } else if (categories != null) {
                             Tabs(channel.pager, categories.map { it.tab }, colours) {
+                                if (it == channel.pager.targetPage) scope.launch { fold.open() }
                                 scope.launch { channel.pager.choose(it, channel.list(channel.category(it))) }
                             }
                         }
@@ -151,7 +170,7 @@ fun ChannelPage(
                     colours,
                     R.drawable.ic_close,
                     R.string.close,
-                    { if (channel.searching) endSearch() else sheet.close() },
+                    { if (channel.searching) endSearch() else sheet.close() }.takeIf { full || channel.searching },
                     Modifier.padding(bottom = edge),
                     channel::startSearch.takeUnless { field || !searchable || categories?.isEmpty() == true },
                     pill.takeUnless { categories?.isEmpty() == true },
@@ -200,6 +219,43 @@ private fun Modifier.below(vararg pages: Sheet) = layout { measurable, constrain
         val hidden = pages.minOf { it.hidden }
         if (hidden > 0) content.placeWithLayer(0, 0) { translationX = (pages.minOf { it.hidden } - 1) * size.width / 4 }
     }
+}
+
+/** Folds the banner away before the rows scroll, and out again once they are back at the start. */
+private class Fold(private val sheet: Sheet) : NestedScrollConnection {
+    var folded by mutableFloatStateOf(0f)
+        private set
+    var height = 0f
+
+    suspend fun open() = animate(folded, 0f) { it, _ -> folded = it }
+
+    private fun move(by: Float): Offset {
+        if (sheet.full < 1) return Offset.Zero
+        val before = folded
+        folded = (before - by).coerceIn(0f, height)
+        return Offset(0f, before - folded)
+    }
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource) = if (available.y < 0) move(available.y) else Offset.Zero
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = if (available.y > 0) move(available.y) else Offset.Zero
+}
+
+/** Grows with the sheet, only the full page shows all of it. Its place is held until it is known whether there is one. */
+@Composable
+private fun Banner(channel: OpenChannel, sheet: Sheet, fold: Fold, colours: Colours) {
+    val there = animateFloatAsState(if (channel.banner == null && channel.categories != null) 0f else 1f, spring(stiffness = 400f))
+    AsyncImage(
+        channel.banner,
+        null,
+        Modifier.clipToBounds().layout { measurable, constraints ->
+            val placed = measurable.measure(constraints)
+            fold.height = placed.height * there.value
+            val height = (fold.height * sheet.full - fold.folded).roundToInt().coerceAtLeast(0)
+            layout(placed.width, height) { placed.placeWithLayer(0, height - placed.height) { alpha = height.toFloat() / placed.height } }
+        }.padding(16.dp, 8.dp, 16.dp, 0.dp).fillMaxWidth().aspectRatio(6f).clip(RoundedCornerShape(12.dp)).background(colours.fill),
+        contentScale = ContentScale.Crop,
+    )
 }
 
 @Composable
