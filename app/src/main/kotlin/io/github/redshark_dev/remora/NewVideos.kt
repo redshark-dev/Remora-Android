@@ -69,16 +69,9 @@ fun NewVideos(news: News, colours: Colours, bottom: Dp, open: (String) -> Unit) 
     val gap = with(LocalDensity.current) { GAP.toPx() }
     val scope = rememberCoroutineScope()
     val pull = remember(news, haptics, gap, scope) { Pull(news, haptics, gap, scope) }
-    val pulled by remember(pull) { derivedStateOf { pull.at > 0 } }
     val shown = videos ?: return
     Box(Modifier.fillMaxSize().nestedScroll(pull)) {
-        if (pulled) Box(
-            Modifier.fillMaxWidth().graphicsLayer {
-                translationY = (pull.at - size.height) / 2
-                alpha = (pull.at / gap).coerceAtMost(1f)
-            },
-            Alignment.Center,
-        ) { Spinner(24.dp, colours.text) }
+        Arc(pull, colours)
         Box(Modifier.graphicsLayer { translationY = pull.at }) {
             if (shown.isNotEmpty()) Videos(list, bottom) {
                 if (failed > 0) item("failed", { GridItemSpan(maxLineSpan) }, "failed") { Failed(failed, colours, news::retry) }
@@ -91,6 +84,18 @@ fun NewVideos(news: News, colours: Colours, bottom: Dp, open: (String) -> Unit) 
             else Empty(R.drawable.ic_new, R.string.no_subscriptions, colours)
         }
     }
+}
+
+@Composable
+private fun Arc(pull: Pull, colours: Colours) {
+    val pulled by remember(pull) { derivedStateOf { pull.at > 0 } }
+    if (pulled) Box(
+        Modifier.fillMaxWidth().graphicsLayer {
+            translationY = (pull.at - size.height) / 2
+            alpha = (pull.at / pull.enough).coerceAtMost(1f)
+        },
+        Alignment.Center,
+    ) { Spinner(24.dp, colours.text) }
 }
 
 @Composable
@@ -117,7 +122,7 @@ private fun Failed(channels: Int, colours: Colours, retry: () -> Unit) = Row(
 private class Pull(
     private val news: News,
     private val haptics: HapticFeedback,
-    private val enough: Float,
+    val enough: Float,
     private val scope: CoroutineScope,
 ) : NestedScrollConnection {
     var at by mutableFloatStateOf(0f)
