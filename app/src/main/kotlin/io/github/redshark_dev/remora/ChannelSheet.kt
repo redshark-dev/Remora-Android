@@ -62,8 +62,7 @@ val UNDER_ROW = 76.dp
 /** The way to the overview. Stands above the list, and becomes a bar like the one below once videos run behind it. */
 @Composable
 fun ChannelsRow(channels: Channels, colours: Colours, scrolled: Boolean, modifier: Modifier, open: () -> Unit) {
-    val floating by animateFloatAsState(if (scrolled) 1f else 0f, spring(stiffness = 400f))
-    fun fill() = (2 * floating).coerceIn(0f, 1f)
+    val floating by animateFloatAsState(if (scrolled) 1f else 0f, spring(stiffness = 250f))
     Box(
         modifier.padding(16.dp, 8.dp).fillMaxWidth().height(56.dp).graphicsLayer { translationY = -4.dp.toPx() * floating }
             .clickable(role = Role.Button, onClick = open),
@@ -71,7 +70,7 @@ fun ChannelsRow(channels: Channels, colours: Colours, scrolled: Boolean, modifie
     ) {
         Spacer(
             Modifier.fillMaxWidth().height(48.dp).graphicsLayer {
-                alpha = fill()
+                alpha = floating
                 shadowElevation = 8.dp.toPx() * floating
                 shape = CircleShape
                 clip = true
@@ -89,7 +88,7 @@ fun ChannelsRow(channels: Channels, colours: Colours, scrolled: Boolean, modifie
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy((-12).dp)) {
                 channels.pictured.forEach {
-                    Picture(it, 40.dp, colours, Modifier.drawBehind { drawCircle(lerp(colours.background, colours.fill, fill())) }.padding(RING))
+                    Picture(it, 40.dp, colours, Modifier.drawBehind { drawCircle(lerp(colours.background, colours.fill, floating)) }.padding(RING))
                 }
             }
             BasicText(pluralStringResource(R.plurals.channels, channels.subscribed, channels.subscribed), style = titleType.copy(colours.text), maxLines = 1)
