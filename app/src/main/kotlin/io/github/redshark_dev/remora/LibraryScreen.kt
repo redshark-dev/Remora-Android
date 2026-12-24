@@ -118,8 +118,9 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
     LaunchedEffect(page.visible) { if (!page.visible) news.closeChannel() }
     BackHandler(page.open, page::close)
     Box(Modifier.fillMaxSize()) {
-        Scrim(page)
         val edges = WindowInsets.safeDrawing.asPaddingValues()
+        val top = edges.calculateTopPadding() + 8.dp
+        Scrim(page, top)
         val stored = remember(channels, channel) { channels?.all?.find { it.channel == channel.id } }
         ChannelPage(
             channel,
@@ -128,7 +129,7 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
             page,
             colours,
             edges.calculateBottomPadding(),
-            Modifier.align(Alignment.BottomCenter).padding(top = edges.calculateTopPadding() + 8.dp).fillMaxHeight(),
+            Modifier.align(Alignment.BottomCenter).padding(top = top).fillMaxHeight(),
             open = open,
         )
     }
