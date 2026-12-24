@@ -54,8 +54,8 @@ import kotlinx.coroutines.launch
 enum class Page { Description, Chapters, Channel }
 
 /** Follows the finger once its content has reached the top. */
-class Sheet(private val scope: CoroutineScope, open: Boolean = false) : NestedScrollConnection {
-    var open by mutableStateOf(open)
+class Sheet(private val scope: CoroutineScope, opened: Boolean = false) : NestedScrollConnection {
+    var open by mutableStateOf(opened)
         private set
     var page by mutableStateOf(Page.Description)
         private set
@@ -69,7 +69,7 @@ class Sheet(private val scope: CoroutineScope, open: Boolean = false) : NestedSc
     var above = 0
 
     /** 1 is closed, 0 open, and below that it is pulled up. */
-    var hidden by mutableFloatStateOf(if (open) 0f else 1f)
+    var hidden by mutableFloatStateOf(if (opened) 0f else 1f)
         private set
     val visible by derivedStateOf { open || hidden < 1 }
     private val top get() = if (above == 0) 0f else -above.toFloat() / extent

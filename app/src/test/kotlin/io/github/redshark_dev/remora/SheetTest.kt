@@ -4,10 +4,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource.Companion.UserInput
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.test.TestScope
 
 class SheetTest {
-    private val sheet = Sheet(TestScope(), open = true).apply { extent = 128 }
+    private val sheet = Sheet(TestScope(), opened = true).apply { extent = 128 }
 
     /** What the sheet takes of a drag before and after its list. */
     private fun drag(by: Float) = Offset(0f, by).let { sheet.onPreScroll(it, UserInput).y to sheet.onPostScroll(Offset.Zero, it, UserInput).y }
@@ -28,5 +30,16 @@ class SheetTest {
         assertEquals(0f to 0f, drag(-32f))
         assertEquals(0f to 32f, drag(32f))
         assertEquals(0.25f, sheet.hidden)
+    }
+
+    @Test
+    fun `a sheet is there from the tap that opens it until it has slid out`() {
+        val closed = Sheet(TestScope())
+        assertFalse(closed.visible)
+        closed.show()
+        assertTrue(closed.visible)
+        sheet.drag(128f)
+        sheet.close()
+        assertFalse(sheet.visible)
     }
 }
