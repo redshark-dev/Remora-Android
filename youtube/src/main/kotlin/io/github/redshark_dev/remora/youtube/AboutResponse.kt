@@ -1,7 +1,10 @@
 package io.github.redshark_dev.remora.youtube
 
+import java.net.URLDecoder
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonPrimitive
 
 /** What YouTube shows around a video but leaves out of the answer that plays it. */
 class About(
@@ -16,27 +19,63 @@ class About(
 
 class Chapter(val second: Int, val title: String)
 
-/** A piece of a description. It leads to a web page, another video, a second of this one, or nowhere. */
-class Passage(val text: String, val url: String? = null, val video: String? = null, val second: Int? = null)
+/** A piece of a description. It leads to a web page, another video, a second of this one, or nowhere. A [logo] stands for the site it leads to. */
+class Passage(val text: String, val url: String? = null, val video: String? = null, val second: Int? = null, val logo: String? = null)
+
+private const val ABOUT = "contents.twoColumnWatchNextResults.results.results.contents"
 
 /** Without it the answer is far larger. */
 internal const val ABOUT_FIELDS =
-    "contents.singleColumnWatchNextResults.results.watchNextTabbedResultsRenderer.tabs.tabRenderer.content.sectionListRenderer" +
-        ".contents.itemSectionRenderer.contents.videoMetadataRenderer(owner.videoOwnerRenderer(thumbnail,subscriberCountText.runs)" +
-        ",likeButton.likeButtonRenderer.likeCountText.runs,shortViewCountText.runs,dateText.runs" +
-        ",description.runs(text,navigationEndpoint(urlEndpoint.url,watchEndpoint.videoId)))"
+    "$ABOUT.videoPrimaryInfoRenderer(viewCount.videoViewCountRenderer(shortViewCount.simpleText,extraShortViewCount.simpleText),relativeDateText.simpleText,dateText.simpleText" +
+        ",videoActions.menuRenderer.topLevelButtons.segmentedLikeDislikeButtonViewModel.likeButtonViewModel.likeButtonViewModel" +
+        ".toggleButtonViewModel.toggleButtonViewModel.defaultButtonViewModel.buttonViewModel.title)" +
+        ",$ABOUT.videoSecondaryInfoRenderer(owner.videoOwnerRenderer(thumbnail.thumbnails,subscriberCountText.simpleText)" +
+        ",attributedDescription(content,commandRuns(startIndex,length" +
+        ",onTap.innertubeCommand(urlEndpoint.url,watchEndpoint.videoId,browseEndpoint.browseId))" +
+        ",attachmentRuns(startIndex,element.type.imageType.image.sources.url)))"
 
 internal fun aboutIn(response: String): About {
-    val video = json.parseToJsonElement(response).find("videoMetadataRenderer")
-    fun text(name: String) = video?.find(name)?.let { json.decodeFromJsonElement<Text>(it).toString() }
-    val avatar = video?.find("videoOwnerRenderer")?.get("thumbnail")?.let { json.decodeFromJsonElement<Thumbnails>(it).largest }
-    val description = video?.find("description")?.let { json.decodeFromJsonElement<Description>(it) }?.runs.orEmpty().flatMap {
-        val url = it.navigationEndpoint?.urlEndpoint?.url
-        val other = it.navigationEndpoint?.watchEndpoint?.videoId
-        if (url == null && other == null) withTimes(it.text) else listOf(Passage(it.text, url, other))
-    }
-    return About(avatar, text("subscriberCountText"), text("likeCountText"), text("shortViewCountText"), text("dateText"), description, chaptersIn(description.joinToString("") { it.text }))
+    val contents = json.parseToJsonElement(response)
+    fun text(name: String, key: String = "simpleText") = contents.find(name)?.get(key)?.jsonPrimitive?.content
+    val avatar = contents.find("videoOwnerRenderer")?.get("thumbnail")?.let { json.decodeFromJsonElement<Thumbnails>(it).largest }
+    val description = contents.find("attributedDescription")?.let { passagesIn(json.decodeFromJsonElement(it)) }.orEmpty()
+    return About(
+        avatar,
+        text("subscriberCountText"),
+        // Without a number the button is called "Like".
+        text("buttonViewModel", "title")?.takeIf { it.any(Char::isDigit) },
+        // Billions come without the word.
+        text("shortViewCount") ?: text("extraShortViewCount")?.let { "$it views" },
+        text("relativeDateText") ?: text("dateText")?.removePrefix("Started streaming "),
+        description,
+        chaptersIn(description.joinToString("") { it.text }),
+    )
 }
+
+private fun passagesIn(description: Description) = buildList {
+    val text = description.content
+    var end = 0
+    for (run in description.commandRuns.sortedBy { it.startIndex }) {
+        val range = run.startIndex until run.startIndex + run.length
+        val shown = text.substring(range)
+        val target = run.onTap.innertubeCommand
+        val url = target.urlEndpoint?.url?.let(::withoutRedirect)
+            ?: target.browseEndpoint?.browseId?.takeIf { it.startsWith("UC") }?.let { "https://www.youtube.com/channel/$it" }
+        val video = target.watchEndpoint?.videoId
+        if (url == null && video == null || time.matches(shown)) continue
+        val logo = description.attachmentRuns.firstOrNull { it.startIndex in range }?.element?.find("image")?.let { json.decodeFromJsonElement<Logo>(it) }?.sources?.firstOrNull()?.url
+        addAll(withTimes(text.substring(end, range.first)))
+        // YouTube leaves room for the logo and puts "/" or "•" behind it.
+        add(Passage(if (logo == null) shown else shown.trim { it.isWhitespace() || it in "/•" }, url, video, logo = logo))
+        end = range.last + 1
+    }
+    addAll(withTimes(text.substring(end)))
+}
+
+/** YouTube leads to other sites through a page of its own. */
+private fun withoutRedirect(url: String) =
+    if (!url.startsWith("https://www.youtube.com/redirect?")) url
+    else url.substringAfter('?').split('&').firstOrNull { it.startsWith("q=") }?.let { URLDecoder.decode(it.drop(2), Charsets.UTF_8) } ?: url
 
 private val time = Regex("""(?<![\d:])(?:\d{1,2}:)?[0-5]?\d:[0-5]\d(?![\d:])(?!\s*(?:Uhr|[ap]\.?m)\b)""", RegexOption.IGNORE_CASE)
 
@@ -71,16 +110,31 @@ private fun withTimes(text: String) = buildList {
 }
 
 @Serializable
-private class Description(val runs: List<Run> = emptyList()) {
+private class Description(val content: String = "", val commandRuns: List<Link> = emptyList(), val attachmentRuns: List<Attachment> = emptyList()) {
     @Serializable
-    class Run(val text: String, val navigationEndpoint: Target? = null)
+    class Link(val startIndex: Int = 0, val length: Int, val onTap: Tap = Tap())
 
     @Serializable
-    class Target(val urlEndpoint: Page? = null, val watchEndpoint: Watch? = null)
+    class Tap(val innertubeCommand: Target = Target())
+
+    @Serializable
+    class Target(val urlEndpoint: Page? = null, val watchEndpoint: Watch? = null, val browseEndpoint: Browse? = null)
 
     @Serializable
     class Page(val url: String)
 
     @Serializable
     class Watch(val videoId: String)
+
+    @Serializable
+    class Browse(val browseId: String)
+
+    @Serializable
+    class Attachment(val startIndex: Int = 0, val element: JsonObject)
+}
+
+@Serializable
+private class Logo(val sources: List<Source> = emptyList()) {
+    @Serializable
+    class Source(val url: String)
 }
