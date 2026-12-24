@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +77,8 @@ class Sheet(private val scope: CoroutineScope) : NestedScrollConnection {
         this.open = open
         settling?.cancel()
         settling = scope.launch {
+            // The frame that lays out a new sheet takes long, and a slide that already runs would skip its start.
+            if (hidden == 1f) withFrameNanos {}
             animate(hidden, if (open) 0f else 1f, speed, spring(stiffness = 400f, visibilityThreshold = 0.001f)) { it, _ -> hidden = it.coerceIn(0f, 1f) }
         }
     }
