@@ -62,6 +62,8 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
     val sheet = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it) })) { Sheet(scope) }
     val page = remember { Sheet(scope, news.channel != null) }
     val lists = shelves.map { (shelf) -> if (shelf == null) news.list else rememberLazyGridState() }
+    val safe = WindowInsets.safeDrawing.asPaddingValues()
+    val top = safe.calculateTopPadding() + 8.dp
     BackHandler(onBack = ::close)
     BackHandler(sheet.open, sheet::close)
     Screen(
@@ -80,10 +82,10 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
                 shelves.forEachIndexed { index, (_, icon, name) ->
                     Box(
                         Modifier.weight(1f).fillMaxHeight().selectable(index == pager.targetPage, role = Role.Tab) {
-                            val top = index == pager.targetPage && !sheet.open
+                            val again = index == pager.targetPage && !sheet.open
                             sheet.close()
                             scope.launch {
-                                if (top) lists[index].animateScrollToItem(0)
+                                if (again) lists[index].animateScrollToItem(0)
                                 else pager.animateScrollToPage(index, animationSpec = spring(stiffness = 500f))
                             }
                         },
@@ -92,6 +94,7 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
                 }
             }
         },
+        Modifier.under(page, top),
     ) { edges ->
         val all = kept ?: return@Screen
         HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
@@ -118,8 +121,6 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
     LaunchedEffect(page.visible) { if (!page.visible) news.closeChannel() }
     BackHandler(page.open, page::close)
     Box(Modifier.fillMaxSize()) {
-        val edges = WindowInsets.safeDrawing.asPaddingValues()
-        val top = edges.calculateTopPadding() + 8.dp
         Scrim(page, top)
         val stored = remember(channels, channel) { channels?.all?.find { it.channel == channel.id } }
         ChannelPage(
@@ -128,7 +129,7 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
             { news.subscribe(channel.id, channel.name, it) },
             page,
             colours,
-            edges.calculateBottomPadding(),
+            safe.calculateBottomPadding(),
             Modifier.align(Alignment.BottomCenter).padding(top = top).fillMaxHeight(),
             open = open,
         )

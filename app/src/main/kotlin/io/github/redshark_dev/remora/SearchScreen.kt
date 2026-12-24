@@ -146,10 +146,11 @@ fun Screen(
     @StringRes label: Int,
     leave: () -> Unit,
     pill: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     list: @Composable BoxScope.(edges: PaddingValues) -> Unit,
 ) {
     val edges = WindowInsets.safeDrawing
-    Box(Modifier.fillMaxSize().background(colours.background).windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal))) {
+    Box(modifier.fillMaxSize().background(colours.background).windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal))) {
         val free = edges.asPaddingValues()
         list(PaddingValues(top = free.calculateTopPadding(), bottom = free.calculateBottomPadding() + UNDER_BAR))
         Bar(colours, icon, label, leave, Modifier.windowInsetsPadding(edges.only(WindowInsetsSides.Bottom)), pill)
