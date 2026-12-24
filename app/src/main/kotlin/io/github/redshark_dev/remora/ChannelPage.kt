@@ -2,17 +2,14 @@ package io.github.redshark_dev.remora
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,11 +30,14 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -50,6 +50,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.Sort
+import kotlin.math.abs
 
 @Composable
 fun ChannelPage(
@@ -74,16 +75,23 @@ fun ChannelPage(
     above,
 ) {
     BackHandler(sheet.open && channel.showsInfo, channel::closeInfo)
-    AnimatedContent(
-        channel.showsInfo,
-        Modifier.fillMaxSize(),
-        {
-            val side = if (targetState) 1 else -1
-            slideInHorizontally(spring(0.9f, 500f)) { side * it / 6 } + fadeIn(spring(stiffness = 1500f)) togetherWith
-                slideOutHorizontally(spring(0.9f, 500f)) { -side * it / 6 } + fadeOut(spring(stiffness = 1500f)) using null
-        },
-    ) { info ->
-        if (info) Info(channel, colours, bottom + UNDER_BAR) else Column { Videos(channel, subscribed, subscribe, colours, bottom + UNDER_BAR, open) }
+    val turn = animateFloatAsState(if (channel.showsInfo) 1f else 0f, spring(stiffness = 500f))
+    val left by remember { derivedStateOf { turn.value > 0 } }
+    Box(Modifier.fillMaxSize()) {
+        // The list stays built, or the way back to it would stutter.
+        Column(Modifier.turned { -turn.value }) { Videos(channel, subscribed, subscribe, colours, bottom + UNDER_BAR, open) }
+        if (left) Box(Modifier.turned { 1 - turn.value }) { Info(channel, colours, bottom + UNDER_BAR) }
+    }
+}
+
+/** 0 is in place, 1 gone to the right and -1 to the left. What is gone takes no touch and is not read out. */
+private fun Modifier.turned(by: () -> Float) = layout { measurable, constraints ->
+    val content = measurable.measure(constraints)
+    layout(content.width, content.height) {
+        if (abs(by()) < 1) content.placeWithLayer(0, 0) {
+            translationX = by() * size.width / 6
+            alpha = (1 - 2 * abs(by())).coerceAtLeast(0f)
+        }
     }
 }
 
