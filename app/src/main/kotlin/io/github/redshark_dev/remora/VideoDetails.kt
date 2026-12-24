@@ -96,7 +96,7 @@ fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, channel
                     BasicText(video.author, style = buttonStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
                 }
                 Divider()
-                Subscribe(playback)
+                Subscribe(playback, video)
             }
             Row(Modifier.pill(), verticalAlignment = Alignment.CenterVertically) {
                 Thumb(playback, Shelf.Liked, R.drawable.ic_like, R.string.like, playback.about?.likes, 12.dp, 8.dp)
@@ -198,13 +198,13 @@ private fun Thumb(playback: Playback, shelf: Shelf, icon: Int, name: Int, count:
 }
 
 @Composable
-private fun Subscribe(playback: Playback) {
-    val on = playback.subscribed
+private fun Subscribe(playback: Playback, video: Video) {
+    val on = playback.subscribed(video.channel)
     if (on == null) {
         Box(Modifier.size(48.dp))
         return
     }
-    SubscribeButton(on, stringResource(if (on) R.string.subscribed else R.string.subscribe), dark) { playback.subscribe(!on) }
+    SubscribeButton(on, stringResource(if (on) R.string.subscribed else R.string.subscribe), dark) { playback.subscribe(video.channel, video.author, !on) }
 }
 
 /** A check while subscribed, otherwise a plus. */

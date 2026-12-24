@@ -1,12 +1,14 @@
 package io.github.redshark_dev.remora
 
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import io.github.redshark_dev.remora.youtube.Kind
 import io.github.redshark_dev.remora.youtube.Sort
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -77,6 +79,38 @@ class OpenChannelTest {
         assertEquals(2, asked)
     }
 
+    @Test
+    fun `lists load once per kind, a search goes through all of them, and one that fails stays alone`() {
+        val scope = CoroutineScope(UnconfinedTestDispatcher() + SupervisorJob())
+        fun list(id: String, title: String) = """{"lockupViewModel":{"contentId":"$id","title":{"content":"$title"}}}"""
+        val youtube = youtube { request ->
+            requests += request
+            when {
+                "VLa" in request -> """{"contents":[${video("first")}]}"""
+                "EglwbGF5" in request -> """{"contents":[${list("a", "Big History")},${list("b", "Physics")}]}"""
+                "Egdjb3Vy" in request -> """{"contents":[${list("a", "Big History")}]}"""
+                "Eghwb2Rj" in request -> ""
+                else -> """{"contents":[${listOf("Playlists", "Courses", "Podcasts").joinToString { """{"tabRenderer":{"title":"$it"}}""" }}],
+                    "header":{"pageHeaderRenderer":{"pageTitle":"Full Name"}}}"""
+            }
+        }
+        val channel = OpenChannel(youtube, scope, "id", "handle", null)
+        fun settle() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }
+        settle()
+        assertEquals("Full Name", channel.name)
+        assertEquals(listOf(Category.Lists), channel.categories)
+        repeat(2) { channel.loadLists() }
+        settle()
+        assertEquals(listOf(Kind.Courses to 1, Kind.Playlists to 2, Kind.Podcasts to 0), channel.sections.map { it.kind to it.lists.items.size })
+        assertIs<Feed.Rest.Failed>(channel.sections.last().lists.rest)
+        channel.query.setTextAndPlaceCursorAtEnd("hist big")
+        assertEquals(listOf("a"), channel.foundLists.map { it.id })
+        repeat(2) { channel.open(channel.foundLists.single()) }
+        settle()
+        assertEquals(listOf("first"), channel.openList?.videos?.items?.map { it.id })
+        assertEquals(5, requests.size)
+    }
+
     private fun short(id: String, title: String) =
         """{"shortsLockupViewModel":{"reelWatchEndpoint":{"videoId":"$id"},"primaryText":{"content":"$title"}}}"""
 
@@ -95,15 +129,15 @@ class OpenChannelTest {
         settle()
         assertEquals("Start", channel.line)
         assertEquals(0, asked)
-        channel.showInfo(true)
+        channel.show(Inner.Info, true)
         settle()
         assertEquals(R.string.loading_failed, channel.infoFailure)
         info = """{"aboutChannelViewModel":{"description":"All"}}"""
         channel.loadInfo()
         settle()
         assertEquals(listOf("All", null), listOf(channel.info?.text, channel.infoFailure))
-        channel.showInfo(false)
-        channel.showInfo(true)
+        channel.show(Inner.Info, false)
+        channel.show(Inner.Info, true)
         settle()
         assertEquals(2, asked)
     }

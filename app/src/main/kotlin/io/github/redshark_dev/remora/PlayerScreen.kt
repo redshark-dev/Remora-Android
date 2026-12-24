@@ -138,8 +138,14 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
         onDispose(fullscreen::stop)
     }
     val sheet = remember(playback.id) { Sheet(scope) }
+    val channelSheet = remember(playback.id) { Sheet(scope) }
+    val openChannel = { id: String, name: String ->
+        playback.openChannel(id, name)
+        channelSheet.show()
+    }
     BackHandler(fullscreen.on, fullscreen::toggle)
     BackHandler(sheet.open && (!fullscreen.on || sheet.page == Page.Chapters), sheet::close)
+    BackHandler(channelSheet.open && !fullscreen.on, channelSheet::close)
     LaunchedEffect(sheet, fullscreen.moving) { if (fullscreen.moving && sheet.page == Page.Chapters) sheet.close() }
     LaunchedEffect(playback.id) { fullscreen.bars.snapTo(0f) }
     LaunchedEffect(playback.id, playing) { if (playing) fullscreen.watchBars() }
@@ -225,7 +231,7 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                 },
         ) {
             if (showsBelow) playback.video?.let {
-                VideoDetails(playback, it, { sheet.show(Page.Description) }, { playback.openChannel(); sheet.show(Page.Channel) }, Modifier.offset { IntOffset(0, inline.bottom.roundToInt()) }.then(below))
+                VideoDetails(playback, it, { sheet.show(Page.Description) }, { openChannel(it.channel, it.author) }, Modifier.offset { IntOffset(0, inline.bottom.roundToInt()) }.then(below))
             }
         }
 
@@ -258,27 +264,28 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                 },
             ) {
                 val beside = fullscreen.on && window.width > window.height
-                PlayerControls(playback, running, loading, ended, controls, fullscreen, { loaded }, { if (sheet.visible && !sheet.beside) 1 - sheet.hidden.coerceAtLeast(0f) else 0f }, beside) {
+                PlayerControls(playback, running, loading, ended, controls, fullscreen, { loaded }, { 1 - minOf(if (sheet.beside) 1f else sheet.hidden, channelSheet.hidden).coerceAtLeast(0f) }, beside) {
                     sheet.show(Page.Chapters, beside)
                 }
             }
         }
 
-        if (!sheet.visible) return@BoxWithConstraints
+        if (!sheet.visible && !channelSheet.visible) return@BoxWithConstraints
         // A tall video leaves too little room to read, so the sheet covers a part of it.
         val height = with(density) { (upright.height - minOf(inline.bottom + 5.dp.toPx(), upright.height * 0.4f)).toDp() }
         val low = Modifier.align(Alignment.BottomCenter).height(height)
         val edge = with(density) { bottom.toDp() }
-        when {
+        if (sheet.visible) when {
             sheet.page == Page.Description -> if (showsBelow) playback.video?.let {
-                Box(standing) { DescriptionSheet(playback, it, sheet, edge, low.then(below)) }
-            }
-            sheet.page == Page.Channel -> if (showsBelow) playback.channel?.let {
-                val above = with(density) { (upright.height - top).toDp() } - height - 8.dp
-                Box(standing) { ChannelPage(it, playback.subscribed, playback::subscribe, sheet, onSheet, edge, low.then(below), above, playback::open) }
+                Box(standing) { DescriptionSheet(playback, it, sheet, openChannel, edge, low.then(below)) }
             }
             sheet.beside -> ChapterSheet(playback, sheet, 0.dp, with(density) { Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(panelWidth.toDp()) })
             else -> Box(standing) { ChapterSheet(playback, sheet, edge, low) }
+        }
+        if (channelSheet.visible && showsBelow) playback.channel?.let {
+            val above = with(density) { (upright.height - top).toDp() } - height - 8.dp
+            val subscribe = { on: Boolean -> playback.subscribe(it.id, it.name, on) }
+            Box(standing) { ChannelPage(it, playback.subscribed(it.id), subscribe, channelSheet, onSheet, edge, low.then(below), above, playback::open) }
         }
     }
 }

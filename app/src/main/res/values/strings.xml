@@ -55,6 +55,20 @@
     </plurals>
     <string name="videos">Videos</string>
     <string name="shorts">Shorts</string>
+    <string name="lists">Lists</string>
+    <string name="releases">Releases</string>
+    <string name="courses">Courses</string>
+    <string name="playlists">Playlists</string>
+    <string name="podcasts">Podcasts</string>
+    <string name="posts">Posts</string>
+    <string name="more">Show more</string>
+    <string name="less">Show less</string>
+    <string name="larger">Enlarge</string>
+    <string name="smaller">Reduce</string>
+    <string name="solve">Show answer</string>
+    <string name="right">Right answer</string>
     <string name="no_videos">No videos</string>
+    <string name="no_lists">No lists</string>
+    <string name="no_posts">No posts</string>
     <string name="loading_failed">Loading failed</string>
 </resources>

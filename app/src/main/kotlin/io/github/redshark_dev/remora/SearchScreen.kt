@@ -100,7 +100,6 @@ import io.github.redshark_dev.remora.youtube.SearchResult
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 
-private const val LOAD_AHEAD = 10
 private val BAR = 56.dp
 
 /** What a list keeps free below its end for the bar. */
@@ -244,19 +243,19 @@ private fun Suggestions(search: Search, field: TextFieldState, colours: Colours,
 }
 
 @Composable
-fun LoadAhead(feed: Feed, list: LazyGridState, shown: () -> Int = { feed.videos.size }) = LaunchedEffect(feed, list) {
+fun LoadAhead(feed: Feed<*>, list: LazyGridState, ahead: Int = 10, shown: () -> Int = { feed.items.size }) = LaunchedEffect(feed, list) {
     snapshotFlow {
         val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-        (feed.rest as? Feed.Rest.More)?.takeIf { last >= shown() - LOAD_AHEAD }
+        (feed.rest as? Feed.Rest.More)?.takeIf { last >= shown() - ahead }
     }.filterNotNull().collect(feed::more)
 }
 
 @Composable
-private fun Results(results: Feed, list: LazyGridState, colours: Colours, edges: PaddingValues, open: (String) -> Unit) {
+private fun Results(results: Feed<SearchResult>, list: LazyGridState, colours: Colours, edges: PaddingValues, open: (String) -> Unit) {
     LoadAhead(results, list)
-    if (results.videos.isEmpty()) Rest(results, R.string.no_results, colours, Modifier.fillMaxSize().padding(edges))
+    if (results.items.isEmpty()) Rest(results, R.string.no_results, colours, Modifier.fillMaxSize().padding(edges))
     else Videos(list, colours, edges) {
-        items(results.videos, { it.id }, contentType = { "video" }) { Result(it, colours, open) }
+        items(results.items, { it.id }, contentType = { "video" }) { Result(it, colours, open) }
         item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(results, R.string.no_results, colours, Modifier.fillMaxWidth()) }
     }
 }
@@ -306,7 +305,7 @@ fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifie
     }
 
 @Composable
-fun Rest(feed: Feed, @StringRes empty: Int, colours: Colours, modifier: Modifier, none: Boolean = feed.videos.isEmpty()) {
+fun Rest(feed: Feed<*>, @StringRes empty: Int, colours: Colours, modifier: Modifier, none: Boolean = feed.items.isEmpty()) {
     val rest = feed.rest
     val style = bodyType.copy(colours.secondary)
     Box(modifier, Alignment.Center) {
@@ -314,7 +313,7 @@ fun Rest(feed: Feed, @StringRes empty: Int, colours: Colours, modifier: Modifier
             rest is Feed.Rest.Failed -> {
                 val reason = stringResource(rest.reason)
                 ShowAtTop(remember(rest) { Message(reason) })
-                Retry(style) { feed.retry(rest) }
+                Retry(style, rest.retry)
             }
             rest == Feed.Rest.Loading -> BasicText(stringResource(R.string.loading), Modifier.padding(16.dp), style)
             rest == Feed.Rest.End && none -> BasicText(stringResource(empty), Modifier.padding(16.dp), style)

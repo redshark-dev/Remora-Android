@@ -76,11 +76,11 @@ private val actionStyle = bodyType.copy(dark.text, fontWeight = FontWeight.SemiB
 private val linkStyles = TextLinkStyles(SpanStyle(dark.text, fontWeight = FontWeight.SemiBold))
 
 @Composable
-fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, bottom: Dp, modifier: Modifier) =
+fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, openChannel: (id: String, name: String) -> Unit, bottom: Dp, modifier: Modifier) =
     SheetFrame(sheet, stringResource(R.string.description), bottom, modifier, { Actions(playback) }) { end ->
         BasicText(video.title, Modifier.padding(16.dp, 12.dp), titleStyle)
         val about = playback.about
-        val lines = remember(about) { about?.let { lines(playback, video, it) }.orEmpty() }
+        val lines = remember(about) { about?.let { lines(playback, video, it, openChannel) }.orEmpty() }
         val logos = remember(about) { about?.description.orEmpty().mapNotNull { it.logo }.distinct().associateWith(::logo) }
         LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, end)) {
             item { Numbers(about, playback.dislikes) }
@@ -92,15 +92,16 @@ fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, bottom: Dp,
             items(lines) { Line(it, logos) }
             item {
                 Row(
-                    Modifier.padding(top = 16.dp).fillMaxWidth().background(raised, RoundedCornerShape(12.dp)).padding(12.dp),
+                    Modifier.padding(top = 16.dp).clickable(role = Role.Button) { openChannel(video.channel, video.author) }.fillMaxWidth().background(raised, RoundedCornerShape(12.dp)).padding(12.dp),
                     Arrangement.spacedBy(12.dp),
                     Alignment.CenterVertically,
                 ) {
                     AsyncImage(about?.avatar, null, Modifier.size(40.dp).clip(CircleShape).background(hairline))
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         BasicText(video.author, style = buttonStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
                         about?.subscribers?.let { BasicText(it, style = noteStyle) }
                     }
+                    Icon(R.drawable.ic_forward, null, dark.secondary)
                 }
             }
         }
@@ -189,11 +190,12 @@ private fun Line(text: AnnotatedString, logos: Map<String, InlineTextContent>) {
 }
 
 /** 1 text per line, so a long description only builds what is on the screen. */
-private fun lines(playback: Playback, video: Video, about: About): List<AnnotatedString> {
+private fun lines(playback: Playback, video: Video, about: About, openChannel: (id: String, name: String) -> Unit): List<AnnotatedString> {
     val text = buildAnnotatedString {
         for (passage in about.description) {
             val link = passage.url?.let { LinkAnnotation.Url(it, linkStyles) }
                 ?: passage.video?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> playback.open(it) } }
+                ?: passage.channel?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> openChannel(it, passage.text.removePrefix("@")) } }
                 ?: passage.second?.takeIf { it < video.seconds }?.let { LinkAnnotation.Clickable(passage.text, linkStyles) { _ -> playback.player.seekTo(it * 1_000L) } }
             if (link == null) append(passage.text)
             else withLink(link) {

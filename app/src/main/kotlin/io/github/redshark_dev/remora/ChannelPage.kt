@@ -32,6 +32,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -40,6 +43,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
@@ -63,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import io.github.redshark_dev.remora.youtube.Playlist
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.Sort
 import kotlinx.coroutines.flow.drop
@@ -83,8 +89,9 @@ fun ChannelPage(
     val focus = LocalFocusManager.current
     val edge = max(bottom, WindowInsets.ime.asPaddingValues().calculateBottomPadding())
     val scope = rememberCoroutineScope()
-    val details = remember(channel) { Sheet(scope, channel.showsInfo) }
-    LaunchedEffect(details.open) { channel.showInfo(details.open) }
+    val details = innerPage(channel, Inner.Info)
+    val section = innerPage(channel, Inner.Section)
+    val list = innerPage(channel, Inner.List)
     LaunchedEffect(channel) { snapshotFlow { channel.query.text.toString() }.drop(1).collect { channel.typed() } }
     SheetFrame(sheet, channel.name, modifier, colours, above = above) {
         fun endSearch() {
@@ -93,21 +100,39 @@ fun ChannelPage(
         }
         BackHandler(sheet.open && (channel.searching || channel.query.text.isNotEmpty()), ::endSearch)
         BackHandler(sheet.open && details.open, details::close)
+        BackHandler(sheet.open && section.open, section::close)
+        BackHandler(sheet.open && list.open, list::close)
+        fun play(video: String) {
+            focus.clearFocus()
+            open(video)
+        }
+        fun show(playlist: Playlist) {
+            focus.clearFocus()
+            channel.open(playlist)
+            list.show()
+        }
         Box(Modifier.fillMaxSize()) {
             // The list stays built, or the way back to it would stutter.
             // A swipe too many would count as a tap on a video, so it is taken here and does nothing.
-            Box(Modifier.below(details).draggable(rememberDraggableState {}, Orientation.Horizontal)) {
+            Box(Modifier.below(details, section, list).draggable(rememberDraggableState {}, Orientation.Horizontal)) {
                 Column {
                     Head(channel, subscribed, subscribe, colours) { details.show() }
                     HorizontalPager(channel.pager, Modifier.fillMaxSize(), userScrollEnabled = !channel.searching) { page ->
-                        Videos(channel, channel.category(page), colours, edge + UNDER_BAR) {
-                            focus.clearFocus()
-                            open(it)
+                        val end = edge + UNDER_BAR
+                        when (val category = channel.category(page)) {
+                            Category.Videos, Category.Shorts -> Videos(channel, category, colours, end, ::play)
+                            Category.Lists -> Lists(channel, colours, end, ::show) {
+                                channel.open(it)
+                                section.show()
+                            }
+                            Category.Posts -> Posts(channel, colours, end, ::play)
                         }
                     }
                 }
                 val categories = channel.categories
-                val field = channel.searching || categories?.size == 1
+                // Posts have no titles to search.
+                val searchable by remember(channel) { derivedStateOf { channel.category(channel.pager.currentPage) != Category.Posts } }
+                val field = channel.searching || categories?.size == 1 && searchable
                 val pill = @Composable {
                     Crossfade(field, animationSpec = tween(150)) { field ->
                         if (field) {
@@ -128,34 +153,52 @@ fun ChannelPage(
                     R.string.close,
                     { if (channel.searching) endSearch() else sheet.close() },
                     Modifier.padding(bottom = edge),
-                    channel::startSearch.takeUnless { field || categories?.isEmpty() == true },
+                    channel::startSearch.takeUnless { field || !searchable || categories?.isEmpty() == true },
                     pill.takeUnless { categories?.isEmpty() == true },
                 )
             }
-            if (!details.visible) return@Box
-            // In a layer of its own, or the list would be drawn again for every frame.
-            Spacer(
-                Modifier.fillMaxSize().graphicsLayer {
-                    alpha = 0.6f * (1 - details.hidden)
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
-                }.background(colours.background),
-            )
-            Box(
-                Modifier
-                    .onSizeChanged { details.extent = it.width }
-                    .graphicsLayer { translationX = details.hidden * size.width }
-                    .background(colours.background)
-                    .draggable(rememberDraggableState { details.drag(it) }, Orientation.Horizontal, onDragStopped = { details.release(it) }),
-            ) { Info(channel, colours, bottom + 16.dp) }
+            InnerPage(details, colours) { Info(channel, colours, bottom + 16.dp) }
+            channel.section?.let { InnerPage(section, colours, Modifier.below(list)) { AllLists(it, colours, bottom + 16.dp, ::show) } }
+            channel.openList?.let { InnerPage(list, colours) { OneList(it, colours, bottom + 16.dp, ::play) } }
         }
     }
 }
 
-/** Gives way to the left while [page] slides over it. Once covered it takes no touch and is not read out. */
-private fun Modifier.below(page: Sheet) = layout { measurable, constraints ->
+/** Its state outlives the page, so it is still there after a video opened from it. */
+@Composable
+private fun innerPage(channel: OpenChannel, inner: Inner): Sheet {
+    val scope = rememberCoroutineScope()
+    val page = remember(channel) { Sheet(scope, channel.shows(inner)) }
+    LaunchedEffect(page.open) { channel.show(inner, page.open) }
+    return page
+}
+
+/** Slides in from the right and leaves by a swipe back. */
+@Composable
+private fun InnerPage(page: Sheet, colours: Colours, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (!page.visible) return
+    // In a layer of its own, or the list would be drawn again for every frame.
+    Spacer(
+        Modifier.fillMaxSize().graphicsLayer {
+            alpha = 0.6f * (1 - page.hidden)
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+        }.background(colours.background),
+    )
+    Box(
+        modifier
+            .onSizeChanged { page.extent = it.width }
+            .graphicsLayer { translationX = page.hidden * size.width }
+            .background(colours.background)
+            .draggable(rememberDraggableState { page.drag(it) }, Orientation.Horizontal, onDragStopped = { page.release(it) }),
+    ) { content() }
+}
+
+/** Gives way to the left while one of [pages] slides over it. Once covered it takes no touch and is not read out. */
+private fun Modifier.below(vararg pages: Sheet) = layout { measurable, constraints ->
     val content = measurable.measure(constraints)
     layout(content.width, content.height) {
-        if (page.hidden > 0) content.placeWithLayer(0, 0) { translationX = (page.hidden - 1) * size.width / 4 }
+        val hidden = pages.minOf { it.hidden }
+        if (hidden > 0) content.placeWithLayer(0, 0) { translationX = (pages.minOf { it.hidden } - 1) * size.width / 4 }
     }
 }
 
@@ -196,22 +239,30 @@ private fun Videos(channel: OpenChannel, category: Category, colours: Colours, e
     val videos = channel.shown(category)
     val searched = channel.searched(category)
     LoadAhead(feed, list) { channel.shown(category).size }
-    LazyVerticalGrid(
-        GridCells.Adaptive(if (shorts) 104.dp else 328.dp),
-        Modifier.fillMaxSize(),
-        list,
-        PaddingValues(16.dp, 0.dp, 16.dp, end),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (shorts) 8.dp else 16.dp),
-    ) {
-        if (!shorts && channel.orders.size > 1 && !searched) item(span = { GridItemSpan(maxLineSpan) }, contentType = "orders") { Orders(channel, colours) }
+    Rows(list, end, if (shorts) 104.dp else 328.dp, if (shorts) 8.dp else 16.dp) {
+        if (!shorts && channel.orders.size > 1 && !searched) wide("orders") { Orders(channel, colours) }
         items(videos, { it.id }, contentType = { "video" }) { if (shorts) Short(it, colours, open) else CompactVideo(it, colours, open) }
-        item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(feed, if (searched) R.string.no_results else R.string.no_videos, colours, Modifier.fillMaxWidth(), videos.isEmpty()) }
+        wide("rest") { Rest(feed, if (searched) R.string.no_results else R.string.no_videos, colours, Modifier.fillMaxWidth(), videos.isEmpty()) }
     }
 }
 
 @Composable
-private fun CompactVideo(video: SearchResult, colours: Colours, open: (String) -> Unit) =
+fun Rows(list: LazyGridState, end: Dp, width: Dp = 328.dp, gap: Dp = 16.dp, content: LazyGridScope.() -> Unit) = LazyVerticalGrid(
+    GridCells.Adaptive(width),
+    Modifier.fillMaxSize(),
+    list,
+    PaddingValues(16.dp, 0.dp, 16.dp, end),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+    horizontalArrangement = Arrangement.spacedBy(gap),
+    content = content,
+)
+
+/** Takes the whole width, also where the rows lie next to each other. */
+fun LazyGridScope.wide(type: String, key: Any? = null, content: @Composable LazyGridItemScope.() -> Unit) =
+    item(key, { GridItemSpan(maxLineSpan) }, type, content)
+
+@Composable
+fun CompactVideo(video: SearchResult, colours: Colours, open: (String) -> Unit) =
     Row(Modifier.clickable { open(video.id) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Thumbnail(video, 4.dp, colours, Modifier.width(148.dp))
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
@@ -273,6 +324,8 @@ private val Category.tab
     get() = when (this) {
         Category.Videos -> R.drawable.ic_new to R.string.videos
         Category.Shorts -> R.drawable.ic_shorts to R.string.shorts
+        Category.Lists -> R.drawable.ic_lists to R.string.lists
+        Category.Posts -> R.drawable.ic_posts to R.string.posts
     }
 
 private val Sort.label

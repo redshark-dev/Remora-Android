@@ -53,7 +53,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-enum class Page { Description, Chapters, Channel }
+enum class Page { Description, Chapters }
 
 /** Follows the finger once its content has reached the top. */
 class Sheet(private val scope: CoroutineScope, opened: Boolean = false) : NestedScrollConnection {
