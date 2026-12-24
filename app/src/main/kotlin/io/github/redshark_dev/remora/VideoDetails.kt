@@ -21,18 +21,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +48,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,7 +62,7 @@ val titleStyle = titleType.copy(dark.text)
 val buttonStyle = buttonType.copy(dark.text)
 
 @Composable
-fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, modifier: Modifier) =
+fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, channel: () -> Unit, modifier: Modifier) =
     // Both touch areas are 48 dp high and overlap where neither shows anything.
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy((-10).dp)) {
         val title = remember { MutableInteractionSource() }
@@ -87,7 +86,7 @@ fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, modifie
                 Row(
                     Modifier
                         .weight(1f)
-                        .clickable(onClickLabel = description, role = Role.Button, onClick = describe)
+                        .clickable(onClickLabel = stringResource(R.string.channel), role = Role.Button, onClick = channel)
                         .height(48.dp)
                         .padding(start = 4.dp, end = 8.dp),
                     Arrangement.spacedBy(8.dp),
@@ -97,7 +96,7 @@ fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, modifie
                     BasicText(video.author, style = buttonStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
                 }
                 Divider()
-                Subscribe(playback, video)
+                Subscribe(playback)
             }
             Row(Modifier.pill(), verticalAlignment = Alignment.CenterVertically) {
                 Thumb(playback, Shelf.Liked, R.drawable.ic_like, R.string.like, playback.about?.likes, 12.dp, 8.dp)
@@ -199,27 +198,22 @@ private fun Thumb(playback: Playback, shelf: Shelf, icon: Int, name: Int, count:
 }
 
 @Composable
-private fun Subscribe(playback: Playback, video: Video) {
-    var stored by remember(video) { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(video) { stored = playback.subscribed(video) }
-    val on = stored
+private fun Subscribe(playback: Playback) {
+    val on = playback.subscribed
     if (on == null) {
         Box(Modifier.size(48.dp))
         return
     }
-    SubscribeButton(on, stringResource(if (on) R.string.subscribed else R.string.subscribe), dark) {
-        stored = !on
-        playback.subscribe(video, !on)
-    }
+    SubscribeButton(on, stringResource(if (on) R.string.subscribed else R.string.subscribe), dark) { playback.subscribe(!on) }
 }
 
 /** A check while subscribed, otherwise a plus. */
 @Composable
-fun SubscribeButton(on: Boolean, label: String, colours: Colours, tap: () -> Unit) {
+fun SubscribeButton(on: Boolean, label: String, colours: Colours, written: Boolean = false, tap: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val hop = remember { Animatable(0f) }
-    Box(
+    Row(
         Modifier
             .clickable(role = Role.Button) {
                 haptics.performHapticFeedback(if (on) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
@@ -227,9 +221,17 @@ fun SubscribeButton(on: Boolean, label: String, colours: Colours, tap: () -> Uni
                 if (!on) scope.launch { hop.hop() }
             }
             .semantics { contentDescription = label }
-            .size(48.dp),
-        Alignment.Center,
+            .then(if (written) Modifier.pill(colours.fill).padding(start = 12.dp, end = 16.dp) else Modifier.width(48.dp))
+            .height(48.dp),
+        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        Alignment.CenterVertically,
     ) {
         Sign(on, hop, Offset(12f, 12f), 7f, adding, colours.text, colours.secondary)
+        // Both words are laid out, so the button keeps its size.
+        if (written) Box(Modifier.clearAndSetSemantics {}) {
+            val done by animateFloatAsState(if (on) 1f else 0f)
+            BasicText(stringResource(R.string.subscribe), Modifier.graphicsLayer { alpha = 1 - done }, buttonType.copy(colours.text))
+            BasicText(stringResource(R.string.subscribed), Modifier.graphicsLayer { alpha = done }, buttonType.copy(colours.secondary))
+        }
     }
 }

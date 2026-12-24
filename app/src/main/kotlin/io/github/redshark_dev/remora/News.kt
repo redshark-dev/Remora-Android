@@ -46,6 +46,9 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
         all.map { SearchResult(it.video, it.title, it.name, age(now - it.published), it.length, thumbnail(it.video)) }
     }.flowOn(Dispatchers.Default)
     val channels = subscriptions.channels().slowly().map(::Channels).flowOn(Dispatchers.Default)
+    /** Kept here so it is still open after a video. */
+    var channel by mutableStateOf<OpenChannel?>(null)
+        private set
     /** What a tap in the open overview changed, ahead of the storage. */
     private val tapped = mutableStateMapOf<String, Boolean>()
     // One at a time, so quick taps are stored in their order.
@@ -69,11 +72,19 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
         load { subscriptions.loadedUntil(Long.MAX_VALUE).filter(again::contains) }
     }
 
-    fun subscribed(channel: SubscribedChannel) = tapped[channel.channel] ?: (channel.left == null)
+    fun subscribed(channel: String, stored: SubscribedChannel?) = tapped[channel] ?: (stored != null && stored.left == null)
 
-    fun subscribe(channel: String, on: Boolean) {
+    fun subscribe(channel: String, name: String, on: Boolean) {
         tapped[channel] = on
-        viewModelScope.launch(storage) { if (on) subscriptions.rejoin(channel) else subscriptions.leave(channel, System.currentTimeMillis()) }
+        viewModelScope.launch(storage) { subscriptions.subscribe(channel, name, on) }
+    }
+
+    fun open(channel: SubscribedChannel) {
+        this.channel = OpenChannel(youtube, viewModelScope, channel.channel, channel.name, channel.picture)
+    }
+
+    fun closeChannel() {
+        channel = null
     }
 
     /** The ones left just now stay, so a tap by mistake can be taken back. */

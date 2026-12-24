@@ -80,6 +80,10 @@ class Playback(private val app: Remora) : Player.Listener {
     /** Unknown until storage has answered. */
     var shelves by mutableStateOf<Set<Shelf>?>(null)
         private set
+    var subscribed by mutableStateOf<Boolean?>(null)
+        private set
+    var channel by mutableStateOf<OpenChannel?>(null)
+        private set
     var error by mutableStateOf<Message?>(null)
         private set
     private var offline = false
@@ -169,6 +173,8 @@ class Playback(private val app: Remora) : Player.Listener {
         aboutError = null
         dislikes = null
         shelves = null
+        subscribed = null
+        channel = null
         error = null
         refusedAt = -1
         player.stop()
@@ -179,12 +185,15 @@ class Playback(private val app: Remora) : Player.Listener {
         id?.let(::load)
     }
 
-    suspend fun subscribed(video: Video) = withContext(storage) { app.storage.subscriptions().contains(video.channel) }
+    fun subscribe(on: Boolean) {
+        val video = video ?: return
+        subscribed = on
+        scope.launch(storage) { app.storage.subscriptions().subscribe(video.channel, video.author, on) }
+    }
 
-    fun subscribe(video: Video, on: Boolean) = scope.launch(storage) {
-        val now = System.currentTimeMillis()
-        if (on) app.storage.subscriptions().subscribe(Subscription(video.channel, video.author, now))
-        else app.storage.subscriptions().leave(video.channel, now)
+    fun openChannel() {
+        val video = video ?: return
+        if (channel == null) channel = OpenChannel(youtube, scope, video.channel, video.author, about?.avatar, about?.subscribers)
     }
 
     fun tap(shelf: Shelf) {
@@ -220,6 +229,7 @@ class Playback(private val app: Remora) : Player.Listener {
                 val position = if (player.mediaItemCount == 0) 0 else player.currentPosition
                 player.setMediaSource(source(id, loaded).createMediaSource(manifest, item), position)
                 player.prepare()
+                if (subscribed == null) subscribed = withContext(storage) { app.storage.subscriptions().contains(loaded.channel) }
                 if (shelves == null) shelves = withContext(storage) { app.storage.library().shelves(id).toSet() }
             } catch (e: Unplayable) {
                 offline = false

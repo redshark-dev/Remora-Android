@@ -43,7 +43,9 @@ internal fun channelIn(response: String): Channel {
         val id = video["contentId"]?.jsonPrimitive?.content ?: return@mapNotNull null
         video.find("thumbnailBadgeViewModel")?.get("text")?.let { id to it.jsonPrimitive.content }
     }.toMap()
-    // The size asked for stands in the link, and the answer only offers 900 pixels.
-    val picture = answer.find("avatar")?.let { json.decodeFromJsonElement<Thumbnails>(it).largest }?.replace(Regex("=s\\d+-"), "=s176-")
+    val picture = answer.find("avatar")?.let { json.decodeFromJsonElement<Thumbnails>(it).largest }?.let(::avatar)
     return Channel(picture, lengths)
 }
+
+/** The size asked for stands in the link, and no answer offers a fitting one. */
+internal fun avatar(link: String) = link.replace(Regex("=s\\d+-"), "=s176-")

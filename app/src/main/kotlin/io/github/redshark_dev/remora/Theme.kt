@@ -85,9 +85,9 @@ private val light = Colours(Color.White, Color(0xFFF0F0F0), Color(0xFFC8C8C8), C
 fun systemColours() = if (isSystemInDarkTheme()) dark else light
 
 /** The grey shape of a button, lower than its touch area. */
-fun Modifier.pill() = drawBehind {
+fun Modifier.pill(colour: Color = raised) = drawBehind {
     val pill = Size(size.width, 36.dp.toPx())
-    drawRoundRect(raised, Offset(0f, (size.height - pill.height) / 2), pill, CornerRadius(pill.height / 2))
+    drawRoundRect(colour, Offset(0f, (size.height - pill.height) / 2), pill, CornerRadius(pill.height / 2))
 }
 
 /** Whatever is pressed gives way under the finger. */

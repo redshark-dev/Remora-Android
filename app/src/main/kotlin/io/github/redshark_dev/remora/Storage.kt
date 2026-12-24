@@ -63,9 +63,11 @@ interface Subscriptions {
     fun rejoin(channel: String)
 
     @Transaction
-    fun subscribe(subscription: Subscription) {
-        add(subscription)
-        rejoin(subscription.channel)
+    fun subscribe(channel: String, name: String, on: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!on) return leave(channel, now)
+        add(Subscription(channel, name, now))
+        rejoin(channel)
     }
 
     @Query("DELETE FROM subscription WHERE left_at < :until")

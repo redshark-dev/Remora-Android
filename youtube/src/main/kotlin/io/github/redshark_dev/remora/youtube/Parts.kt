@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 
 @Serializable
 internal class Thumbnails(private val thumbnails: List<Thumbnail> = emptyList()) {
+    val smallest get() = thumbnails.minByOrNull { it.width }?.url
     val largest get() = thumbnails.maxByOrNull { it.width }?.url
 
     @Serializable

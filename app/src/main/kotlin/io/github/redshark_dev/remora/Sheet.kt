@@ -37,21 +37,25 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-enum class Page { Description, Chapters }
+enum class Page { Description, Chapters, Channel }
 
 /** Follows the finger once its content has reached the top. */
-class Sheet(private val scope: CoroutineScope) : NestedScrollConnection {
-    var open by mutableStateOf(false)
+class Sheet(private val scope: CoroutineScope, opened: Boolean = false) : NestedScrollConnection {
+    var open by mutableStateOf(opened)
         private set
     var page by mutableStateOf(Page.Description)
         private set
@@ -60,49 +64,56 @@ class Sheet(private val scope: CoroutineScope) : NestedScrollConnection {
     var beside by mutableStateOf(false)
         private set
     var extent = 0
-    var hidden by mutableFloatStateOf(1f)
+
+    /** How far it can be pulled up beyond its own height. */
+    var above = 0
+
+    /** 1 is closed, 0 open, and below that it is pulled up. */
+    var hidden by mutableFloatStateOf(if (opened) 0f else 1f)
         private set
     val visible by derivedStateOf { open || hidden < 1 }
+    private val top get() = if (above == 0) 0f else -above.toFloat() / extent
     private var settling: Job? = null
 
     fun show(page: Page = this.page, beside: Boolean = false) {
         this.page = page
         this.beside = beside
-        settle(true)
+        settle(0f)
     }
 
-    fun close() = settle(false)
+    fun close() = settle(1f)
 
-    private fun settle(open: Boolean, speed: Float = 0f) {
-        this.open = open
+    private fun settle(to: Float, speed: Float = 0f) {
+        open = to < 1
         settling?.cancel()
         settling = scope.launch {
             // The frame that lays out a new sheet takes long, and a slide that already runs would skip its start.
             if (hidden == 1f) withFrameNanos {}
-            animate(hidden, if (open) 0f else 1f, speed, spring(stiffness = 400f, visibilityThreshold = 0.001f)) { it, _ -> hidden = it.coerceIn(0f, 1f) }
+            animate(hidden, to, speed, spring(stiffness = 400f, visibilityThreshold = 0.001f)) { it, _ -> hidden = it.coerceIn(top, 1f) }
         }
     }
 
     fun drag(by: Float): Float {
         settling?.cancel()
         val before = hidden
-        hidden = (before + by / extent).coerceIn(0f, 1f)
+        hidden = (before + by / extent).coerceIn(top, 1f)
         return (hidden - before) * extent
     }
 
     fun release(velocity: Float) {
         val speed = velocity / extent
-        settle(hidden + speed * 0.2f < 0.5f, speed)
+        val aim = hidden + speed * 0.2f
+        settle(listOf(0f, top, 1f).minBy { abs(it - aim) }, speed)
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource) =
-        if (source == NestedScrollSource.UserInput && hidden > 0) Offset(0f, drag(available.y)) else Offset.Zero
+        if (source == NestedScrollSource.UserInput && hidden != 0f && hidden != top) Offset(0f, drag(available.y)) else Offset.Zero
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
-        if (source == NestedScrollSource.UserInput && available.y > 0) Offset(0f, drag(available.y)) else Offset.Zero
+        if (source == NestedScrollSource.UserInput) Offset(0f, drag(available.y)) else Offset.Zero
 
     override suspend fun onPreFling(available: Velocity): Velocity {
-        if (hidden == 0f) return Velocity.Zero
+        if (hidden == 0f || hidden == top) return Velocity.Zero
         release(available.y)
         return available
     }
@@ -114,7 +125,7 @@ fun SheetFrame(sheet: Sheet, name: String, bottom: Dp, modifier: Modifier, pill:
     SheetFrame(sheet, name, modifier, onSheet, { Bar(onSheet, R.drawable.ic_close, R.string.close, sheet::close, Modifier.padding(bottom = bottom), pill) }) { content(bottom + UNDER_BAR) }
 
 @Composable
-fun SheetFrame(sheet: Sheet, name: String, modifier: Modifier, colours: Colours, bar: @Composable BoxScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+fun SheetFrame(sheet: Sheet, name: String, modifier: Modifier, colours: Colours, bar: @Composable BoxScope.() -> Unit = {}, above: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) {
     val moved = if (sheet.beside) {
         Modifier
             .onSizeChanged { sheet.extent = it.width }
@@ -127,7 +138,13 @@ fun SheetFrame(sheet: Sheet, name: String, modifier: Modifier, colours: Colours,
         Modifier
             .fillMaxWidth()
             .onSizeChanged { sheet.extent = it.height }
-            .graphicsLayer { translationY = sheet.hidden * size.height }
+            .layout { measurable, constraints ->
+                sheet.above = above.roundToPx()
+                val up = (-sheet.hidden * sheet.extent).roundToInt().coerceAtLeast(0)
+                val placed = measurable.measure(constraints.offset(vertical = up))
+                layout(placed.width, placed.height - up) { placed.place(0, -up) }
+            }
+            .graphicsLayer { translationY = sheet.hidden.coerceAtLeast(0f) * size.height }
             .background(colours.background, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
             .nestedScroll(sheet)
             .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)

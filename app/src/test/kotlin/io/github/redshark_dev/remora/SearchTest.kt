@@ -22,7 +22,7 @@ import kotlinx.coroutines.test.setMain
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchTest {
     private var answer: (String) -> String = { throw IOException() }
-    private val search = Search(youtube { answer(it) })
+    private val search by lazy { Search(youtube { answer(it) }) }
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -56,11 +56,11 @@ class SearchTest {
         search.search("quick")
         val quick = search.viewModelScope.coroutineContext.job.children.last()
         runBlocking { quick.join() }
-        assertEquals(listOf("fast"), search.videos.map { it.id })
+        assertEquals(listOf("fast"), search.results.videos.map { it.id })
         release.countDown()
         finish()
-        assertEquals(listOf("fast"), search.videos.map { it.id })
-        assertEquals(Search.Rest.End, search.rest)
+        assertEquals(listOf("fast"), search.results.videos.map { it.id })
+        assertEquals(Feed.Rest.End, search.results.rest)
     }
 
     @Test
@@ -70,19 +70,19 @@ class SearchTest {
         finish()
 
         answer = { throw IOException() }
-        search.more(assertIs<Search.Rest.More>(search.rest))
+        search.results.more(assertIs<Feed.Rest.More>(search.results.rest))
         finish()
-        val failed = assertIs<Search.Rest.Failed>(search.rest)
-        assertEquals(listOf("a", "b"), search.videos.map { it.id })
+        val failed = assertIs<Feed.Rest.Failed>(search.results.rest)
+        assertEquals(listOf("a", "b"), search.results.videos.map { it.id })
 
         answer = { request ->
             assertEquals(true, """"continuation":"2"""" in request)
             """{"continuationContents":{"itemSectionContinuation":${section("b", "c")}}}"""
         }
-        search.retry(failed)
+        search.results.retry(failed)
         finish()
-        assertEquals(listOf("a", "b", "c"), search.videos.map { it.id })
-        assertEquals(Search.Rest.End, search.rest)
+        assertEquals(listOf("a", "b", "c"), search.results.videos.map { it.id })
+        assertEquals(Feed.Rest.End, search.results.rest)
     }
 
     @Test
@@ -90,7 +90,7 @@ class SearchTest {
         answer = { "{}" }
         search.search("q")
         finish()
-        assertEquals(R.string.search_failed, assertIs<Search.Rest.Failed>(search.rest).reason)
+        assertEquals(R.string.search_failed, assertIs<Feed.Rest.Failed>(search.results.rest).reason)
     }
 
     private fun finish() = runBlocking { search.viewModelScope.coroutineContext.job.children.toList().joinAll() }

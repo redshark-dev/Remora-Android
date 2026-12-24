@@ -36,7 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -89,7 +92,7 @@ fun ChannelsRow(channels: Channels, colours: Colours, scrolled: Boolean, modifie
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy((-12).dp)) {
                 channels.pictured.forEach {
-                    Picture(it, 40.dp, colours, Modifier.drawBehind { drawCircle(lerp(colours.background, colours.fill, fill())) }.padding(RING))
+                    Picture(it.name, it.picture, 40.dp, colours, Modifier.drawBehind { drawCircle(lerp(colours.background, colours.fill, fill())) }.padding(RING))
                 }
             }
             BasicText(pluralStringResource(R.plurals.channels, channels.subscribed, channels.subscribed), style = titleType.copy(colours.text), maxLines = 1)
@@ -107,15 +110,15 @@ fun ChannelsRow(channels: Channels, colours: Colours, scrolled: Boolean, modifie
 private val RING = 2.dp
 
 @Composable
-private fun Picture(channel: SubscribedChannel, size: Dp, colours: Colours, modifier: Modifier = Modifier) =
+fun Picture(name: String, link: String?, size: Dp, colours: Colours, modifier: Modifier = Modifier) =
     Box(modifier.size(size).clip(CircleShape).background(colours.fill), Alignment.Center) {
-        if (channel.picture == null) BasicText(channel.name.take(1).uppercase(), style = buttonType.copy(colours.secondary), modifier = Modifier.clearAndSetSemantics {})
-        else AsyncImage(channel.picture, null, Modifier.fillMaxSize())
+        if (link == null) BasicText(name.take(1).uppercase(), style = buttonType.copy(colours.secondary), modifier = Modifier.clearAndSetSemantics {})
+        else AsyncImage(link, null, Modifier.fillMaxSize())
     }
 
 /** The bar of the screen stands over it, so it has none itself. */
 @Composable
-fun BoxScope.ChannelSheet(news: News, channels: Channels, sheet: Sheet, colours: Colours, edges: PaddingValues) {
+fun BoxScope.ChannelSheet(news: News, channels: Channels, sheet: Sheet, colours: Colours, edges: PaddingValues, open: (SubscribedChannel) -> Unit) {
     val field = rememberTextFieldState()
     val list = rememberLazyListState()
     val focus = LocalFocusManager.current
@@ -131,10 +134,7 @@ fun BoxScope.ChannelSheet(news: News, channels: Channels, sheet: Sheet, colours:
         }
     }
     LaunchedEffect(sheet.open) { if (!sheet.open) focus.clearFocus() }
-    Box(
-        Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.6f * (1 - sheet.hidden)) }
-            .pointerInput(sheet) { detectTapGestures { sheet.close() } },
-    )
+    Scrim(sheet)
     val name = pluralStringResource(R.plurals.channels, channels.subscribed, channels.subscribed)
     SheetFrame(
         sheet,
@@ -147,25 +147,42 @@ fun BoxScope.ChannelSheet(news: News, channels: Channels, sheet: Sheet, colours:
             SearchField(field, colours, {}, focus::clearFocus)
         }
         LazyColumn(state = list, contentPadding = PaddingValues(top = 8.dp, bottom = edges.calculateBottomPadding())) {
-            items(found, { it.channel }) { Channel(it, news, colours) }
+            items(found, { it.channel }) {
+                Channel(it, news, colours) {
+                    focus.clearFocus()
+                    open(it)
+                }
+            }
         }
     }
 }
 
+/** Leaves out what an open sheet covers from [top] on, except behind its round corners. */
+fun Modifier.under(sheet: Sheet, top: Dp) = drawWithContent {
+    clipRect(bottom = if (sheet.hidden > 0) size.height else (top + 16.dp).toPx()) { this@drawWithContent.drawContent() }
+}
+
+/** Darkens what lies below a sheet and closes it. Above [top] another one does so already. */
 @Composable
-private fun Channel(channel: SubscribedChannel, news: News, colours: Colours) {
-    val on = news.subscribed(channel)
+fun Scrim(sheet: Sheet, top: Dp = 0.dp) = Box(
+    Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, Offset(0f, top.toPx()), alpha = 0.6f * (1 - sheet.hidden)) }
+        .pointerInput(sheet) { detectTapGestures { sheet.close() } },
+)
+
+@Composable
+private fun Channel(channel: SubscribedChannel, news: News, colours: Colours, open: () -> Unit) {
+    val on = news.subscribed(channel.channel, channel)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
+        Modifier.clickable(role = Role.Button, onClick = open).fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
-        Picture(channel, 40.dp, colours)
+        Picture(channel.name, channel.picture, 40.dp, colours)
         Column(Modifier.weight(1f)) {
             BasicText(channel.name, style = bodyType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
             if (channel.channel in news.failed) BasicText(stringResource(R.string.videos_failed), style = metaType.copy(colours.secondary), maxLines = 1)
         }
         val label = stringResource(if (on) R.string.unsubscribe_from else R.string.subscribe_to, channel.name)
-        SubscribeButton(on, label, colours) { news.subscribe(channel.channel, !on) }
+        SubscribeButton(on, label, colours) { news.subscribe(channel.channel, channel.name, !on) }
     }
 }

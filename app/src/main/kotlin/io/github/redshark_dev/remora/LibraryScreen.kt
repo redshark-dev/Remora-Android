@@ -8,9 +8,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -19,10 +22,13 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -53,8 +59,11 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
         leave()
     }
     val channels by news.channels.collectAsState(null)
-    val sheet = remember { Sheet(scope) }
+    val sheet = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it) })) { Sheet(scope) }
+    val page = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it && news.channel != null) })) { Sheet(scope) }
     val lists = shelves.map { (shelf) -> if (shelf == null) news.list else rememberLazyGridState() }
+    val safe = WindowInsets.safeDrawing.asPaddingValues()
+    val top = safe.calculateTopPadding() + 8.dp
     BackHandler(onBack = ::close)
     BackHandler(sheet.open, sheet::close)
     Screen(
@@ -73,10 +82,10 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
                 shelves.forEachIndexed { index, (_, icon, name) ->
                     Box(
                         Modifier.weight(1f).fillMaxHeight().selectable(index == pager.targetPage, role = Role.Tab) {
-                            val top = index == pager.targetPage && !sheet.open
+                            val again = index == pager.targetPage && !sheet.open
                             sheet.close()
                             scope.launch {
-                                if (top) lists[index].animateScrollToItem(0)
+                                if (again) lists[index].animateScrollToItem(0)
                                 else pager.animateScrollToPage(index, animationSpec = spring(stiffness = 500f))
                             }
                         },
@@ -85,6 +94,7 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
                 }
             }
         },
+        Modifier.under(page, top),
     ) { edges ->
         val all = kept ?: return@Screen
         HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
@@ -101,7 +111,28 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
                 }
             }
         }
-        channels?.let { if (sheet.visible) ChannelSheet(news, it, sheet, colours, edges) }
+        channels?.let { if (sheet.visible) ChannelSheet(news, it, sheet, colours, edges) { channel ->
+                news.open(channel)
+                page.show()
+            }
+        }
+    }
+    val channel = news.channel ?: return
+    LaunchedEffect(page.visible) { if (!page.visible) news.closeChannel() }
+    BackHandler(page.open, page::close)
+    Box(Modifier.fillMaxSize()) {
+        Scrim(page, top)
+        val stored = remember(channels, channel) { channels?.all?.find { it.channel == channel.id } }
+        ChannelPage(
+            channel,
+            news.subscribed(channel.id, stored),
+            { news.subscribe(channel.id, channel.name, it) },
+            page,
+            colours,
+            safe.calculateBottomPadding(),
+            Modifier.align(Alignment.BottomCenter).padding(top = top).fillMaxHeight(),
+            open = open,
+        )
     }
 }
 

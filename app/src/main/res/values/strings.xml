@@ -19,6 +19,12 @@
     <string name="time">%1$s / %2$s</string>
     <string name="subscribe">Subscribe</string>
     <string name="subscribed">Subscribed</string>
+    <string name="channel">Channel</string>
+    <string name="order">Order</string>
+    <string name="latest">Latest</string>
+    <string name="popular">Popular</string>
+    <string name="oldest">Oldest</string>
+    <string name="live">Live</string>
     <string name="description">Description</string>
     <string name="pull_to_zoom">Pull up to zoom</string>
     <string name="zoomed">%1$d× zoom</string>
