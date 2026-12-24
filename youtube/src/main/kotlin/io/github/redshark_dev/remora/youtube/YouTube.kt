@@ -62,7 +62,7 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
         ::firstToAnswer,
     )
 
-    fun about(id: String) = aboutIn(post("next", null, ABOUT_FIELDS) { put("videoId", id) })
+    fun about(id: String) = aboutIn(post("next", null, ABOUT_FIELDS, WEB) { put("videoId", id) })
 
     /** YouTube keeps this number to itself, so Return YouTube Dislike estimates it. */
     fun dislikes(id: String) = dislikesIn(answer("https://returnyoutubedislikeapi.com/votes?videoId=$id"))

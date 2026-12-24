@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,12 +23,21 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -37,15 +47,21 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withAnnotation
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.About
 import io.github.redshark_dev.remora.youtube.Video
@@ -65,6 +81,7 @@ fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, bottom: Dp,
         BasicText(video.title, Modifier.padding(16.dp, 12.dp), titleStyle)
         val about = playback.about
         val lines = remember(about) { about?.let { lines(playback, video, it) }.orEmpty() }
+        val logos = remember(about) { about?.description.orEmpty().mapNotNull { it.logo }.distinct().associateWith(::logo) }
         LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, end)) {
             item { Numbers(about, playback.dislikes) }
             val error = playback.aboutError
@@ -72,7 +89,7 @@ fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, bottom: Dp,
                 ShowAtTop(error)
                 Box(Modifier.fillMaxWidth(), Alignment.Center) { Retry(bodyType.copy(dark.text), playback::loadAbout) }
             }
-            items(lines) { BasicText(it, style = descriptionStyle) }
+            items(lines) { Line(it, logos) }
             item {
                 Row(
                     Modifier.padding(top = 16.dp).fillMaxWidth().background(raised, RoundedCornerShape(12.dp)).padding(12.dp),
@@ -145,6 +162,32 @@ private fun RowScope.Action(name: Int, modifier: Modifier, icon: @Composable () 
     BasicText(stringResource(name), style = actionStyle, maxLines = 1)
 }
 
+private const val CHIP = "chip"
+private const val SPACE = '\u00A0'
+
+private fun logo(url: String) = InlineTextContent(Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
+    AsyncImage(url, null, Modifier.fillMaxSize())
+}
+
+@Composable
+private fun Line(text: AnnotatedString, logos: Map<String, InlineTextContent>) {
+    val chips = remember(text) { text.getStringAnnotations(CHIP, 0, text.length) }
+    if (chips.isEmpty()) return BasicText(text, style = descriptionStyle)
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val ground = Modifier.drawBehind {
+        val shown = layout ?: return@drawBehind
+        val gap = 1.dp.toPx()
+        for (chip in chips) for (line in shown.getLineForOffset(chip.start)..shown.getLineForOffset(chip.end - 1)) {
+            val first = shown.getBoundingBox(maxOf(chip.start, shown.getLineStart(line)))
+            val last = shown.getBoundingBox(minOf(chip.end, shown.getLineEnd(line, visibleEnd = true)) - 1)
+            val left = minOf(first.left, last.left)
+            val top = shown.getLineTop(line) + gap
+            drawRoundRect(raised, Offset(left, top), Size(maxOf(first.right, last.right) - left, shown.getLineBottom(line) - gap - top), CornerRadius(8.dp.toPx()))
+        }
+    }
+    BasicText(text, ground, descriptionStyle, onTextLayout = { layout = it }, inlineContent = logos)
+}
+
 /** 1 text per line, so a long description only builds what is on the screen. */
 private fun lines(playback: Playback, video: Video, about: About): List<AnnotatedString> {
     val text = buildAnnotatedString {
@@ -152,7 +195,15 @@ private fun lines(playback: Playback, video: Video, about: About): List<Annotate
             val link = passage.url?.let { LinkAnnotation.Url(it, linkStyles) }
                 ?: passage.video?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> playback.open(it) } }
                 ?: passage.second?.takeIf { it < video.seconds }?.let { LinkAnnotation.Clickable(passage.text, linkStyles) { _ -> playback.player.seekTo(it * 1_000L) } }
-            if (link == null) append(passage.text) else withLink(link) { append(passage.text) }
+            if (link == null) append(passage.text)
+            else withLink(link) {
+                val logo = passage.logo ?: return@withLink append(passage.text)
+                withAnnotation(CHIP, "") {
+                    append(SPACE)
+                    appendInlineContent(logo, passage.url?.toUri()?.host ?: "youtube.com")
+                    append("$SPACE${passage.text}$SPACE")
+                }
+            }
         }
     }
     if (text.isEmpty()) return emptyList()

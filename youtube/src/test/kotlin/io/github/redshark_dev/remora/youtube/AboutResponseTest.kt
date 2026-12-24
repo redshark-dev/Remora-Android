@@ -6,18 +6,26 @@ import kotlin.test.assertEquals
 class AboutResponseTest {
     @Test
     fun `reads what YouTube shows around a video`() {
+        val text = "0:00 Intro\n(1:02:05) end\nOutro 2:00:00\n12:75 no\nToday at 10:00 we met\nHeute um 10:00 Uhr\n8:30 pm start\n😀: "
+        val shown = listOf("https://studio.b...", "\u00A0\u00A0/\u00A0mrbeast\u00A0\u00A0", "\u00A0\u00A0\u00A0/\u00A0@mrbeast\u00A0\u00A0", "\u00A0\u00A0\u00A0•\u00A0A - B\u00A0\u00A0", "#blender")
+        val targets = listOf(
+            """"urlEndpoint":{"url":"https://www.youtube.com/redirect?event=video_description&q=https%3A%2F%2Fstudio.blender.org%2F&v=a"}""",
+            """"urlEndpoint":{"url":"https://www.instagram.com/mrbeast"}""",
+            """"browseEndpoint":{"browseId":"UCX6"}""",
+            """"watchEndpoint":{"videoId":"9bZkp7q19f0"}""",
+            """"browseEndpoint":{"browseId":"FEhashtag"}""",
+        )
+        var end = text.length
+        val links = shown.zip(targets) { link, target -> link(end, link.length, target).also { end += link.length } }
+        val start = text.length + shown[0].length
+        val logos = listOf(logo(start + 1, "instagram"), logo(start + shown[1].length + 2, "youtube"), logo(start + shown[1].length + shown[2].length + 2, "youtube"))
         val about = aboutIn(
             answer(
-                """{"itemSectionRenderer":{"contents":[{"videoMetadataRenderer":{
-                "dateText":{"runs":[{"text":"12 years ago"}]},"shortViewCountText":{"runs":[{"text":"23M views"}]},
-                "owner":{"videoOwnerRenderer":{"thumbnail":{"thumbnails":[{"url":"https://yt3.ggpht.com/a=s48","width":48,"height":48},
-                  {"url":"https://yt3.ggpht.com/a=s176","width":176,"height":176}]},
-                  "subscriberCountText":{"runs":[{"text":"1.26M subscribers"}]}}},
-                "likeButton":{"likeButtonRenderer":{"likeCountText":{"runs":[{"text":"111K"}]}}},
-                "description":{"runs":[{"text":"0:00 Intro\n(1:02:05) end\nOutro 2:00:00\n12:75 no\nToday at 10:00 we met\nHeute um 10:00 Uhr\n8:30 pm start\nMore: "},
-                  {"text":"https://studio.b...","navigationEndpoint":{"urlEndpoint":{"url":"https://studio.blender.org/"}}},
-                  {"text":"https://youtu.be/9bZkp7q19f0","navigationEndpoint":{"watchEndpoint":{"videoId":"9bZkp7q19f0"}}},
-                  {"text":"#blender","navigationEndpoint":{}}]}}}]}}""",
+                """"viewCount":{"videoViewCountRenderer":{"shortViewCount":{"simpleText":"23M views"}}},"relativeDateText":{"simpleText":"12 years ago"},
+                "dateText":{"simpleText":"Nov 10, 2014"},"videoActions":${likes("111K")}""",
+                """"owner":{"videoOwnerRenderer":{"thumbnail":{"thumbnails":[{"url":"https://yt3.ggpht.com/a=s48","width":48,"height":48},
+                  {"url":"https://yt3.ggpht.com/a=s176","width":176,"height":176}]},"subscriberCountText":{"simpleText":"1.26M subscribers"}}},
+                ${description(text + shown.joinToString(""), listOf(link(0, 4, """"watchEndpoint":{"videoId":"this"}""")) + links, logos)}""",
             ),
         )
         assertEquals(
@@ -26,31 +34,38 @@ class AboutResponseTest {
         )
         assertEquals(
             listOf(
-                listOf("0:00", null, null, 0),
-                listOf(" Intro\n(", null, null, null),
-                listOf("1:02:05", null, null, 3725),
-                listOf(") end\nOutro ", null, null, null),
-                listOf("2:00:00", null, null, 7200),
-                listOf("\n12:75 no\nToday at 10:00 we met\nHeute um 10:00 Uhr\n8:30 pm start\nMore: ", null, null, null),
-                listOf("https://studio.b...", "https://studio.blender.org/", null, null),
-                listOf("https://youtu.be/9bZkp7q19f0", null, "9bZkp7q19f0", null),
-                listOf("#blender", null, null, null),
+                listOf("0:00", null, null, 0, null),
+                listOf(" Intro\n(", null, null, null, null),
+                listOf("1:02:05", null, null, 3725, null),
+                listOf(") end\nOutro ", null, null, null, null),
+                listOf("2:00:00", null, null, 7200, null),
+                listOf("\n12:75 no\nToday at 10:00 we met\nHeute um 10:00 Uhr\n8:30 pm start\n😀: ", null, null, null, null),
+                listOf("https://studio.b...", "https://studio.blender.org/", null, null, null),
+                listOf("mrbeast", "https://www.instagram.com/mrbeast", null, null, "instagram"),
+                listOf("@mrbeast", "https://www.youtube.com/channel/UCX6", null, null, "youtube"),
+                listOf("A - B", null, "9bZkp7q19f0", null, "youtube"),
+                listOf("#blender", null, null, null, null),
             ),
-            about.description.map { listOf(it.text, it.url, it.video, it.second) },
+            about.description.map { listOf(it.text, it.url, it.video, it.second, it.logo) },
         )
     }
 
     @Test
     fun `leaves out what YouTube does not know`() {
-        val about = aboutIn(answer(""))
-        assertEquals(listOf(null, null, null, null, null), listOf(about.avatar, about.subscribers, about.likes, about.views, about.age))
-        assertEquals(emptyList(), about.description)
+        fun numbers(about: About) = listOf(about.avatar, about.subscribers, about.likes, about.views, about.age)
+        val nothing = aboutIn(answer("", ""))
+        assertEquals(listOf(null, null, null, null, null), numbers(nothing))
+        assertEquals(emptyList(), nothing.description)
+        val live = aboutIn(answer(""""dateText":{"simpleText":"Started streaming 3 hours ago"},"videoActions":${likes("Like")}""", ""))
+        assertEquals(listOf(null, null, null, null, "3 hours ago"), numbers(live))
+        val billions = aboutIn(answer(""""viewCount":{"videoViewCountRenderer":{"extraShortViewCount":{"simpleText":"6.1B"}}}""", ""))
+        assertEquals("6.1B views", billions.views)
     }
 
     @Test
     fun `reads chapters from the description`() {
         fun chapters(vararg lines: String) = aboutIn(
-            answer("""{"videoMetadataRenderer":{"description":{"runs":[{"text":"${lines.joinToString("\\n")}"}]}}}"""),
+            answer("", description(lines.joinToString("\n"))),
         ).chapters.map { it.second to it.title }
 
         assertEquals(
@@ -62,7 +77,19 @@ class AboutResponseTest {
         assertEquals(emptyList(), chapters("0:00", "1:00", "2:00"))
     }
 
-    private fun answer(section: String) =
-        """{"contents":{"singleColumnWatchNextResults":{"results":{"watchNextTabbedResultsRenderer":{"tabs":[
-        {"tabRenderer":{"content":{"sectionListRenderer":{"contents":[$section]}}}},{"tabRenderer":{"content":{"sectionListRenderer":{}}}}]}}}}}"""
+    private fun link(start: Int, length: Int, target: String) = """{"startIndex":$start,"length":$length,"onTap":{"innertubeCommand":{$target}}}"""
+
+    private fun logo(start: Int, url: String) =
+        """{"startIndex":$start,"length":0,"element":{"type":{"imageType":{"image":{"sources":[{"url":"$url"}]}}}}}"""
+
+    private fun description(text: String, links: List<String> = emptyList(), logos: List<String> = emptyList()) =
+        """"attributedDescription":{"content":"${text.replace("\n", "\\n")}","commandRuns":$links,"attachmentRuns":$logos}"""
+
+    private fun likes(title: String) =
+        """{"menuRenderer":{"topLevelButtons":[{"segmentedLikeDislikeButtonViewModel":{"likeButtonViewModel":{"likeButtonViewModel":{
+        "toggleButtonViewModel":{"toggleButtonViewModel":{"defaultButtonViewModel":{"buttonViewModel":{"title":"$title"}}}}}}}},{}]}}"""
+
+    private fun answer(primary: String, secondary: String) =
+        """{"contents":{"twoColumnWatchNextResults":{"results":{"results":{"contents":[
+        {"videoPrimaryInfoRenderer":{$primary}},{"videoSecondaryInfoRenderer":{$secondary}},{}]}}}}}"""
 }
