@@ -66,7 +66,7 @@ import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.About
 import io.github.redshark_dev.remora.youtube.Video
-import io.github.redshark_dev.remora.youtube.leadsToChannel
+import io.github.redshark_dev.remora.youtube.mayLeadToChannel
 import kotlinx.coroutines.launch
 
 private val noteStyle = textType.copy(dark.secondary)
@@ -208,7 +208,7 @@ private fun lines(
     val text = buildAnnotatedString {
         for (passage in about.description) {
             val name = passage.text.substringAfterLast('/').removePrefix("@")
-            val link = passage.url?.let { address -> LinkAnnotation.Url(address, linkStyles, if (leadsToChannel(address)) { _ -> openAddress(address, name) } else null) }
+            val link = passage.url?.let { address -> LinkAnnotation.Url(address, linkStyles, if (mayLeadToChannel(address)) { _ -> openAddress(address, name) } else null) }
                 ?: passage.video?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> playback.open(it) } }
                 ?: passage.channel?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> openChannel(it, name) } }
                 ?: passage.second?.takeIf { it < video.seconds }?.let { LinkAnnotation.Clickable(passage.text, linkStyles) { _ -> playback.player.seekTo(it * 1_000L) } }
