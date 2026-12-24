@@ -73,6 +73,16 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
 
     fun moreResults(token: String) = searchPageIn(post("search", null) { put("continuation", token) })
 
+    fun uploads(channel: String) = uploadsIn(answer("https://www.youtube.com/feeds/videos.xml?channel_id=$channel"))
+
+    /** How long the last 30 videos of a channel are. Shorts and past live streams are missing. */
+    fun lengths(channel: String) = lengthsIn(
+        post("browse", null, LENGTH_FIELDS, WEB) {
+            put("browseId", channel)
+            put("params", VIDEOS_TAB)
+        },
+    )
+
     fun suggestions(text: String): List<String> {
         val query = URLEncoder.encode(text, Charsets.UTF_8)
         return suggestionsIn(answer("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=en&oe=utf-8&q=$query"))
@@ -100,12 +110,17 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
         endpoint: String,
         visitor: String?,
         fields: String? = null,
+        client: Client = VISION,
         body: JsonObjectBuilder.() -> Unit = {},
     ): String {
         val request = buildJsonObject {
             putJsonObject("context") {
                 putJsonObject("client") {
-                    CLIENT.forEach { (key, value) -> put(key, value) }
+                    put("clientName", client.name)
+                    put("clientVersion", client.version)
+                    put("hl", "en")
+                    put("gl", "US")
+                    client.device.forEach { (key, value) -> put(key, value) }
                     visitor?.let { put("visitorData", it) }
                 }
             }
@@ -114,8 +129,8 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
         return answer("https://www.youtube.com/youtubei/v1/$endpoint?prettyPrint=false") {
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("X-YouTube-Client-Name", "101")
-            setRequestProperty("X-YouTube-Client-Version", "1.02")
+            setRequestProperty("X-YouTube-Client-Name", client.number)
+            setRequestProperty("X-YouTube-Client-Version", client.version)
             visitor?.let { setRequestProperty("X-Goog-Visitor-Id", it) }
             fields?.let { setRequestProperty("X-Goog-FieldMask", it) }
             outputStream.use { it.write(request.toString().toByteArray()) }
@@ -136,6 +151,8 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
         }
     }
 
+    private class Client(val number: String, val name: String, val version: String, val device: Map<String, String> = emptyMap())
+
     companion object {
         const val USER_AGENT =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
@@ -146,17 +163,17 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
         // The search filter "Type: Video", a protobuf in Base64.
         private const val VIDEOS_ONLY = "EgIQAQ=="
 
+        // The tab "Videos" of a channel, a protobuf in Base64.
+        private const val VIDEOS_TAB = "EgZ2aWRlb3PyBgQKAjoA"
+
         // The one client whose stream URLs need neither a token nor a signature. Values from Flow's
         // YouTubeClient.kt at e3c0725; other versions get fewer formats.
-        private val CLIENT = mapOf(
-            "clientName" to "VISIONOS",
-            "clientVersion" to "1.02",
-            "osName" to "visionOS",
-            "osVersion" to "26.5.23O471",
-            "deviceMake" to "Apple",
-            "deviceModel" to "RealityDevice17,1",
-            "hl" to "en",
-            "gl" to "US",
+        private val VISION = Client(
+            "101",
+            "VISIONOS",
+            "1.02",
+            mapOf("osName" to "visionOS", "osVersion" to "26.5.23O471", "deviceMake" to "Apple", "deviceModel" to "RealityDevice17,1"),
         )
+        private val WEB = Client("1", "WEB", "2.20261220.01.00")
     }
 }
