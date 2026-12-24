@@ -16,7 +16,7 @@ class SheetTest {
     fun `the list scrolls while the sheet rests, and the sheet moves while it is between 2 places`() {
         sheet.above = 48
         assertEquals(0f to -32f, drag(-32f))
-        assertEquals(-32f to -16f, drag(-32f))
+        assertEquals(-16f to 0f, drag(-32f))
         assertEquals(0f to 0f, drag(-32f))
         assertEquals(-0.375f, sheet.hidden)
         assertEquals(0f to 32f, drag(32f))
