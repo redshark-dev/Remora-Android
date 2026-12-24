@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 private val GAP = 56.dp
 
 @Composable
-fun NewVideos(news: News, channels: List<SubscribedChannel>, colours: Colours, bottom: Dp, overview: () -> Unit, open: (String) -> Unit) {
+fun NewVideos(news: News, channels: Channels, colours: Colours, bottom: Dp, overview: () -> Unit, open: (String) -> Unit) {
     val list = news.list
     var videos by remember { mutableStateOf<List<SearchResult>?>(null) }
     LaunchedEffect(news) {
@@ -70,20 +70,19 @@ fun NewVideos(news: News, channels: List<SubscribedChannel>, colours: Colours, b
     val scope = rememberCoroutineScope()
     val pull = remember(news, haptics, gap, scope) { Pull(news, haptics, gap, scope) }
     val shown = videos ?: return
-    val subscribed = remember(channels) { channels.filter { it.left == null } }
     Box(Modifier.fillMaxSize().nestedScroll(pull)) {
         Arc(pull, colours)
         Box(Modifier.graphicsLayer { translationY = pull.at }) {
             if (shown.isNotEmpty()) Videos(list, bottom) {
-                item("channels", { GridItemSpan(maxLineSpan) }, "channels") { ChannelsRow(subscribed, colours, overview) }
+                item("channels", { GridItemSpan(maxLineSpan) }, "channels") { ChannelsRow(channels, colours, overview) }
                 items(shown, { it.id }, contentType = { "video" }) { Result(it, colours, open) }
             }
             else {
                 if (news.loading) Waiting(colours)
-                else if (subscribed.isEmpty()) Empty(R.drawable.ic_new, R.string.no_subscriptions, colours)
+                else if (channels.subscribed == 0) Empty(R.drawable.ic_new, R.string.no_subscriptions, colours)
                 else if (news.failed.isNotEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Retry(bodyType.copy(colours.secondary), news::retry) }
                 else Empty(R.drawable.ic_new, R.string.no_videos, colours)
-                if (subscribed.isNotEmpty()) Box(Modifier.padding(16.dp, 8.dp)) { ChannelsRow(subscribed, colours, overview) }
+                if (channels.subscribed > 0) Box(Modifier.padding(16.dp, 8.dp)) { ChannelsRow(channels, colours, overview) }
             }
         }
     }

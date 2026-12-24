@@ -55,15 +55,15 @@ private const val SEARCH_FROM = 10
 
 /** The way to the overview. */
 @Composable
-fun ChannelsRow(channels: List<SubscribedChannel>, colours: Colours, open: () -> Unit) = Row(
+fun ChannelsRow(channels: Channels, colours: Colours, open: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).height(48.dp),
     Arrangement.spacedBy(12.dp),
     Alignment.CenterVertically,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
-        channels.asSequence().filter { it.picture != null }.take(3).toList().ifEmpty { channels.take(3) }.forEach { Picture(it, 32.dp, colours, Modifier.border(2.dp, colours.background, CircleShape).padding(OVERLAP)) }
+        channels.pictured.forEach { Picture(it, 32.dp, colours, Modifier.border(2.dp, colours.background, CircleShape).padding(OVERLAP)) }
     }
-    BasicText(pluralStringResource(R.plurals.channels, channels.size, channels.size), Modifier.weight(1f), buttonType.copy(colours.text), maxLines = 1)
+    BasicText(pluralStringResource(R.plurals.channels, channels.subscribed, channels.subscribed), Modifier.weight(1f), buttonType.copy(colours.text), maxLines = 1)
     Box(Modifier.graphicsLayer { rotationZ = -90f }) { Icon(R.drawable.ic_more, null, colours.secondary) }
 }
 
@@ -78,16 +78,19 @@ private fun Picture(channel: SubscribedChannel, size: Dp, colours: Colours, modi
 
 /** The bar of the screen stands over it, so it has none itself. */
 @Composable
-fun BoxScope.ChannelSheet(news: News, channels: List<SubscribedChannel>, sheet: Sheet, colours: Colours, bottom: Dp) {
+fun BoxScope.ChannelSheet(news: News, channels: Channels, sheet: Sheet, colours: Colours, bottom: Dp) {
     val field = rememberTextFieldState()
     val list = rememberLazyListState()
     val focus = LocalFocusManager.current
-    val searchable = channels.size >= SEARCH_FROM
-    var found by remember { mutableStateOf(channels) }
+    val searchable = channels.all.size >= SEARCH_FROM
+    var found by remember { mutableStateOf(channels.all) }
+    var query by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { news.forgetLeft() }
     LaunchedEffect(channels) {
         snapshotFlow { field.text.trim().toString() }.collectLatest { typed ->
-            found = if (typed.isEmpty()) channels else withContext(Dispatchers.Default) { channels.filter { it.name.contains(typed, ignoreCase = true) } }
+            found = if (typed.isEmpty()) channels.all else withContext(Dispatchers.Default) { channels.all.filter { it.name.contains(typed, ignoreCase = true) } }
+            if (typed != query) list.requestScrollToItem(0)
+            query = typed
         }
     }
     LaunchedEffect(sheet.open) { if (!sheet.open) focus.clearFocus() }
@@ -95,8 +98,7 @@ fun BoxScope.ChannelSheet(news: News, channels: List<SubscribedChannel>, sheet: 
         Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.6f * (1 - sheet.hidden)) }
             .pointerInput(sheet) { detectTapGestures { sheet.close() } },
     )
-    val subscribed = channels.count(news::subscribed)
-    val name = pluralStringResource(R.plurals.channels, subscribed, subscribed)
+    val name = pluralStringResource(R.plurals.channels, channels.subscribed, channels.subscribed)
     SheetFrame(
         sheet,
         name,

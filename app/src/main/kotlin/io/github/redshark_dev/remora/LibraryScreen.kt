@@ -96,7 +96,7 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
                 }
             }
         }
-        if (sheet.visible) ChannelSheet(news, channels.orEmpty(), sheet, colours, bottom)
+        channels?.let { if (sheet.visible) ChannelSheet(news, it, sheet, colours, bottom) }
     }
 }
 

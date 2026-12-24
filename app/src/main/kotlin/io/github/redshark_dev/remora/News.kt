@@ -24,6 +24,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.xml.sax.SAXException
 
+/** Counted once and off the main thread, because there may be thousands. [all] includes the ones just left. */
+class Channels(val all: List<SubscribedChannel>) {
+    val subscribed = all.count { it.left == null }
+    val pictured = all.asSequence().filter { it.left == null }.sortedBy { it.picture == null }.take(3).toList()
+}
+
 /** Loads the new videos of the subscribed channels into the storage. */
 class News(private val youtube: YouTube, private val subscriptions: Subscriptions) : ViewModel() {
     var loading by mutableStateOf(false)
@@ -39,7 +45,7 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
         val now = System.currentTimeMillis()
         all.map { SearchResult(it.video, it.title, it.name, age(now - it.published), it.length, thumbnail(it.video)) }
     }.flowOn(Dispatchers.Default)
-    val channels = subscriptions.channels().slowly().flowOn(Dispatchers.Default)
+    val channels = subscriptions.channels().slowly().map(::Channels).flowOn(Dispatchers.Default)
     /** What a tap changed, ahead of the storage. */
     private val tapped = mutableStateMapOf<String, Boolean>()
     // One at a time, so quick taps are stored in their order.

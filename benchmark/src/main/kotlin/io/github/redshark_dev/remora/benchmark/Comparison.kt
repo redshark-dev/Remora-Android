@@ -72,6 +72,22 @@ class Comparison {
         flings()
     }
 
+    /** Needs the same phone. */
+    @Test
+    fun remoraChannels() = measure(
+        APP,
+        FrameTimingMetric(),
+        setup = {
+            startActivityAndWait()
+            find(By.desc("Library")).click()
+            find(By.textEndsWith(" channels")).click()
+            find(By.descStartsWith("Unsubscribe from "))
+            device.waitForIdle()
+        },
+    ) {
+        flings()
+    }
+
     @Test
     fun flowMiniPlayer() = measure(
         FLOW,
