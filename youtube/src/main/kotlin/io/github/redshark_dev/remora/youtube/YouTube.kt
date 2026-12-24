@@ -85,6 +85,22 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
         },
     )
 
+    fun channelPage(id: String): ChannelPage {
+        val page = channelPageIn(browse(id, VIDEOS_TAB))
+        val first = page.orders.firstOrNull() ?: return page
+        return if (first.sort == Sort.Live) ChannelPage(page.picture, page.subscribers, page.orders, channelVideos(id, first)) else page
+    }
+
+    fun channelVideos(id: String, order: Order) =
+        order.token?.let(::moreOfChannel) ?: channelVideosIn(browse(id, if (order.sort == Sort.Live) LIVE_TAB else VIDEOS_TAB))
+
+    fun moreOfChannel(token: String) = channelVideosIn(post("browse", null, CHANNEL_PAGE_FIELDS, WEB) { put("continuation", token) })
+
+    private fun browse(channel: String, tab: String) = post("browse", null, CHANNEL_PAGE_FIELDS, WEB) {
+        put("browseId", channel)
+        put("params", tab)
+    }
+
     fun suggestions(text: String): List<String> {
         val query = URLEncoder.encode(text, Charsets.UTF_8)
         return suggestionsIn(answer("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=en&oe=utf-8&q=$query"))
@@ -165,8 +181,9 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
         // The search filter "Type: Video", a protobuf in Base64.
         private const val VIDEOS_ONLY = "EgIQAQ=="
 
-        // The tab "Videos" of a channel, a protobuf in Base64.
+        // The tabs of a channel, each a protobuf in Base64.
         private const val VIDEOS_TAB = "EgZ2aWRlb3PyBgQKAjoA"
+        private const val LIVE_TAB = "EgdzdHJlYW1z8gYECgJ6AA=="
 
         // The one client whose stream URLs need neither a token nor a signature. Values from Flow's
         // YouTubeClient.kt at e3c0725; other versions get fewer formats.
