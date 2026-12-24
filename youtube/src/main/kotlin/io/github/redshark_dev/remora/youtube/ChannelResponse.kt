@@ -45,7 +45,7 @@ internal fun channelPageIn(response: String): ChannelPage {
     }
     val header = answer.find("pageHeaderViewModel")
     return ChannelPage(
-        header?.largestImage?.let(::avatar),
+        header?.image?.let(::avatar),
         header?.all("text")?.mapNotNull { it.text("content") }?.firstOrNull { "subscriber" in it },
         orders,
         videosIn(answer),
@@ -63,7 +63,7 @@ private fun videosIn(answer: JsonElement): SearchPage {
             null,
             video.all("text").lastOrNull()?.text("content")?.removePrefix("Streamed "),
             video.find("thumbnailBadgeViewModel")?.text("text"),
-            video.largestImage,
+            video.image,
         )
     }
     return SearchPage(videos.toList(), answer.find("continuationItemRenderer")?.token)
@@ -73,5 +73,6 @@ private fun JsonElement.text(name: String) = (this as? JsonObject)?.get(name)?.j
 
 private val JsonElement.token get() = find("continuationCommand")?.text("token")
 
-private val JsonElement.largestImage
-    get() = find("image")?.let { it.find("image") ?: it }?.get("sources")?.let { Thumbnails(json.decodeFromJsonElement(it)).largest }
+/** Enough for a small picture, a quarter of the data. */
+private val JsonElement.image
+    get() = find("image")?.let { it.find("image") ?: it }?.get("sources")?.let { Thumbnails(json.decodeFromJsonElement(it)).smallest }

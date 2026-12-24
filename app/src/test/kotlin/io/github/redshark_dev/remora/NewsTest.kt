@@ -109,10 +109,10 @@ class NewsTest {
     @Test
     fun `a channel subscribed to elsewhere shows so once the overview opens again`() {
         val stored = SubscribedChannel("a", "Name of a", null, null)
-        news.subscribe("a", false)
-        assertEquals(false, news.subscribed(stored))
+        news.subscribe("a", "Name of a", false)
+        assertEquals(false, news.subscribed("a", stored))
         news.forgetLeft()
-        assertEquals(true, news.subscribed(stored))
+        assertEquals(true, news.subscribed("a", stored))
         finish()
     }
 

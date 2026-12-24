@@ -34,7 +34,7 @@ class ChannelResponseTest {
         assertEquals("https://yt3/x=s176-c", page.picture)
         assertEquals("17.3M subscribers", page.subscribers)
         val video = page.videos.videos.single()
-        assertEquals(listOf("a", "Title a", "8 days ago", "13:47", "large"), listOf(video.id, video.title, video.age, video.length, video.thumbnail))
+        assertEquals(listOf("a", "Title a", "8 days ago", "13:47", "small"), listOf(video.id, video.title, video.age, video.length, video.thumbnail))
         assertEquals("next", page.videos.next)
     }
 

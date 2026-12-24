@@ -133,7 +133,7 @@ fun SearchScreen(search: Search, library: () -> Library, news: () -> News, open:
                 submit()
             }
         } else {
-            Results(search, list, colours, edges, open)
+            Results(search.results, list, colours, edges, open)
         }
     }
 }
@@ -201,17 +201,20 @@ private fun Suggestions(search: Search, field: TextFieldState, colours: Colours,
 }
 
 @Composable
-private fun Results(search: Search, list: LazyGridState, colours: Colours, edges: PaddingValues, open: (String) -> Unit) {
-    LaunchedEffect(search, list) {
-        snapshotFlow {
-            val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            (search.rest as? Search.Rest.More)?.takeIf { last >= search.videos.size - LOAD_AHEAD }
-        }.filterNotNull().collect(search::more)
-    }
-    if (search.videos.isEmpty()) Rest(search, colours, Modifier.fillMaxSize().padding(edges))
+fun LoadAhead(feed: Feed, list: LazyGridState) = LaunchedEffect(feed, list) {
+    snapshotFlow {
+        val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        (feed.rest as? Feed.Rest.More)?.takeIf { last >= feed.videos.size - LOAD_AHEAD }
+    }.filterNotNull().collect(feed::more)
+}
+
+@Composable
+private fun Results(results: Feed, list: LazyGridState, colours: Colours, edges: PaddingValues, open: (String) -> Unit) {
+    LoadAhead(results, list)
+    if (results.videos.isEmpty()) Rest(results, R.string.no_results, colours, Modifier.fillMaxSize().padding(edges))
     else Videos(list, colours, edges) {
-        items(search.videos, { it.id }, contentType = { "video" }) { Result(it, colours, open) }
-        item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(search, colours, Modifier.fillMaxWidth()) }
+        items(results.videos, { it.id }, contentType = { "video" }) { Result(it, colours, open) }
+        item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(results, R.string.no_results, colours, Modifier.fillMaxWidth()) }
     }
 }
 
@@ -236,16 +239,7 @@ fun Videos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp
 @Composable
 fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit) {
     Column(Modifier.clickable { open(video.id) }) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)).background(colours.fill)) {
-            AsyncImage(video.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            video.length?.let {
-                BasicText(
-                    it,
-                    Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
-                    timeType.copy(Color.White),
-                )
-            }
-        }
+        Thumbnail(video, 8.dp, colours, Modifier.fillMaxWidth())
         BasicText(video.title, Modifier.padding(top = 8.dp, bottom = 4.dp), titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
             val style = metaType.copy(colours.secondary)
@@ -256,18 +250,31 @@ fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit) {
 }
 
 @Composable
-private fun Rest(search: Search, colours: Colours, modifier: Modifier) {
-    val rest = search.rest
+fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifier) =
+    Box(modifier.aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)).background(colours.fill)) {
+        AsyncImage(video.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        video.length?.let {
+            BasicText(
+                it,
+                Modifier.align(Alignment.BottomEnd).padding(edge).background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+                timeType.copy(Color.White),
+            )
+        }
+    }
+
+@Composable
+fun Rest(feed: Feed, @StringRes empty: Int, colours: Colours, modifier: Modifier) {
+    val rest = feed.rest
     val style = bodyType.copy(colours.secondary)
     Box(modifier, Alignment.Center) {
         when {
-            rest is Search.Rest.Failed -> {
+            rest is Feed.Rest.Failed -> {
                 val reason = stringResource(rest.reason)
                 ShowAtTop(remember(rest) { Message(reason) })
-                Retry(style) { search.retry(rest) }
+                Retry(style) { feed.retry(rest) }
             }
-            rest == Search.Rest.Loading -> BasicText(stringResource(R.string.loading), Modifier.padding(16.dp), style)
-            rest == Search.Rest.End && search.videos.isEmpty() -> BasicText(stringResource(R.string.no_results), Modifier.padding(16.dp), style)
+            rest == Feed.Rest.Loading -> BasicText(stringResource(R.string.loading), Modifier.padding(16.dp), style)
+            rest == Feed.Rest.End && feed.videos.isEmpty() -> BasicText(stringResource(empty), Modifier.padding(16.dp), style)
         }
     }
 }

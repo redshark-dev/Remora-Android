@@ -225,7 +225,7 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                 },
         ) {
             if (showsBelow) playback.video?.let {
-                VideoDetails(playback, it, { sheet.show(Page.Description) }, Modifier.offset { IntOffset(0, inline.bottom.roundToInt()) }.then(below))
+                VideoDetails(playback, it, { sheet.show(Page.Description) }, { playback.openChannel(); sheet.show(Page.Channel) }, Modifier.offset { IntOffset(0, inline.bottom.roundToInt()) }.then(below))
             }
         }
 
@@ -258,7 +258,7 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
                 },
             ) {
                 val beside = fullscreen.on && window.width > window.height
-                PlayerControls(playback, running, loading, ended, controls, fullscreen, { loaded }, { if (sheet.visible && !sheet.beside) 1 - sheet.hidden else 0f }, beside) {
+                PlayerControls(playback, running, loading, ended, controls, fullscreen, { loaded }, { if (sheet.visible && !sheet.beside) 1 - sheet.hidden.coerceAtLeast(0f) else 0f }, beside) {
                     sheet.show(Page.Chapters, beside)
                 }
             }
@@ -272,6 +272,10 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
         when {
             sheet.page == Page.Description -> if (showsBelow) playback.video?.let {
                 Box(standing) { DescriptionSheet(playback, it, sheet, edge, low.then(below)) }
+            }
+            sheet.page == Page.Channel -> if (showsBelow) playback.channel?.let {
+                val above = with(density) { (upright.height - top).toDp() } - height - 8.dp
+                Box(standing) { ChannelPage(it, playback.subscribed, playback::subscribe, sheet, onSheet, edge, low.then(below), above, playback::open) }
             }
             sheet.beside -> ChapterSheet(playback, sheet, 0.dp, with(density) { Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(panelWidth.toDp()) })
             else -> Box(standing) { ChapterSheet(playback, sheet, edge, low) }
