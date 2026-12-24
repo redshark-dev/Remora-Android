@@ -125,6 +125,8 @@ fun SearchScreen(search: Search, library: () -> Library, open: (String) -> Unit)
     ) { bottom ->
         if (typing) {
             Suggestions(search, field, colours, bottom) {
+                // New text in a focused field restarts the keyboard while it hides, and the bar jumps.
+                focus.clearFocus()
                 field.setTextAndPlaceCursorAtEnd(it)
                 submit()
             }
