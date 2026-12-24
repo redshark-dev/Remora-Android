@@ -13,7 +13,7 @@ enum class Sort { Latest, Popular, Oldest, Live }
 class Order(val sort: Sort, internal val token: String? = null)
 
 /** `orders` holds only those the channel has, `line` is the start of its text and `info` the token for all of it. */
-data class ChannelPage(val picture: String?, val subscribers: String?, val line: String?, val info: String?, val orders: List<Order>, val shorts: Boolean, val videos: SearchPage)
+data class ChannelPage(val picture: String?, val subscribers: String?, val line: String?, val info: String?, val orders: List<Order>, val shorts: Boolean, val lists: List<Kind>, val posts: Boolean, val videos: Batch<SearchResult>)
 
 class ChannelInfo(
     val text: String?,
@@ -26,16 +26,19 @@ class ChannelInfo(
     class Link(val title: String, val address: String, val url: String, val logo: String?)
 }
 
-private const val NEXT = "continuationItemRenderer.continuationEndpoint.continuationCommand.token"
+internal const val NEXT = "continuationItemRenderer.continuationEndpoint.continuationCommand.token"
+
+private const val LOCKUP =
+    "lockupViewModel(contentId," +
+        "contentImage.thumbnailViewModel(image.sources,overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text)," +
+        "metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows(badges.badgeViewModel.badgeText,metadataParts.text.content)))"
 
 private const val VIDEO =
     "richItemRenderer.content(shortsLockupViewModel(onTap.innertubeCommand.reelWatchEndpoint.videoId,overlayMetadata.primaryText.content," +
-        "thumbnailViewModel.thumbnailViewModel.image.sources),lockupViewModel(contentId," +
-        "contentImage.thumbnailViewModel(image.sources,overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text)," +
-        "metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows(badges.badgeViewModel.badgeText,metadataParts.text.content))))"
+        "thumbnailViewModel.thumbnailViewModel.image.sources),$LOCKUP)"
 
-private const val FOUND =
-    "itemSectionRenderer.contents.videoRenderer(videoId,title.runs.text,publishedTimeText.simpleText,thumbnail.thumbnails," +
+internal const val FOUND =
+    "videoRenderer(videoId,title.runs.text,publishedTimeText.simpleText,thumbnail.thumbnails," +
         "badges.metadataBadgeRenderer.label,thumbnailOverlays.thumbnailOverlayTimeStatusRenderer(style,text))"
 
 /** Without it the answer is about 15 times as large. */
@@ -45,11 +48,18 @@ internal const val CHANNEL_PAGE_FIELDS =
         "description.descriptionPreviewViewModel(description.content,rendererContext.commandContext.onTap.innertubeCommand.showEngagementPanelEndpoint" +
         ".engagementPanel.engagementPanelSectionListRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents" +
         ".continuationItemRenderer.continuationEndpoint.continuationCommand.token))," +
-        "contents.twoColumnBrowseResultsRenderer.tabs(expandableTabRenderer.content.sectionListRenderer.contents($NEXT,$FOUND),tabRenderer(title,content.richGridRenderer(contents($NEXT,$VIDEO)," +
+        "contents.twoColumnBrowseResultsRenderer.tabs(expandableTabRenderer.content.sectionListRenderer.contents($NEXT,itemSectionRenderer.contents.$FOUND),tabRenderer(title,content.richGridRenderer(contents($NEXT,$VIDEO)," +
         "header.chipBarViewModel.chips.chipViewModel(text,tapCommand.innertubeCommand(continuationCommand.token," +
         "showSheetCommand.panelLoadingStrategy.inlineContent.sheetViewModel.content.listViewModel.listItems.listItemViewModel" +
         "(title.content,rendererContext.commandContext.onTap.innertubeCommand.commandExecutorCommand.commands.continuationCommand.token))))))," +
-        "onResponseReceivedActions(appendContinuationItemsAction.continuationItems($NEXT,$VIDEO,$FOUND),reloadContinuationItemsCommand.continuationItems($NEXT,$VIDEO))"
+        "onResponseReceivedActions(appendContinuationItemsAction.continuationItems($NEXT,$VIDEO,itemSectionRenderer.contents.$FOUND),reloadContinuationItemsCommand.continuationItems($NEXT,$VIDEO))"
+
+private const val VIDEOS_OF_LIST =
+    "$LOCKUP,continuationItemViewModel.continuationCommand.innertubeCommand.continuationCommand.token"
+
+internal const val PLAYLIST_FIELDS =
+    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents($VIDEOS_OF_LIST)," +
+        "onResponseReceivedActions.appendContinuationItemsAction.continuationItems($VIDEOS_OF_LIST)"
 
 internal const val CHANNEL_INFO_FIELDS =
     "onResponseReceivedEndpoints.appendContinuationItemsAction.continuationItems.aboutChannelRenderer.metadata.aboutChannelViewModel" +
@@ -79,6 +89,8 @@ internal fun channelPageIn(response: String): ChannelPage {
         preview?.token,
         orders,
         "Shorts" in tabs,
+        Kind.entries.filter { it.name in tabs },
+        "Posts" in tabs,
         videosIn(answer),
     )
 }
@@ -105,7 +117,7 @@ internal fun channelInfoIn(response: String): ChannelInfo {
 
 internal fun channelVideosIn(response: String) = videosIn(json.parseToJsonElement(response))
 
-private fun videosIn(answer: JsonElement): SearchPage {
+private fun videosIn(answer: JsonElement): Batch<SearchResult> {
     // The head has a token too, that of the info.
     val list = JsonObject(answer.jsonObject - "header")
     val videos = list.all("lockupViewModel").mapNotNull { video ->
@@ -130,28 +142,19 @@ private fun videosIn(answer: JsonElement): SearchPage {
         )
     }
     // Only the search of a channel answers with these, and it mixes in its Shorts.
-    val found = list.all("videoRenderer").mapNotNull { video ->
-        val time = video.find("thumbnailOverlayTimeStatusRenderer")
-        if (time?.text("style") == "SHORTS" || video.all("metadataBadgeRenderer").any { it.text("label") == "Members only" }) return@mapNotNull null
-        SearchResult(
-            video.text("videoId") ?: return@mapNotNull null,
-            video.words("title") ?: return@mapNotNull null,
-            null,
-            video.words("publishedTimeText")?.removePrefix("Streamed "),
-            time?.words("text"),
-            video["thumbnail"]?.let { json.decodeFromJsonElement<Thumbnails>(it) }?.largest,
-        )
-    }
-    return SearchPage((videos + shorts + found).toList(), list.find("continuationItemRenderer")?.token)
+    val found = list.all("videoRenderer").mapNotNull(::videoIn)
+    return Batch((videos + shorts + found).toList(), list.next)
 }
 
-private fun JsonElement.text(name: String) = (this as? JsonObject)?.get(name)?.jsonPrimitive?.content
-
-private fun JsonObject.words(name: String) =
-    this[name]?.let { it.text("simpleText") ?: json.decodeFromJsonElement<Text>(it).toString() }
-
-private val JsonElement.token get() = find("continuationCommand")?.text("token")
-
-/** Enough for a small picture, a quarter of the data. */
-private val JsonElement.image
-    get() = find("image")?.let { it.find("image") ?: it }?.get("sources")?.let { Thumbnails(json.decodeFromJsonElement(it)).smallest }
+internal fun videoIn(video: JsonObject): SearchResult? {
+    val time = video.find("thumbnailOverlayTimeStatusRenderer")
+    if (time?.text("style") == "SHORTS" || video.all("metadataBadgeRenderer").any { it.text("label") == "Members only" }) return null
+    return SearchResult(
+        video.text("videoId") ?: return null,
+        video.words("title") ?: return null,
+        null,
+        video.words("publishedTimeText")?.removePrefix("Streamed "),
+        time?.words("text"),
+        video["thumbnail"]?.let { json.decodeFromJsonElement<Thumbnails>(it) }?.largest,
+    )
+}

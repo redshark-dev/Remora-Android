@@ -6,12 +6,17 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 
-class SearchPage(val videos: List<SearchResult>, val next: String?)
+interface Entry {
+    val id: String
+}
+
+/** A part of a list, [next] leads to the one after it. */
+class Batch<out T : Entry>(val items: List<T>, val next: String?)
 
 /** `length` is a word instead of a time for live streams and premieres. */
-class SearchResult(val id: String, val title: String, val channel: String?, val age: String?, val length: String?, val thumbnail: String?)
+class SearchResult(override val id: String, val title: String, val channel: String?, val age: String?, val length: String?, val thumbnail: String?) : Entry
 
-internal fun searchPageIn(response: String): SearchPage {
+internal fun searchPageIn(response: String): Batch<SearchResult> {
     val answer = json.decodeFromString<SearchResponse>(response)
     val sections = answer.contents?.list?.contents?.mapNotNull { it.section }
         ?: listOfNotNull(answer.continuation?.section).ifEmpty { throw SerializationException("The search answer holds no results") }
@@ -25,7 +30,7 @@ internal fun searchPageIn(response: String): SearchPage {
             video.thumbnail.largest,
         )
     }
-    return SearchPage(videos, sections.flatMap { it.continuations }.firstNotNullOfOrNull { it.next }?.continuation)
+    return Batch(videos, sections.flatMap { it.continuations }.firstNotNullOfOrNull { it.next }?.continuation)
 }
 
 internal fun suggestionsIn(response: String) =

@@ -98,15 +98,29 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
 
     fun searchChannel(id: String, query: String) = channelVideosIn(browse(id, SEARCH_TAB, query))
 
-    fun moreOfChannel(token: String) = channelVideosIn(post("browse", null, CHANNEL_PAGE_FIELDS, WEB) { put("continuation", token) })
+    fun moreOfChannel(token: String) = channelVideosIn(more(token, CHANNEL_PAGE_FIELDS))
 
-    fun channelInfo(token: String) = channelInfoIn(post("browse", null, CHANNEL_INFO_FIELDS, WEB) { put("continuation", token) })
+    fun channelLists(id: String, kind: Kind) = playlistsIn(browse(id, kind.tab, fields = LISTS_FIELDS))
 
-    private fun browse(channel: String, tab: String, query: String? = null) = post("browse", null, CHANNEL_PAGE_FIELDS, WEB) {
+    fun moreLists(token: String) = playlistsIn(more(token, LISTS_FIELDS))
+
+    fun playlist(id: String) = channelVideosIn(post("browse", null, PLAYLIST_FIELDS, WEB) { put("browseId", "VL$id") })
+
+    fun moreOfPlaylist(token: String) = channelVideosIn(more(token, PLAYLIST_FIELDS))
+
+    fun channelPosts(id: String) = postsIn(browse(id, POSTS_TAB, fields = POSTS_FIELDS))
+
+    fun morePosts(token: String) = postsIn(more(token, POSTS_FIELDS))
+
+    fun channelInfo(token: String) = channelInfoIn(more(token, CHANNEL_INFO_FIELDS))
+
+    private fun browse(channel: String, tab: String, query: String? = null, fields: String = CHANNEL_PAGE_FIELDS) = post("browse", null, fields, WEB) {
         put("browseId", channel)
         put("params", tab)
         query?.let { put("query", it) }
     }
+
+    private fun more(token: String, fields: String) = post("browse", null, fields, WEB) { put("continuation", token) }
 
     fun suggestions(text: String): List<String> {
         val query = URLEncoder.encode(text, Charsets.UTF_8)
@@ -192,6 +206,7 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
         private const val VIDEOS_TAB = "EgZ2aWRlb3PyBgQKAjoA"
         private const val SHORTS_TAB = "EgZzaG9ydHPyBgUKA5oBAA=="
         private const val LIVE_TAB = "EgdzdHJlYW1z8gYECgJ6AA=="
+        private const val POSTS_TAB = "EgVwb3N0c_IGBAoCSgA="
         private const val SEARCH_TAB = "EgZzZWFyY2jyBgQKAloA"
 
         // The one client whose stream URLs need neither a token nor a signature. Values from Flow's

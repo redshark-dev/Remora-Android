@@ -42,12 +42,13 @@ class AboutResponseTest {
                 listOf("\n12:75 no\nToday at 10:00 we met\nHeute um 10:00 Uhr\n8:30 pm start\n😀: ", null, null, null, null),
                 listOf("https://studio.b...", "https://studio.blender.org/", null, null, null),
                 listOf("mrbeast", "https://www.instagram.com/mrbeast", null, null, "instagram"),
-                listOf("@mrbeast", "https://www.youtube.com/channel/UCX6", null, null, "youtube"),
+                listOf("@mrbeast", null, null, null, "youtube"),
                 listOf("A - B", null, "9bZkp7q19f0", null, "youtube"),
                 listOf("#blender", null, null, null, null),
             ),
             about.description.map { listOf(it.text, it.url, it.video, it.second, it.logo) },
         )
+        assertEquals("UCX6", about.description.mapNotNull { it.channel }.single())
     }
 
     @Test

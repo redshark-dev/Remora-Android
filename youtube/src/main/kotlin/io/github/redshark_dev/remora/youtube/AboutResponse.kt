@@ -19,8 +19,8 @@ class About(
 
 class Chapter(val second: Int, val title: String)
 
-/** A piece of a description. It leads to a web page, another video, a second of this one, or nowhere. A [logo] stands for the site it leads to. */
-class Passage(val text: String, val url: String? = null, val video: String? = null, val second: Int? = null, val logo: String? = null)
+/** A piece of a description. It leads to a web page, a channel, another video, a second of this one, or nowhere. A [logo] stands for the site it leads to. */
+class Passage(val text: String, val url: String? = null, val video: String? = null, val second: Int? = null, val channel: String? = null, val logo: String? = null)
 
 private const val ABOUT = "contents.twoColumnWatchNextResults.results.results.contents"
 
@@ -60,13 +60,13 @@ private fun passagesIn(description: Description) = buildList {
         val shown = text.substring(range)
         val target = run.onTap.innertubeCommand
         val url = target.urlEndpoint?.url?.let(::withoutRedirect)
-            ?: target.browseEndpoint?.browseId?.takeIf { it.startsWith("UC") }?.let { "https://www.youtube.com/channel/$it" }
+        val channel = target.browseEndpoint?.browseId?.takeIf { it.startsWith("UC") }
         val video = target.watchEndpoint?.videoId
-        if (url == null && video == null || time.matches(shown)) continue
+        if (url == null && video == null && channel == null || time.matches(shown)) continue
         val logo = description.attachmentRuns.firstOrNull { it.startIndex in range }?.element?.find("image")?.let { json.decodeFromJsonElement<Logo>(it) }?.sources?.firstOrNull()?.url
         addAll(withTimes(text.substring(end, range.first)))
         // YouTube leaves room for the logo and puts "/" or "•" behind it.
-        add(Passage(if (logo == null) shown else shown.trim { it.isWhitespace() || it in "/•" }, url, video, logo = logo))
+        add(Passage(if (logo == null) shown else shown.trim { it.isWhitespace() || it in "/•" }, url, video, channel = channel, logo = logo))
         end = range.last + 1
     }
     addAll(withTimes(text.substring(end)))
