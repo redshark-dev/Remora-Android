@@ -1,6 +1,8 @@
 package io.github.redshark_dev.remora
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.spring
@@ -8,6 +10,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,10 +67,30 @@ fun ChannelPage(
     channel.name,
     modifier,
     colours,
-    { Bar(colours, R.drawable.ic_close, R.string.close, sheet::close, Modifier.padding(bottom = bottom), null) },
+    {
+        val close = if (channel.showsInfo) channel::closeInfo else sheet::close
+        Bar(colours, R.drawable.ic_close, R.string.close, close, Modifier.padding(bottom = bottom), null)
+    },
     above,
 ) {
-    Row(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    BackHandler(sheet.open && channel.showsInfo, channel::closeInfo)
+    AnimatedContent(
+        channel.showsInfo,
+        Modifier.fillMaxSize(),
+        {
+            val side = if (targetState) 1 else -1
+            slideInHorizontally(spring(0.9f, 500f)) { side * it / 6 } + fadeIn(spring(stiffness = 1500f)) togetherWith
+                slideOutHorizontally(spring(0.9f, 500f)) { -side * it / 6 } + fadeOut(spring(stiffness = 1500f)) using null
+        },
+    ) { info ->
+        if (info) Info(channel, colours, bottom + UNDER_BAR) else Column { Videos(channel, subscribed, subscribe, colours, bottom + UNDER_BAR, open) }
+    }
+}
+
+@Composable
+private fun Videos(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean) -> Unit, colours: Colours, end: Dp, open: (String) -> Unit) {
+    val line = channel.line
+    Row(Modifier.padding(16.dp, 12.dp, 16.dp, if (line == null) 12.dp else 0.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Picture(channel.name, channel.picture, 52.dp, colours)
         Column(Modifier.weight(1f)) {
             BasicText(channel.name, style = titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
@@ -76,13 +101,21 @@ fun ChannelPage(
             SubscribeButton(subscribed, label, colours, written = true) { subscribe(!subscribed) }
         }
     }
+    if (line != null) Row(
+        Modifier.clickable(role = Role.Button, onClick = channel::openInfo).fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
+        Arrangement.spacedBy(8.dp),
+        Alignment.CenterVertically,
+    ) {
+        BasicText(line, Modifier.weight(1f), metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
+        Icon(R.drawable.ic_forward, null, colours.secondary)
+    }
     val feed = channel.feed
     LoadAhead(feed, channel.list)
     LazyVerticalGrid(
         GridCells.Adaptive(328.dp),
         Modifier.fillMaxSize(),
         channel.list,
-        PaddingValues(16.dp, 0.dp, 16.dp, bottom + UNDER_BAR),
+        PaddingValues(16.dp, 0.dp, 16.dp, end),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {

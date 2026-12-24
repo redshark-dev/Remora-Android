@@ -193,6 +193,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     fun openChannel() {
         val video = video ?: return
+        channel?.closeInfo()
         if (channel == null) channel = OpenChannel(youtube, scope, video.channel, video.author, about?.avatar, about?.subscribers)
     }
 

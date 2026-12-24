@@ -88,13 +88,15 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
     fun channelPage(id: String): ChannelPage {
         val page = channelPageIn(browse(id, VIDEOS_TAB))
         val first = page.orders.firstOrNull() ?: return page
-        return if (first.sort == Sort.Live) ChannelPage(page.picture, page.subscribers, page.orders, channelVideos(id, first)) else page
+        return if (first.sort == Sort.Live) page.copy(videos = channelVideos(id, first)) else page
     }
 
     fun channelVideos(id: String, order: Order) =
         order.token?.let(::moreOfChannel) ?: channelVideosIn(browse(id, if (order.sort == Sort.Live) LIVE_TAB else VIDEOS_TAB))
 
     fun moreOfChannel(token: String) = channelVideosIn(post("browse", null, CHANNEL_PAGE_FIELDS, WEB) { put("continuation", token) })
+
+    fun channelInfo(token: String) = channelInfoIn(post("browse", null, CHANNEL_INFO_FIELDS, WEB) { put("continuation", token) })
 
     private fun browse(channel: String, tab: String) = post("browse", null, CHANNEL_PAGE_FIELDS, WEB) {
         put("browseId", channel)

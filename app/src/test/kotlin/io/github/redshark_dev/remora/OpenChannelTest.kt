@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
@@ -37,5 +38,33 @@ class OpenChannelTest {
         channel.show(channel.orders.last())
         assertEquals(listOf("old"), videos())
         assertEquals(2, requests.size)
+    }
+
+    @Test
+    fun `the info loads on the first look and again after an error`() {
+        val scope = CoroutineScope(UnconfinedTestDispatcher() + SupervisorJob())
+        var info = "{}"
+        var asked = 0
+        val youtube = youtube { request ->
+            if ("continuation" in request) info.also { asked++ }
+            else """{"contents":[{"tabRenderer":{"title":"Videos"}}],"header":{"pageHeaderViewModel":{"description":{"descriptionPreviewViewModel":
+                {"description":{"content":"Start"},"continuationCommand":{"token":"info"}}}}}}"""
+        }
+        fun settle() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }
+        val channel = OpenChannel(youtube, scope, "id", "Name", null)
+        settle()
+        assertEquals("Start", channel.line)
+        assertEquals(0, asked)
+        channel.openInfo()
+        settle()
+        assertEquals(R.string.loading_failed, channel.infoFailure)
+        info = """{"aboutChannelViewModel":{"description":"All"}}"""
+        channel.loadInfo()
+        settle()
+        assertEquals(listOf("All", null), listOf(channel.info?.text, channel.infoFailure))
+        channel.closeInfo()
+        channel.openInfo()
+        settle()
+        assertEquals(2, asked)
     }
 }
