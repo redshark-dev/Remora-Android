@@ -38,7 +38,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -117,8 +116,6 @@ fun BoxScope.ChannelSheet(news: News, channels: Channels, sheet: Sheet, colours:
 
 @Composable
 private fun Channel(channel: SubscribedChannel, news: News, colours: Colours) {
-    var message by LocalMessage.current
-    val resources = LocalResources.current
     val on = news.subscribed(channel)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
@@ -131,13 +128,6 @@ private fun Channel(channel: SubscribedChannel, news: News, colours: Colours) {
             if (channel.channel in news.failed) BasicText(stringResource(R.string.videos_failed), style = metaType.copy(colours.secondary), maxLines = 1)
         }
         val label = stringResource(if (on) R.string.unsubscribe_from else R.string.subscribe_to, channel.name)
-        SubscribeButton(on, label, colours) {
-            news.subscribe(channel.channel, !on)
-            if (on) message = Message(
-                resources.getString(R.string.unsubscribed, channel.name),
-                error = false,
-                action = Message.Action(R.string.undo) { news.subscribe(channel.channel, true) },
-            )
-        }
+        SubscribeButton(on, label, colours) { news.subscribe(channel.channel, !on) }
     }
 }

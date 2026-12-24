@@ -76,7 +76,7 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
         viewModelScope.launch(storage) { if (on) subscriptions.rejoin(channel) else subscriptions.leave(channel, System.currentTimeMillis()) }
     }
 
-    /** The ones left just now stay: their undo may still show. */
+    /** The ones left just now stay, so a tap by mistake can be taken back. */
     fun forgetLeft() {
         viewModelScope.launch(storage) { subscriptions.removeLeftBefore(System.currentTimeMillis() - MINUTE) }
     }

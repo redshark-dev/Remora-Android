@@ -62,7 +62,7 @@ fun NewVideos(news: News, channels: Channels, colours: Colours, bottom: Dp, over
         val failure = news.failure ?: return@LaunchedEffect
         val text = if (failure.offline) resources.getString(R.string.no_connection)
         else resources.getQuantityString(R.plurals.channels_failed, failure.channels, failure.channels, failure.name)
-        message = Message(text, action = Message.Action(R.string.try_again, news::retry))
+        message = Message(text, news::retry)
         news.failure = null
     }
     val haptics = LocalHapticFeedback.current
