@@ -77,6 +77,11 @@ internal fun withoutRedirect(url: String) =
     if (!url.startsWith("https://www.youtube.com/redirect?")) url
     else url.substringAfter('?').split('&').firstOrNull { it.startsWith("q=") }?.let { URLDecoder.decode(it.drop(2), Charsets.UTF_8) } ?: url
 
+private val channelAddress = Regex("""https?://(?:www\.|m\.)?youtube\.com/(?:@|c/|user/|channel/).+""")
+
+/** YouTube gives most links to a channel its id, but not those with an old address. */
+fun leadsToChannel(address: String) = channelAddress.matches(address)
+
 private val time = Regex("""(?<![\d:])(?:\d{1,2}:)?[0-5]?\d:[0-5]\d(?![\d:])(?!\s*(?:Uhr|[ap]\.?m)\b)""", RegexOption.IGNORE_CASE)
 
 /** Descriptions put the times of a video at an edge of their line; amid a sentence it is a time of day. */

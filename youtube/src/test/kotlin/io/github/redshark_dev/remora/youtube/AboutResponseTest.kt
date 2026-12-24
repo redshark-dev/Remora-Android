@@ -64,6 +64,13 @@ class AboutResponseTest {
     }
 
     @Test
+    fun `knows the addresses of channels`() {
+        val channels = listOf("http://www.youtube.com/user/name", "https://youtube.com/@name", "https://m.youtube.com/c/name/videos", "https://www.youtube.com/channel/UCa")
+        val others = listOf("https://www.youtube.com/watch?v=a", "https://www.youtube.com/playlist?list=a", "https://www.youtube.com/@", "https://example.com/@name")
+        assertEquals(channels, (channels + others).filter(::leadsToChannel))
+    }
+
+    @Test
     fun `reads chapters from the description`() {
         fun chapters(vararg lines: String) = aboutIn(
             answer("", description(lines.joinToString("\n"))),

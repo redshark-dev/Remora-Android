@@ -57,6 +57,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
 
 @OptIn(UnstableApi::class)
@@ -196,6 +197,15 @@ class Playback(private val app: Remora) : Player.Listener {
         if (channel !in subscriptions) subscriptions[channel] = withContext(storage) { app.storage.subscriptions().contains(channel) }
     }
 
+    /** The id of the channel at this address, `null` if YouTube does not tell in time. */
+    suspend fun channelAt(address: String) = try {
+        withTimeoutOrNull(ADDRESS_TIMEOUT_MS) { scope.request { youtube.channelAt(address) } }
+    } catch (_: IOException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
     fun openChannel(id: String, name: String) {
         val known = about.takeIf { id == video?.channel }
         val open = channel?.takeIf { it.id == id }
@@ -328,6 +338,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private companion object {
         const val CONNECT_TIMEOUT_MS = 3_000
+        const val ADDRESS_TIMEOUT_MS = 3_000L
         const val BACK_BUFFER_MS = 30_000
         const val CACHE_BYTES = 512L * 1024 * 1024
     }

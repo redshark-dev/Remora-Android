@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -65,6 +66,7 @@ import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.About
 import io.github.redshark_dev.remora.youtube.Video
+import io.github.redshark_dev.remora.youtube.leadsToChannel
 import kotlinx.coroutines.launch
 
 private val noteStyle = textType.copy(dark.secondary)
@@ -80,7 +82,13 @@ fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, openChannel
     SheetFrame(sheet, stringResource(R.string.description), bottom, modifier, { Actions(playback) }) { end ->
         BasicText(video.title, Modifier.padding(16.dp, 12.dp), titleStyle)
         val about = playback.about
-        val lines = remember(about) { about?.let { lines(playback, video, it, openChannel) }.orEmpty() }
+        val scope = rememberCoroutineScope()
+        val browser = LocalUriHandler.current
+        val openAddress = { address: String, name: String ->
+            scope.launch { playback.channelAt(address)?.let { openChannel(it, name) } ?: browser.openUri(address) }
+            Unit
+        }
+        val lines = remember(about) { about?.let { lines(playback, video, it, openChannel, openAddress) }.orEmpty() }
         val logos = remember(about) { about?.description.orEmpty().mapNotNull { it.logo }.distinct().associateWith(::logo) }
         LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, end)) {
             item { Numbers(about, playback.dislikes) }
@@ -190,12 +198,19 @@ private fun Line(text: AnnotatedString, logos: Map<String, InlineTextContent>) {
 }
 
 /** 1 text per line, so a long description only builds what is on the screen. */
-private fun lines(playback: Playback, video: Video, about: About, openChannel: (id: String, name: String) -> Unit): List<AnnotatedString> {
+private fun lines(
+    playback: Playback,
+    video: Video,
+    about: About,
+    openChannel: (id: String, name: String) -> Unit,
+    openAddress: (address: String, name: String) -> Unit,
+): List<AnnotatedString> {
     val text = buildAnnotatedString {
         for (passage in about.description) {
-            val link = passage.url?.let { LinkAnnotation.Url(it, linkStyles) }
+            val name = passage.text.substringAfterLast('/').removePrefix("@")
+            val link = passage.url?.let { address -> LinkAnnotation.Url(address, linkStyles, if (leadsToChannel(address)) { _ -> openAddress(address, name) } else null) }
                 ?: passage.video?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> playback.open(it) } }
-                ?: passage.channel?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> openChannel(it, passage.text.removePrefix("@")) } }
+                ?: passage.channel?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> openChannel(it, name) } }
                 ?: passage.second?.takeIf { it < video.seconds }?.let { LinkAnnotation.Clickable(passage.text, linkStyles) { _ -> playback.player.seekTo(it * 1_000L) } }
             if (link == null) append(passage.text)
             else withLink(link) {

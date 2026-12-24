@@ -94,6 +94,10 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
     fun channelVideos(id: String, order: Order) =
         order.token?.let(::moreOfChannel) ?: channelVideosIn(browse(id, if (order.sort == Sort.Live) LIVE_TAB else VIDEOS_TAB))
 
+    fun channelAt(address: String) = json.parseToJsonElement(
+        post("navigation/resolve_url", null, "endpoint.browseEndpoint.browseId", WEB) { put("url", address) },
+    ).find("browseEndpoint")?.text("browseId")?.takeIf { it.startsWith("UC") }
+
     fun channelShorts(id: String) = channelVideosIn(browse(id, SHORTS_TAB))
 
     fun searchChannel(id: String, query: String) = channelVideosIn(browse(id, SEARCH_TAB, query))
