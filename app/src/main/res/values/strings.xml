@@ -37,8 +37,8 @@
     <string name="new_videos">New videos</string>
     <string name="no_subscriptions">No subscriptions</string>
     <plurals name="channels_failed">
-        <item quantity="one">%d channel failed to load</item>
-        <item quantity="other">%d channels failed to load</item>
+        <item quantity="one">%2$s failed to load</item>
+        <item quantity="other">%1$d channels failed to load</item>
     </plurals>
     <string name="no_videos">No videos</string>
     <string name="loading_failed">Loading failed</string>

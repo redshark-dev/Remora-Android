@@ -1,6 +1,7 @@
 package io.github.redshark_dev.remora
 
 import androidx.lifecycle.viewModelScope
+import io.github.redshark_dev.remora.youtube.Refused
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -58,20 +59,35 @@ class NewsTest {
         assertEquals(true, news.loading)
         release.countDown()
         finish()
-        assertEquals(setOf("a", "b"), news.failed.toSet())
+        assertEquals(setOf("a", "b"), news.failed)
         assertEquals(listOf("1:00"), stored.newVideos("c").map { it.length })
-
-        news.refresh()
-        assertEquals(setOf("a", "b"), news.failed.toSet())
-        finish()
 
         requests.clear()
         answer = { if ("channel_id" in it) feed("x") else throw IOException() }
         news.retry()
         finish()
-        assertEquals(emptyList(), news.failed)
+        assertEquals(emptySet(), news.failed)
         assertEquals(setOf("videos.xml?channel_id=a", "videos.xml?channel_id=b", "browse?prettyPrint=false"), requests)
         assertEquals(listOf<String?>(null), stored.newVideos("a").map { it.length })
+    }
+
+    @Test
+    fun `a failure names its only channel, is told once and knows when nothing was reached`() {
+        answer = { if ("channel_id=a" in it) throw Refused("") else if ("channel_id" in it) feed() else lengths() }
+        assertEquals(Triple(1, "Name of a", false), told { news.refresh() })
+        assertEquals(null, told { news.refresh() })
+        assertEquals(Triple(1, "Name of a", false), told { news.retry() })
+
+        answer = { throw IOException() }
+        assertEquals(Triple(2, null, true), told { news.refresh() })
+        assertEquals(Triple(3, null, true), told { news.reload() })
+    }
+
+    private fun told(load: () -> Unit): Triple<Int, String?, Boolean>? {
+        news.failure = null
+        load()
+        finish()
+        return news.failure?.run { Triple(channels, name, offline) }
     }
 
     @Test
@@ -118,6 +134,7 @@ class NewsTest {
         override fun contains(channel: String) = error("")
         override fun add(subscription: Subscription) = error("")
         override fun remove(channel: String) = error("")
+        override fun name(channel: String) = "Name of $channel"
         override fun loadedUntil(until: Long) = channels.toList()
         override fun loaded(channel: String, now: Long) = 1
         override fun newVideos() = flowOf(emptyList<NewVideoOfChannel>())

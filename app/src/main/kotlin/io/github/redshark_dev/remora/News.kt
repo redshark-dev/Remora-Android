@@ -6,14 +6,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.redshark_dev.remora.youtube.Refused
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.YouTube
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.xml.sax.SAXException
@@ -23,8 +25,10 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     var loading by mutableStateOf(false)
         private set
     /** Channels whose videos did not load. */
-    var failed by mutableStateOf(emptyList<String>())
+    var failed by mutableStateOf(emptySet<String>())
         private set
+    /** Until the user has seen it. */
+    var failure by mutableStateOf<Failure?>(null)
     /** Kept here because a saved one only knows its place by number, which new videos shift. */
     val list = LazyGridState()
     val videos = subscriptions.newVideos().distinctUntilChanged().map { all ->
@@ -35,47 +39,51 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     // Its own threads: feeds that hang must not take the ones a search needs.
     private val threads = Dispatchers.IO.limitedParallelism(8)
 
-    /** YouTube itself makes a feed only every 15 minutes. */
+    /** [name] is set when it is only 1 channel. */
+    class Failure(val channels: Int, val name: String?, val offline: Boolean)
+
+    private enum class Outcome { Loaded, Refused, Unreachable }
+
+    /** YouTube itself makes a feed only every 15 minutes. A channel that keeps failing is told once. */
     fun refresh() = load(failed) { subscriptions.loadedUntil(System.currentTimeMillis() - 15 * MINUTE) }
 
-    fun reload() = load(emptyList()) { subscriptions.loadedUntil(Long.MAX_VALUE) }
+    fun reload() = load { subscriptions.loadedUntil(Long.MAX_VALUE) }
 
     fun retry() {
         val again = failed
-        load(emptyList()) { subscriptions.loadedUntil(Long.MAX_VALUE).filter(again::contains) }
+        load { subscriptions.loadedUntil(Long.MAX_VALUE).filter(again::contains) }
     }
 
-    /** [stillFailed] stay so until their videos load. */
-    private fun load(stillFailed: List<String>, channels: () -> List<String>) {
+    private fun load(told: Set<String> = emptySet(), channels: () -> List<String>) {
         if (loading) return
         loading = true
-        failed = stillFailed
         viewModelScope.launch {
-            val all = withContext(threads) { channels() }
-            failed = failed.filter(all::contains)
-            all.map { channel ->
-                launch {
-                    val loaded = withContext(threads) { load(channel) }
-                    failed = if (loaded) failed - channel else (failed + channel).distinct()
-                }
-            }.joinAll()
+            val outcomes = withContext(threads) { channels() }.map { async(threads) { it to load(it) } }.awaitAll()
+            failed = outcomes.mapNotNullTo(mutableSetOf()) { (channel, outcome) -> channel.takeIf { outcome != Outcome.Loaded } }
+            val untold = failed - told
+            if (untold.isNotEmpty()) {
+                val name = untold.singleOrNull()?.let { withContext(threads) { subscriptions.name(it) } }
+                failure = Failure(untold.size, name, outcomes.all { it.second == Outcome.Unreachable })
+            }
             loading = false
         }
     }
 
-    private fun load(channel: String): Boolean {
+    private fun load(channel: String): Outcome {
         val uploads = try {
             youtube.uploads(channel)
+        } catch (_: Refused) {
+            return Outcome.Refused
         } catch (_: IOException) {
-            return false
+            return Outcome.Unreachable
         } catch (_: SAXException) {
-            return false
+            return Outcome.Refused
         }
         val known = subscriptions.newVideos(channel).associate { it.video to it.length }
         val lengths = if (uploads.all { it.short || known[it.id]?.first()?.isDigit() == true }) known else known + lengths(channel)
         val videos = uploads.map { NewVideo(it.id, channel, it.title, it.published, it.short, lengths[it.id]) }
         subscriptions.replace(channel, videos, System.currentTimeMillis())
-        return true
+        return Outcome.Loaded
     }
 
     private fun lengths(channel: String) = try {

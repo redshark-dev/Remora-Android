@@ -17,6 +17,9 @@ import kotlinx.serialization.json.putJsonObject
 
 class Unplayable(reason: String) : Exception(reason)
 
+/** Reached, but without the answer asked for. */
+class Refused(reason: String) : IOException(reason)
+
 class Video(
     val title: String,
     val author: String,
@@ -144,7 +147,7 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
             connection.readTimeout = TIMEOUT_MS
             connection.setRequestProperty("User-Agent", USER_AGENT)
             connection.send()
-            if (connection.responseCode != 200) throw IOException("${connection.url.path} answered ${connection.responseCode}")
+            if (connection.responseCode != 200) throw Refused("${connection.url.path} answered ${connection.responseCode}")
             return connection.inputStream.use { it.readBytes().decodeToString() }
         } finally {
             connection.disconnect()

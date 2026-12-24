@@ -67,10 +67,10 @@ fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, bottom: Dp,
         val lines = remember(about) { about?.let { lines(playback, video, it) }.orEmpty() }
         LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, end)) {
             item { Numbers(about, playback.dislikes) }
-            if (about == null && playback.aboutFailed) item {
-                Box(Modifier.fillMaxWidth(), Alignment.Center) {
-                    Retry(stringResource(R.string.loading_failed), bodyType.copy(dark.text), playback::loadAbout)
-                }
+            val error = playback.aboutError
+            if (about == null && error != null) item {
+                ShowAtTop(error)
+                Box(Modifier.fillMaxWidth(), Alignment.Center) { Retry(bodyType.copy(dark.text), playback::loadAbout) }
             }
             items(lines) { BasicText(it, style = descriptionStyle) }
             item {

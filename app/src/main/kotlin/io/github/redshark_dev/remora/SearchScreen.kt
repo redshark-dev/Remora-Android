@@ -250,7 +250,11 @@ private fun Rest(search: Search, colours: Colours) {
     val style = bodyType.copy(colours.secondary)
     Box(Modifier.fillMaxWidth(), Alignment.Center) {
         when {
-            rest is Search.Rest.Failed -> Retry(stringResource(rest.reason), style) { search.retry(rest) }
+            rest is Search.Rest.Failed -> {
+                val reason = stringResource(rest.reason)
+                ShowAtTop(remember(rest) { Message(reason) })
+                Retry(style) { search.retry(rest) }
+            }
             rest == Search.Rest.Loading -> BasicText(stringResource(R.string.loading), Modifier.padding(16.dp), style)
             rest == Search.Rest.End && search.videos.isEmpty() -> BasicText(stringResource(R.string.no_results), Modifier.padding(16.dp), style)
         }

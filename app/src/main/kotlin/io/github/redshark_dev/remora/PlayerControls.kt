@@ -315,7 +315,8 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
     AnimatedVisibility(loading && failed == null, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner(64.dp, Color.White, shadow = 0.15f) }
     AnimatedContent(failed, Modifier.align(Alignment.Center), { fadeIn() togetherWith fadeOut() using null }, Alignment.Center) {
         if (it == null) return@AnimatedContent
-        Retry(it, noteStyle, playback::retry)
+        ShowAtTop(it)
+        Retry(noteStyle, playback::retry)
     }
 }
 

@@ -54,6 +54,9 @@ interface Subscriptions {
     @Query("DELETE FROM subscription WHERE channel = :channel")
     fun remove(channel: String)
 
+    @Query("SELECT name FROM subscription WHERE channel = :channel")
+    fun name(channel: String): String?
+
     @Query("SELECT channel FROM subscription WHERE loaded <= :until")
     fun loadedUntil(until: Long): List<String>
 

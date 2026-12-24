@@ -2,22 +2,15 @@ package io.github.redshark_dev.remora
 
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,8 +27,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -43,7 +35,6 @@ import io.github.redshark_dev.remora.youtube.SearchResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -54,16 +45,23 @@ private val GAP = 56.dp
 fun NewVideos(news: News, colours: Colours, bottom: Dp, open: (String) -> Unit) {
     val list = news.list
     var videos by remember { mutableStateOf<List<SearchResult>?>(null) }
-    var failed by remember { mutableIntStateOf(0) }
     LaunchedEffect(news) {
         news.refresh()
-        combine(news.videos, snapshotFlow { news.failed.size }, ::Pair).conflate().collect { (newest, failures) ->
+        news.videos.conflate().collect { newest ->
             snapshotFlow { list.isScrollInProgress }.first { !it }
             // Otherwise the list holds on to its first video, and newer ones hide above it.
             if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0)
             videos = newest
-            failed = failures
         }
+    }
+    var message by LocalMessage.current
+    val resources = LocalResources.current
+    LaunchedEffect(news.failure) {
+        val failure = news.failure ?: return@LaunchedEffect
+        val text = if (failure.offline) resources.getString(R.string.no_connection)
+        else resources.getQuantityString(R.plurals.channels_failed, failure.channels, failure.channels, failure.name)
+        message = Message(text, news::retry)
+        news.failure = null
     }
     val haptics = LocalHapticFeedback.current
     val gap = with(LocalDensity.current) { GAP.toPx() }
@@ -74,13 +72,10 @@ fun NewVideos(news: News, colours: Colours, bottom: Dp, open: (String) -> Unit) 
         Arc(pull, colours)
         Box(Modifier.graphicsLayer { translationY = pull.at }) {
             if (shown.isNotEmpty()) Videos(list, bottom) {
-                if (failed > 0) item("failed", { GridItemSpan(maxLineSpan) }, "failed") { Failed(failed, colours, news::retry) }
                 items(shown, { it.id }, contentType = { "video" }) { Result(it, colours, open) }
             }
             else if (news.loading) Waiting(colours)
-            else if (failed > 0) Box(Modifier.fillMaxSize(), Alignment.Center) {
-                Retry(pluralStringResource(R.plurals.channels_failed, failed, failed), bodyType.copy(colours.secondary), news::retry)
-            }
+            else if (news.failed.isNotEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Retry(bodyType.copy(colours.secondary), news::retry) }
             else Empty(R.drawable.ic_new, R.string.no_subscriptions, colours)
         }
     }
@@ -106,16 +101,6 @@ private fun Waiting(colours: Colours) {
         long = true
     }
     if (long) Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner(64.dp, colours.text) }
-}
-
-@Composable
-private fun Failed(channels: Int, colours: Colours, retry: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(onClick = retry).heightIn(min = 48.dp),
-    Arrangement.spacedBy(16.dp),
-    Alignment.CenterVertically,
-) {
-    BasicText(pluralStringResource(R.plurals.channels_failed, channels, channels), Modifier.weight(1f), textType.copy(colours.secondary))
-    BasicText(stringResource(R.string.try_again), style = buttonType.copy(colours.text))
 }
 
 /** Pulling the list down past its start opens a gap; let go of beyond [enough], it loads and stays open meanwhile. */

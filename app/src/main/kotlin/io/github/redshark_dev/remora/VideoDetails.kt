@@ -178,7 +178,7 @@ private fun Thumb(playback: Playback, shelf: Shelf, icon: Int, name: Int, count:
     val strength by animateFloatAsState(if (other in playback.shelves.orEmpty()) 0.4f else 1f)
     val scope = rememberCoroutineScope()
     val hop = remember { Animatable(0f) }
-    val waiting = playback.about == null && !playback.aboutFailed
+    val waiting = playback.about == null && playback.aboutError == null
     Row(
         Modifier.shelfButton(playback, shelf) { scope.launch { hop.hop() } }.animateContentSize().height(48.dp).padding(start = start, end = end).graphicsLayer { alpha = strength },
         Arrangement.spacedBy(8.dp),

@@ -42,11 +42,11 @@ import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -123,13 +123,13 @@ object Press : IndicationNodeFactory {
 }
 
 @Composable
-fun Retry(message: String, style: TextStyle, retry: () -> Unit) = Column(
-    Modifier.clickable(onClickLabel = stringResource(R.string.try_again), onClick = retry).padding(24.dp, 16.dp),
+fun Retry(style: TextStyle, retry: () -> Unit) = Column(
+    Modifier.clickable(role = Role.Button, onClick = retry).padding(24.dp, 16.dp),
     Arrangement.spacedBy(12.dp),
     Alignment.CenterHorizontally,
 ) {
     Image(painterResource(R.drawable.ic_retry), null, colorFilter = ColorFilter.tint(style.color))
-    BasicText(message, style = style.copy(fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center))
+    BasicText(stringResource(R.string.try_again), style = style.copy(fontWeight = FontWeight.SemiBold))
 }
 
 @Composable
