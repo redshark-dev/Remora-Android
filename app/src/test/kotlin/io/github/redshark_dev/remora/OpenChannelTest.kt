@@ -69,15 +69,15 @@ class OpenChannelTest {
         settle()
         assertEquals("Start", channel.line)
         assertEquals(0, asked)
-        channel.openInfo()
+        channel.showInfo(true)
         settle()
         assertEquals(R.string.loading_failed, channel.infoFailure)
         info = """{"aboutChannelViewModel":{"description":"All"}}"""
         channel.loadInfo()
         settle()
         assertEquals(listOf("All", null), listOf(channel.info?.text, channel.infoFailure))
-        channel.closeInfo()
-        channel.openInfo()
+        channel.showInfo(false)
+        channel.showInfo(true)
         settle()
         assertEquals(2, asked)
     }

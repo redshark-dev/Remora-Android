@@ -27,7 +27,7 @@ class OpenChannel(private val youtube: YouTube, private val scope: CoroutineScop
         private set
     var infoFailure by mutableStateOf<Int?>(null)
         private set
-    var showsInfo by mutableStateOf(false)
+    var showsInfo = false
         private set
     private var token: String? = null
     private var loadingInfo: Job? = null
@@ -65,13 +65,9 @@ class OpenChannel(private val youtube: YouTube, private val scope: CoroutineScop
         found = null
     }
 
-    fun openInfo() {
-        showsInfo = true
-        if (info == null) loadInfo()
-    }
-
-    fun closeInfo() {
-        showsInfo = false
+    fun showInfo(shown: Boolean) {
+        showsInfo = shown
+        if (shown && info == null) loadInfo()
     }
 
     fun loadInfo() {
