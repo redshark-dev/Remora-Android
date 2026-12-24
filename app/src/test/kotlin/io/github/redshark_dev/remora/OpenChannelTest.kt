@@ -4,13 +4,17 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import io.github.redshark_dev.remora.youtube.Kind
 import io.github.redshark_dev.remora.youtube.Sort
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
@@ -79,9 +83,19 @@ class OpenChannelTest {
         assertEquals(2, asked)
     }
 
+    /** The first answer is there before the call that asked for it returns. */
+    private class AnswersFirst : CoroutineDispatcher() {
+        private val asked = AtomicBoolean()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            block.run()
+            if (!asked.getAndSet(true)) runBlocking { context.job.join() }
+        }
+    }
+
     @Test
     fun `lists load once per kind, a search goes through all of them, and one that fails stays alone`() {
-        val scope = CoroutineScope(UnconfinedTestDispatcher() + SupervisorJob())
+        val scope = CoroutineScope(AnswersFirst() + SupervisorJob())
         fun list(id: String, title: String) = """{"lockupViewModel":{"contentId":"$id","title":{"content":"$title"}}}"""
         val youtube = youtube { request ->
             requests += request

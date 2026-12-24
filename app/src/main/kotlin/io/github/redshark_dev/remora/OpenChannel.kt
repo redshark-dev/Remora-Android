@@ -62,7 +62,7 @@ class OpenChannel(private val youtube: YouTube, private val scope: CoroutineScop
         private set
     var order by mutableStateOf<Order?>(null)
         private set
-    private var videos by mutableStateOf(feed(::load))
+    private var videos by mutableStateOf(Feed(scope, R.string.loading_failed, youtube::moreOfChannel))
     private val feeds = mutableMapOf<Order?, Feed<SearchResult>>()
     private val videoList = LazyGridState()
     private val shorts = Feed(scope, R.string.loading_failed, youtube::moreOfChannel)
@@ -83,6 +83,10 @@ class OpenChannel(private val youtube: YouTube, private val scope: CoroutineScop
     private val foundList = LazyGridState()
     private val foundShorts by derivedStateOf { shorts.items.titled { it.title } }
     val foundLists by derivedStateOf { sections.flatMap { it.lists.items }.distinctBy { it.id }.titled { it.title } }
+
+    init {
+        videos.start(::load)
+    }
 
     private fun <T> List<T>.titled(title: (T) -> String): List<T> {
         val words = query.text.split(' ')
