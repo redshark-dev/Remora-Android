@@ -89,7 +89,8 @@ fun ChannelPage(
         BackHandler(sheet.open && details.open, details::close)
         Box(Modifier.fillMaxSize()) {
             // The list stays built, or the way back to it would stutter.
-            Box(Modifier.below(details)) {
+            // A swipe too many would count as a tap on a video, so it is taken here and does nothing.
+            Box(Modifier.below(details).draggable(rememberDraggableState {}, Orientation.Horizontal)) {
                 Column {
                     Videos(channel, subscribed, subscribe, colours, edge + UNDER_BAR, { details.show() }) {
                         focus.clearFocus()
