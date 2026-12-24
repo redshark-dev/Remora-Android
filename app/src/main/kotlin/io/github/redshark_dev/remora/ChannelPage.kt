@@ -119,10 +119,7 @@ fun ChannelPage(
                     .graphicsLayer { translationX = details.hidden * size.width }
                     .background(colours.background)
                     .draggable(rememberDraggableState { details.drag(it) }, Orientation.Horizontal, onDragStopped = { details.release(it) }),
-            ) {
-                Info(channel, colours, bottom + UNDER_BAR)
-                Bar(colours, R.drawable.ic_back, R.string.back, details::close, Modifier.padding(bottom = bottom), null)
-            }
+            ) { Info(channel, colours, bottom + 16.dp) }
         }
     }
 }
