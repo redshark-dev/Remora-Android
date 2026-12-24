@@ -124,8 +124,8 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
         if (waiting) delay(1_000)
         loading = waiting
     }
-    val dim by animateFloatAsState(if (controls.shown || playback.error != null) 1f else 0f)
-    val symbol by animateFloatAsState(if (controls.shown && !controls.scrubbing && playback.error == null) 1f else 0f)
+    val dim by animateFloatAsState(if (controls.shown || playback.error != null) 1f else 0f, blink)
+    val symbol by animateFloatAsState(if (controls.shown && !controls.scrubbing && playback.error == null) 1f else 0f, blink)
     val pause = painterResource(R.drawable.ic_pause)
     val play = painterResource(R.drawable.ic_play)
     val toPause by animateFloatAsState(if (running) 1f else 0f, Press.spring)

@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -51,7 +52,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -106,7 +106,6 @@ import io.github.redshark_dev.remora.youtube.Video
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -117,6 +116,9 @@ private val noteStyle = bodyType.copy(Color.White, fontWeight = FontWeight.SemiB
 private val timeStyle = timeType.copy(noteStyle.color, fontFeatureSettings = DIGITS, shadow = noteStyle.shadow)
 private val line = 1.75.dp
 private const val MAGNIFIED = 8
+
+/** Shows and hides the controls. */
+val blink = tween<Float>(80, easing = LinearOutSlowInEasing)
 
 /** In a shorter video a finger is precise enough without the magnifier. */
 private const val MAGNIFIABLE = 5 * 60_000L
@@ -183,7 +185,6 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         skipped = 0
     }
 
-    val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val label = stringResource(R.string.controls)
     Box(
@@ -198,7 +199,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             }
             .pointerInput(player) {
                 var last = 0
-                var toggle: Job? = null
+                var toggled = false
                 var tappedAt = 0L
                 detectTapGestures(
                     onPress = {
@@ -225,18 +226,18 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                         val again = side != 0 && side == last && (skipped != 0 || now - tappedAt < ViewConfiguration.getDoubleTapTimeout())
                         last = side
                         tappedAt = now
-                        toggle?.cancel()
                         when {
                             playback.error != null -> playback.retry()
                             again -> {
-                                if (player.playWhenReady) controls.shown = false
+                                // The first tap already showed or hid them.
+                                if (player.playWhenReady) controls.shown = false else if (toggled) controls.shown = !controls.shown
+                                toggled = false
                                 skipped = (if (skipped * side > 0) skipped else 0) + side * SKIP_SECONDS
                                 player.seekTo(skipTo(player.currentPosition, player.duration, side * SKIP_SECONDS))
                             }
-                            side == 0 -> controls.shown = !controls.shown
-                            else -> toggle = scope.launch {
-                                delay(ViewConfiguration.getDoubleTapTimeout().toLong())
+                            else -> {
                                 controls.shown = !controls.shown
+                                toggled = true
                             }
                         }
                     },
@@ -245,7 +246,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
     )
 
     val failed = playback.error
-    AnimatedVisibility(controls.shown && failed == null, Modifier.matchParentSize(), fadeIn(), fadeOut()) {
+    AnimatedVisibility(controls.shown && failed == null, Modifier.matchParentSize(), fadeIn(blink), fadeOut(blink)) {
         val rest by animateFloatAsState(if (controls.scrubbing) 0f else 1f)
         Box(Modifier.fillMaxSize()) {
             val action = stringResource(if (playing) R.string.pause else R.string.play)
@@ -396,7 +397,7 @@ private fun BoxScope.Progress(
         announced = to
     }
     val fraction = { if (controls.scrubbing) dragged else if (duration > 0) position.toFloat() / duration else 0f }
-    val strength by animateFloatAsState(if (shown) 1f else 0f)
+    val strength by animateFloatAsState(if (shown) 1f else 0f, blink)
     val preview by animateFloatAsState(if (controls.scrubbing) 1f else 0f, tween(120))
     val lens by animateFloatAsState(if (magnified) 1f else 0f)
     val current by remember(chapters) { derivedStateOf { chapters.at(if (controls.scrubbing) (dragged * duration).toLong() else position) } }
