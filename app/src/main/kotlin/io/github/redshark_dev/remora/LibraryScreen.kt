@@ -52,12 +52,15 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
         news.list.requestScrollToItem(0)
         leave()
     }
+    val channels by news.channels.collectAsState(null)
+    val sheet = remember { Sheet(scope) }
     BackHandler(onBack = ::close)
+    BackHandler(sheet.open, sheet::close)
     Screen(
         colours,
         R.drawable.ic_close,
         R.string.close,
-        ::close,
+        { if (sheet.open) sheet.close() else close() },
         {
             Row(
                 Modifier.fillMaxSize().padding(4.dp).selectableGroup().drawBehind {
@@ -69,6 +72,7 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
                 shelves.forEachIndexed { index, (_, icon, name) ->
                     Box(
                         Modifier.weight(1f).fillMaxHeight().selectable(index == pager.targetPage, role = Role.Tab) {
+                            sheet.close()
                             scope.launch { pager.animateScrollToPage(index, animationSpec = spring(stiffness = 500f)) }
                         },
                         Alignment.Center,
@@ -81,7 +85,7 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
         HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
             val (shelf, icon) = shelves[page]
             if (shelf == null) {
-                NewVideos(news, colours, bottom, open)
+                NewVideos(news, channels ?: return@HorizontalPager, colours, bottom, sheet::show, open)
                 return@HorizontalPager
             }
             val videos = all[shelf]
@@ -92,6 +96,7 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
                 }
             }
         }
+        if (sheet.visible) ChannelSheet(news, channels.orEmpty(), sheet, colours, bottom)
     }
 }
 

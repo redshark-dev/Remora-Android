@@ -78,10 +78,9 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
 
     fun uploads(channel: String) = uploadsIn(answer("https://www.youtube.com/feeds/videos.xml?channel_id=$channel"))
 
-    /** How long the last 30 videos of a channel are. Shorts and past live streams are missing. */
-    fun lengths(channel: String) = lengthsIn(
-        post("browse", null, LENGTH_FIELDS, WEB) {
-            put("browseId", channel)
+    fun channel(id: String) = channelIn(
+        post("browse", null, CHANNEL_FIELDS, WEB) {
+            put("browseId", id)
             put("params", VIDEOS_TAB)
         },
     )

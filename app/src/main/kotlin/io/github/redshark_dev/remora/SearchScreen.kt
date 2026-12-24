@@ -263,7 +263,7 @@ private fun Rest(search: Search, colours: Colours, modifier: Modifier) {
 }
 
 @Composable
-private fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> Unit, submit: () -> Unit) {
+fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> Unit, submit: () -> Unit) {
     val style = bodyType.copy(colours.text)
     val focus = remember { FocusRequester() }
     BasicTextField(

@@ -182,8 +182,9 @@ class Playback(private val app: Remora) : Player.Listener {
     suspend fun subscribed(video: Video) = withContext(storage) { app.storage.subscriptions().contains(video.channel) }
 
     fun subscribe(video: Video, on: Boolean) = scope.launch(storage) {
-        if (on) app.storage.subscriptions().add(Subscription(video.channel, video.author, System.currentTimeMillis()))
-        else app.storage.subscriptions().remove(video.channel)
+        val now = System.currentTimeMillis()
+        if (on) app.storage.subscriptions().subscribe(Subscription(video.channel, video.author, now))
+        else app.storage.subscriptions().leave(video.channel, now)
     }
 
     fun tap(shelf: Shelf) {

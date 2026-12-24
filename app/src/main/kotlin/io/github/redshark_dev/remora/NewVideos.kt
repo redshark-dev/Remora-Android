@@ -5,6 +5,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,7 +44,7 @@ import kotlinx.coroutines.launch
 private val GAP = 56.dp
 
 @Composable
-fun NewVideos(news: News, colours: Colours, bottom: Dp, open: (String) -> Unit) {
+fun NewVideos(news: News, channels: List<SubscribedChannel>, colours: Colours, bottom: Dp, overview: () -> Unit, open: (String) -> Unit) {
     val list = news.list
     var videos by remember { mutableStateOf<List<SearchResult>?>(null) }
     LaunchedEffect(news) {
@@ -60,7 +62,7 @@ fun NewVideos(news: News, colours: Colours, bottom: Dp, open: (String) -> Unit) 
         val failure = news.failure ?: return@LaunchedEffect
         val text = if (failure.offline) resources.getString(R.string.no_connection)
         else resources.getQuantityString(R.plurals.channels_failed, failure.channels, failure.channels, failure.name)
-        message = Message(text, news::retry)
+        message = Message(text, action = Message.Action(R.string.try_again, news::retry))
         news.failure = null
     }
     val haptics = LocalHapticFeedback.current
@@ -68,15 +70,21 @@ fun NewVideos(news: News, colours: Colours, bottom: Dp, open: (String) -> Unit) 
     val scope = rememberCoroutineScope()
     val pull = remember(news, haptics, gap, scope) { Pull(news, haptics, gap, scope) }
     val shown = videos ?: return
+    val subscribed = remember(channels) { channels.filter { it.left == null } }
     Box(Modifier.fillMaxSize().nestedScroll(pull)) {
         Arc(pull, colours)
         Box(Modifier.graphicsLayer { translationY = pull.at }) {
             if (shown.isNotEmpty()) Videos(list, bottom) {
+                item("channels", { GridItemSpan(maxLineSpan) }, "channels") { ChannelsRow(subscribed, colours, overview) }
                 items(shown, { it.id }, contentType = { "video" }) { Result(it, colours, open) }
             }
-            else if (news.loading) Waiting(colours)
-            else if (news.failed.isNotEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Retry(bodyType.copy(colours.secondary), news::retry) }
-            else Empty(R.drawable.ic_new, R.string.no_subscriptions, colours)
+            else {
+                if (news.loading) Waiting(colours)
+                else if (subscribed.isEmpty()) Empty(R.drawable.ic_new, R.string.no_subscriptions, colours)
+                else if (news.failed.isNotEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Retry(bodyType.copy(colours.secondary), news::retry) }
+                else Empty(R.drawable.ic_new, R.string.no_videos, colours)
+                if (subscribed.isNotEmpty()) Box(Modifier.padding(16.dp, 8.dp)) { ChannelsRow(subscribed, colours, overview) }
+            }
         }
     }
 }

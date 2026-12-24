@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -63,7 +64,7 @@ class Sheet(private val scope: CoroutineScope) : NestedScrollConnection {
     val visible by derivedStateOf { open || hidden < 1 }
     private var settling: Job? = null
 
-    fun show(page: Page, beside: Boolean = false) {
+    fun show(page: Page = this.page, beside: Boolean = false) {
         this.page = page
         this.beside = beside
         settle(true)
@@ -104,14 +105,19 @@ class Sheet(private val scope: CoroutineScope) : NestedScrollConnection {
     }
 }
 
+/** With a bar of its own at the bottom. */
 @Composable
-fun SheetFrame(sheet: Sheet, name: String, bottom: Dp, modifier: Modifier, pill: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.(bottom: Dp) -> Unit) {
+fun SheetFrame(sheet: Sheet, name: String, bottom: Dp, modifier: Modifier, pill: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.(bottom: Dp) -> Unit) =
+    SheetFrame(sheet, name, modifier, onSheet, { Bar(onSheet, R.drawable.ic_close, R.string.close, sheet::close, Modifier.padding(bottom = bottom), pill) }) { content(bottom + UNDER_BAR) }
+
+@Composable
+fun SheetFrame(sheet: Sheet, name: String, modifier: Modifier, colours: Colours, bar: @Composable BoxScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     val moved = if (sheet.beside) {
         Modifier
             .onSizeChanged { sheet.extent = it.width }
             .graphicsLayer { translationX = sheet.hidden * size.width }
             .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
-            .background(onSheet.background)
+            .background(colours.background)
             .draggable(rememberDraggableState { sheet.drag(it) }, Orientation.Horizontal, onDragStopped = { sheet.release(it) })
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Right))
     } else {
@@ -119,15 +125,15 @@ fun SheetFrame(sheet: Sheet, name: String, bottom: Dp, modifier: Modifier, pill:
             .fillMaxWidth()
             .onSizeChanged { sheet.extent = it.height }
             .graphicsLayer { translationY = sheet.hidden * size.height }
-            .background(onSheet.background, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+            .background(colours.background, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
             .nestedScroll(sheet)
             .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
     }
     Box(modifier.then(moved).semantics { paneTitle = name }) {
         Column {
-            if (!sheet.beside) Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(36.dp, 4.dp).background(hairline, CircleShape))
-            content(bottom + UNDER_BAR)
+            if (!sheet.beside) Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(36.dp, 4.dp).background(colours.chosen, CircleShape))
+            content()
         }
-        Bar(onSheet, R.drawable.ic_close, R.string.close, sheet::close, Modifier.padding(bottom = bottom), pill)
+        bar()
     }
 }

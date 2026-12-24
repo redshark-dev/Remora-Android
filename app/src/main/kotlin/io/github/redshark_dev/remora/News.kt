@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora
 
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -13,9 +14,12 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.xml.sax.SAXException
@@ -31,10 +35,15 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     var failure by mutableStateOf<Failure?>(null)
     /** Kept here because a saved one only knows its place by number, which new videos shift. */
     val list = LazyGridState()
-    val videos = subscriptions.newVideos().distinctUntilChanged().map { all ->
+    val videos = subscriptions.newVideos().slowly().map { all ->
         val now = System.currentTimeMillis()
         all.map { SearchResult(it.video, it.title, it.name, age(now - it.published), it.length, thumbnail(it.video)) }
     }.flowOn(Dispatchers.Default)
+    val channels = subscriptions.channels().slowly().flowOn(Dispatchers.Default)
+    /** What a tap changed, ahead of the storage. */
+    private val tapped = mutableStateMapOf<String, Boolean>()
+    // One at a time, so quick taps are stored in their order.
+    private val storage = Dispatchers.IO.limitedParallelism(1)
 
     // Its own threads: feeds that hang must not take the ones a search needs.
     private val threads = Dispatchers.IO.limitedParallelism(8)
@@ -54,6 +63,18 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
         load { subscriptions.loadedUntil(Long.MAX_VALUE).filter(again::contains) }
     }
 
+    fun subscribed(channel: SubscribedChannel) = tapped[channel.channel] ?: (channel.left == null)
+
+    fun subscribe(channel: String, on: Boolean) {
+        tapped[channel] = on
+        viewModelScope.launch(storage) { if (on) subscriptions.rejoin(channel) else subscriptions.leave(channel, System.currentTimeMillis()) }
+    }
+
+    /** The ones left just now stay: their undo may still show. */
+    fun forgetLeft() {
+        viewModelScope.launch(storage) { subscriptions.removeLeftBefore(System.currentTimeMillis() - MINUTE) }
+    }
+
     private fun load(told: Set<String> = emptySet(), channels: () -> List<String>) {
         if (loading) return
         loading = true
@@ -62,7 +83,7 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
             failed = outcomes.mapNotNullTo(mutableSetOf()) { (channel, outcome) -> channel.takeIf { outcome != Outcome.Loaded } }
             val untold = failed - told
             if (untold.isNotEmpty()) {
-                val name = untold.singleOrNull()?.let { withContext(threads) { subscriptions.name(it) } }
+                val name = untold.singleOrNull()?.let { withContext(threads) { subscriptions.subscription(it)?.name } }
                 failure = Failure(untold.size, name, outcomes.all { it.second == Outcome.Unreachable })
             }
             loading = false
@@ -80,20 +101,28 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
             return Outcome.Refused
         }
         val known = subscriptions.newVideos(channel).associate { it.video to it.length }
-        val lengths = if (uploads.all { it.short || known[it.id]?.first()?.isDigit() == true }) known else known + lengths(channel)
+        val complete = uploads.all { it.short || known[it.id]?.first()?.isDigit() == true } && subscriptions.subscription(channel)?.picture != null
+        val page = if (complete) null else page(channel)
+        val lengths = known + page?.lengths.orEmpty()
         val videos = uploads.map { NewVideo(it.id, channel, it.title, it.published, it.short, lengths[it.id]) }
-        subscriptions.replace(channel, videos, System.currentTimeMillis())
+        subscriptions.replace(channel, videos, System.currentTimeMillis(), page?.picture)
         return Outcome.Loaded
     }
 
-    private fun lengths(channel: String) = try {
-        youtube.lengths(channel)
+    private fun page(channel: String) = try {
+        youtube.channel(channel)
     } catch (_: IOException) {
-        emptyMap()
+        null
     } catch (_: IllegalArgumentException) {
-        emptyMap()
+        null
     }
 }
+
+/** Every channel that loads changes the storage; reading it again each time would never end with thousands of them. */
+private fun <T> Flow<T>.slowly() = transform {
+    emit(it)
+    delay(500)
+}.distinctUntilChanged()
 
 /** Unlike the sharper pictures this one exists for every video. */
 private fun thumbnail(video: String) = "https://i.ytimg.com/vi_webp/$video/sddefault.webp"
