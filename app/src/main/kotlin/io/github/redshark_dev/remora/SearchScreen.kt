@@ -220,7 +220,7 @@ fun Videos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp
     GridCells.Adaptive(328.dp),
     Modifier.fillMaxSize().drawWithCache {
         val shade = Size(size.width, (edges.calculateTopPadding() + 8.dp).toPx())
-        val brush = Brush.verticalGradient(listOf(colours.background, colours.background.copy(alpha = 0f)), endY = shade.height)
+        val brush = Brush.verticalGradient(0f to colours.background, 0.6f to colours.background.copy(alpha = 0.8f), 1f to colours.background.copy(alpha = 0f), endY = shade.height)
         onDrawWithContent {
             drawContent()
             drawRect(brush, size = shade)
