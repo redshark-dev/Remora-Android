@@ -70,7 +70,6 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -114,7 +113,6 @@ private const val SKIP_SECONDS = 10
 private val shade = Color(0x80000000)
 private val noteStyle = bodyType.copy(Color.White, fontWeight = FontWeight.SemiBold, fontFeatureSettings = DIGITS, shadow = Shadow(shade, blurRadius = 12f))
 private val timeStyle = timeType.copy(noteStyle.color, fontFeatureSettings = DIGITS, shadow = noteStyle.shadow)
-private val line = 1.75.dp
 private const val MAGNIFIED = 8
 
 /** Shows and hides the controls. */
@@ -314,30 +312,12 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         }
     }
 
-    AnimatedVisibility(loading && failed == null, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner() }
+    AnimatedVisibility(loading && failed == null, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner(64.dp, Color.White, shadow = 0.15f) }
     AnimatedContent(failed, Modifier.align(Alignment.Center), { fadeIn() togetherWith fadeOut() using null }, Alignment.Center) {
         if (it == null) return@AnimatedContent
-        Retry(it, noteStyle, playback::retry)
+        ShowAtTop(it)
+        Retry(noteStyle, playback::retry)
     }
-}
-
-@Composable
-private fun Spinner() {
-    val label = stringResource(R.string.loading)
-    val turn = rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)))
-    Spacer(
-        Modifier
-            .size(64.dp)
-            .semantics { contentDescription = label }
-            .graphicsLayer { rotationZ = turn.value }
-            .drawBehind {
-                val stroke = Stroke(line.toPx(), cap = StrokeCap.Round)
-                inset(stroke.width) {
-                    drawArc(Color.Black, -90f, 90f, useCenter = false, alpha = 0.15f, style = Stroke(2 * stroke.width, cap = StrokeCap.Round))
-                    drawArc(Color.White, -90f, 90f, useCenter = false, style = stroke)
-                }
-            },
-    )
 }
 
 /** [lit] is how bright each one is, from 0 to 1, read while drawing. */

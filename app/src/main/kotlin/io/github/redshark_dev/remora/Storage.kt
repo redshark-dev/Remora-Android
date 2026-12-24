@@ -1,19 +1,47 @@
 package io.github.redshark_dev.remora
 
 import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 /** YouTube's channel ID is the key: it is the same on every device. */
 @Entity(tableName = "subscription")
-class Subscription(@PrimaryKey val channel: String, val name: String, val since: Long)
+class Subscription(
+    @PrimaryKey val channel: String,
+    val name: String,
+    val since: Long,
+    /** When its new videos were last loaded. */
+    @ColumnInfo(defaultValue = "0") val loaded: Long = 0,
+)
+
+/** The latest videos of the subscribed channels, gone with the subscription. */
+@Entity(
+    tableName = "new_video",
+    foreignKeys = [ForeignKey(Subscription::class, ["channel"], ["channel"], ForeignKey.CASCADE)],
+    indices = [Index("channel")],
+)
+class NewVideo(
+    @PrimaryKey val video: String,
+    val channel: String,
+    val title: String,
+    val published: Long,
+    val short: Boolean,
+    /** A word instead of a time while the video is live or has yet to start. */
+    val length: String?,
+)
+
+data class NewVideoOfChannel(val video: String, val name: String, val title: String, val published: Long, val length: String?)
 
 @Dao
 interface Subscriptions {
@@ -25,6 +53,35 @@ interface Subscriptions {
 
     @Query("DELETE FROM subscription WHERE channel = :channel")
     fun remove(channel: String)
+
+    @Query("SELECT name FROM subscription WHERE channel = :channel")
+    fun name(channel: String): String?
+
+    @Query("SELECT channel FROM subscription WHERE loaded <= :until")
+    fun loadedUntil(until: Long): List<String>
+
+    @Query("UPDATE subscription SET loaded = :now WHERE channel = :channel")
+    fun loaded(channel: String, now: Long): Int
+
+    @Query("SELECT video, name, title, published, length FROM new_video JOIN subscription USING (channel) ORDER BY published DESC")
+    fun newVideos(): Flow<List<NewVideoOfChannel>>
+
+    @Query("SELECT * FROM new_video WHERE channel = :channel")
+    fun newVideos(channel: String): List<NewVideo>
+
+    @Query("DELETE FROM new_video WHERE channel = :channel")
+    fun forget(channel: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun add(videos: List<NewVideo>)
+
+    /** Does nothing if the channel was unsubscribed while its videos loaded. */
+    @Transaction
+    fun replace(channel: String, videos: List<NewVideo>, now: Long) {
+        if (loaded(channel, now) == 0) return
+        forget(channel)
+        add(videos)
+    }
 }
 
 enum class Shelf { Saved, Liked, Disliked }
@@ -64,7 +121,7 @@ interface Library {
     fun leaveOnly(video: String, shelves: Set<Shelf>)
 }
 
-@Database([Subscription::class, Kept::class], version = 2, autoMigrations = [AutoMigration(1, 2)])
+@Database([Subscription::class, Kept::class, NewVideo::class], version = 3, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3)])
 abstract class Storage : RoomDatabase() {
     abstract fun subscriptions(): Subscriptions
     abstract fun library(): Library

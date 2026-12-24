@@ -15,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
@@ -26,6 +27,7 @@ class MainActivity : ComponentActivity() {
     private val app get() = application as Remora
     private val playback get() = app.playback
     private val search by viewModels<Search> { viewModelFactory { initializer { Search(app.youtube) } } }
+    private val news by viewModels<News> { viewModelFactory { initializer { News(app.youtube, app.storage.subscriptions()) } } }
     private var inPictureInPicture by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,8 +42,12 @@ class MainActivity : ComponentActivity() {
             val saved = rememberSaveableStateHolder()
             LaunchedEffect(playing) { enableEdgeToEdge(bars, bars) }
             BackHandler(playing, playback::close)
-            CompositionLocalProvider(LocalIndication provides Press) {
-                if (playing) PlayerScreen(playback, inPictureInPicture) else saved.SaveableStateProvider("search") { SearchScreen(search, { app.storage.library() }, playback::open) }
+            val message = remember { mutableStateOf<Message?>(null) }
+            CompositionLocalProvider(LocalIndication provides Press, LocalMessage provides message) {
+                if (playing) PlayerScreen(playback, inPictureInPicture) else saved.SaveableStateProvider("search") {
+                    SearchScreen(search, { app.storage.library() }, { news }, playback::open)
+                }
+                if (!inPictureInPicture) Messages(if (playing) dark else systemColours())
             }
         }
     }

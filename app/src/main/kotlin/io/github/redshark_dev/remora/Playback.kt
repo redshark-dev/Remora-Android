@@ -66,7 +66,7 @@ class Playback(private val app: Remora) : Player.Listener {
         private set
     var about by mutableStateOf<About?>(null)
         private set
-    var aboutFailed by mutableStateOf(false)
+    var aboutError by mutableStateOf<Message?>(null)
         private set
 
     /** Times past the end belong to something else. */
@@ -80,7 +80,7 @@ class Playback(private val app: Remora) : Player.Listener {
     /** Unknown until storage has answered. */
     var shelves by mutableStateOf<Set<Shelf>?>(null)
         private set
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<Message?>(null)
         private set
     private var offline = false
 
@@ -166,7 +166,7 @@ class Playback(private val app: Remora) : Player.Listener {
         id = null
         video = null
         about = null
-        aboutFailed = false
+        aboutError = null
         dislikes = null
         shelves = null
         error = null
@@ -222,17 +222,17 @@ class Playback(private val app: Remora) : Player.Listener {
                 if (shelves == null) shelves = withContext(storage) { app.storage.library().shelves(id).toSet() }
             } catch (e: Unplayable) {
                 offline = false
-                error = e.message
+                error = Message(e.message!!)
             } catch (_: IOException) {
                 offline = true
-                error = app.getString(R.string.no_connection)
+                error = Message(app.getString(R.string.no_connection))
             }
         }
     }
 
     fun loadAbout() {
         val id = id ?: return
-        aboutFailed = false
+        aboutError = null
         loadingAbout?.cancel()
         loadingAbout = scope.launch(Dispatchers.Main.immediate) {
             launch {
@@ -247,9 +247,9 @@ class Playback(private val app: Remora) : Player.Listener {
             try {
                 about = withContext(Dispatchers.IO) { youtube.about(id) }
             } catch (_: IOException) {
-                aboutFailed = true
+                aboutError = Message(app.getString(R.string.loading_failed))
             } catch (_: SerializationException) {
-                aboutFailed = true
+                aboutError = Message(app.getString(R.string.loading_failed))
             }
         }
     }
@@ -294,7 +294,7 @@ class Playback(private val app: Remora) : Player.Listener {
             load(id)
         } else {
             offline = error.errorCode in 2000..2999
-            this.error = app.getString(if (offline) R.string.no_connection else R.string.playback_failed)
+            this.error = Message(app.getString(if (offline) R.string.no_connection else R.string.playback_failed))
         }
     }
 

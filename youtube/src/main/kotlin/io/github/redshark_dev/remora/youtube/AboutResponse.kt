@@ -1,9 +1,6 @@
 package io.github.redshark_dev.remora.youtube
 
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 
 /** What YouTube shows around a video but leaves out of the answer that plays it. */
@@ -71,12 +68,6 @@ private fun withTimes(text: String) = buildList {
         end = match.range.last + 1
     }
     if (end < text.length) add(Passage(text.substring(end)))
-}
-
-private fun JsonElement.find(name: String): JsonObject? = when (this) {
-    is JsonObject -> this[name] as? JsonObject ?: values.firstNotNullOfOrNull { it.find(name) }
-    is JsonArray -> firstNotNullOfOrNull { it.find(name) }
-    else -> null
 }
 
 @Serializable

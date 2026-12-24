@@ -1,10 +1,7 @@
 package io.github.redshark_dev.remora
 
 import androidx.lifecycle.viewModelScope
-import io.github.redshark_dev.remora.youtube.YouTube
-import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
 import java.util.concurrent.CountDownLatch
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -25,19 +22,7 @@ import kotlinx.coroutines.test.setMain
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchTest {
     private var answer: (String) -> String = { throw IOException() }
-    private val search = Search(
-        YouTube { url ->
-            object : HttpURLConnection(url) {
-                val body = ByteArrayOutputStream()
-                override fun connect() = Unit
-                override fun disconnect() = Unit
-                override fun usingProxy() = false
-                override fun getOutputStream() = body
-                override fun getResponseCode() = 200
-                override fun getInputStream() = answer("$url $body").byteInputStream()
-            }
-        },
-    )
+    private val search = Search(youtube { answer(it) })
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())

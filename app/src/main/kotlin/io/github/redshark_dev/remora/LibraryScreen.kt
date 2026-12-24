@@ -1,6 +1,8 @@
 package io.github.redshark_dev.remora
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -30,29 +31,33 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.redshark_dev.remora.youtube.SearchResult
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private val shelves = listOf(
+    Triple(null, R.drawable.ic_new, R.string.new_videos),
     Triple(Shelf.Saved, R.drawable.ic_save, R.string.saved),
     Triple(Shelf.Liked, R.drawable.ic_like, R.string.liked),
     Triple(Shelf.Disliked, R.drawable.ic_dislike, R.string.disliked),
 )
 
 @Composable
-fun LibraryScreen(library: Library, colours: Colours, leave: () -> Unit, open: (String) -> Unit) {
+fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> Unit, open: (String) -> Unit) {
     val pager = rememberPagerState { shelves.size }
     val kept by remember { library.videos().map { it.groupBy(Kept::shelf) } }.collectAsState(null)
     val scope = rememberCoroutineScope()
-    BackHandler(onBack = leave)
+    fun close() {
+        news.list.requestScrollToItem(0)
+        leave()
+    }
+    BackHandler(onBack = ::close)
     Screen(
         colours,
         R.drawable.ic_close,
         R.string.close,
-        leave,
+        ::close,
         {
             Row(
                 Modifier.fillMaxSize().padding(4.dp).selectableGroup().drawBehind {
@@ -75,11 +80,12 @@ fun LibraryScreen(library: Library, colours: Colours, leave: () -> Unit, open: (
         val all = kept ?: return@Screen
         HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
             val (shelf, icon) = shelves[page]
-            val videos = all[shelf]
-            if (videos == null) Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-                Icon(icon, null, colours.secondary)
-                BasicText(stringResource(R.string.no_videos), style = bodyType.copy(colours.secondary))
+            if (shelf == null) {
+                NewVideos(news, colours, bottom, open)
+                return@HorizontalPager
             }
+            val videos = all[shelf]
+            if (videos == null) Empty(icon, R.string.no_videos, colours)
             else Videos(rememberLazyGridState(), bottom) {
                 items(videos, { it.video }, contentType = { "video" }) {
                     Result(SearchResult(it.video, it.title, it.channel, null, clock(it.seconds * 1_000), it.thumbnail), colours, open)
@@ -88,3 +94,10 @@ fun LibraryScreen(library: Library, colours: Colours, leave: () -> Unit, open: (
         }
     }
 }
+
+@Composable
+fun Empty(@DrawableRes icon: Int, @StringRes text: Int, colours: Colours) =
+    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Icon(icon, null, colours.secondary)
+        BasicText(stringResource(text), style = bodyType.copy(colours.secondary))
+    }
