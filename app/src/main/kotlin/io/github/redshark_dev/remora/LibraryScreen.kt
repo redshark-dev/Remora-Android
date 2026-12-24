@@ -3,8 +3,10 @@ package io.github.redshark_dev.remora
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import io.github.redshark_dev.remora.youtube.SearchResult
 
 private val shelves = mapOf(
-    Shelf.Saved to (R.drawable.ic_shelf_saved to R.string.saved),
+    Shelf.Saved to (R.drawable.ic_save to R.string.saved),
     Shelf.Liked to (R.drawable.ic_like to R.string.liked),
     Shelf.Disliked to (R.drawable.ic_dislike to R.string.disliked),
 )
@@ -67,7 +69,10 @@ fun LibraryScreen(library: Library, shelf: Shelf, colours: Colours, show: (Shelf
 private fun BoxScope.Videos(library: Library, shelf: Shelf, colours: Colours, bottom: Dp, open: (String) -> Unit) {
     val kept by remember { library.videos(shelf) }.collectAsState(null)
     val videos = kept ?: return
-    if (videos.isEmpty()) BasicText(stringResource(R.string.no_videos), Modifier.align(Alignment.Center), bodyType.copy(colours.secondary))
+    if (videos.isEmpty()) Column(Modifier.align(Alignment.Center), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+        Icon(shelves.getValue(shelf).first, null, colours.secondary)
+        BasicText(stringResource(R.string.no_videos), style = bodyType.copy(colours.secondary))
+    }
     else Videos(rememberLazyGridState(), bottom) {
         items(videos, { it.video }, contentType = { "video" }) {
             Result(SearchResult(it.video, it.title, it.channel, null, clock(it.seconds * 1_000), it.thumbnail), colours, open)
