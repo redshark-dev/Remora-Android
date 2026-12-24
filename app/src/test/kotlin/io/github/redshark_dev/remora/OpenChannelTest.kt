@@ -1,9 +1,12 @@
 package io.github.redshark_dev.remora
 
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import io.github.redshark_dev.remora.youtube.Sort
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -17,7 +20,8 @@ class OpenChannelTest {
     private val requests = ConcurrentLinkedQueue<String>()
     private val youtube = youtube { request ->
         requests += request
-        if ("continuation" in request) """{"onResponseReceivedActions":[${video("old")}]}"""
+        if ("query" in request) """{"contents":[${video("found")}]}"""
+        else if ("continuation" in request) """{"onResponseReceivedActions":[${video("old")}]}"""
         else """{"contents":[{"tabRenderer":{"title":"Videos"}},
             {"chipViewModel":{"text":"Oldest","continuationCommand":{"token":"oldest"}}},${video("new")}]}"""
     }
@@ -25,7 +29,7 @@ class OpenChannelTest {
     private fun video(id: String) = """{"lockupViewModel":{"contentId":"$id","title":{"content":"T"}}}"""
 
     @Test
-    fun `every order loads once and keeps its videos`() {
+    fun `every order loads once and keeps its videos, also behind a search`() {
         val scope = CoroutineScope(UnconfinedTestDispatcher())
         val channel = OpenChannel(youtube, scope, "id", "Name", null)
         fun videos() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }.let { channel.feed.videos.map { it.id } }
@@ -38,6 +42,16 @@ class OpenChannelTest {
         channel.show(channel.orders.last())
         assertEquals(listOf("old"), videos())
         assertEquals(2, requests.size)
+        channel.query.setTextAndPlaceCursorAtEnd(" ")
+        channel.search()
+        assertFalse(channel.searched)
+        channel.query.setTextAndPlaceCursorAtEnd("word ")
+        channel.search()
+        assertEquals(listOf("found"), videos())
+        assertContains(requests.last(), "\"word\"")
+        channel.endSearch()
+        assertEquals(listOf("old"), videos())
+        assertEquals(3, requests.size)
     }
 
     @Test

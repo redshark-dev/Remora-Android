@@ -133,7 +133,6 @@ fun BoxScope.ChannelSheet(news: News, channels: Channels, sheet: Sheet, colours:
             query = typed
         }
     }
-    LaunchedEffect(sheet.open) { if (!sheet.open) focus.clearFocus() }
     Scrim(sheet)
     val name = pluralStringResource(R.plurals.channels, channels.subscribed, channels.subscribed)
     SheetFrame(

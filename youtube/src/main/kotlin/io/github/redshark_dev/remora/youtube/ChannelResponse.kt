@@ -27,7 +27,9 @@ class ChannelInfo(
 }
 
 private const val ITEMS =
-    "(continuationItemRenderer.continuationEndpoint.continuationCommand.token,richItemRenderer.content.lockupViewModel(contentId," +
+    "(continuationItemRenderer.continuationEndpoint.continuationCommand.token,itemSectionRenderer.contents.videoRenderer(videoId,title.runs.text," +
+        "publishedTimeText.simpleText,thumbnail.thumbnails,badges.metadataBadgeRenderer.label,thumbnailOverlays.thumbnailOverlayTimeStatusRenderer(style,text))," +
+        "richItemRenderer.content.lockupViewModel(contentId," +
         "contentImage.thumbnailViewModel(image.sources,overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text)," +
         "metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows(badges.badgeViewModel.badgeText,metadataParts.text.content))))"
 
@@ -38,10 +40,10 @@ internal const val CHANNEL_PAGE_FIELDS =
         "description.descriptionPreviewViewModel(description.content,rendererContext.commandContext.onTap.innertubeCommand.showEngagementPanelEndpoint" +
         ".engagementPanel.engagementPanelSectionListRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents" +
         ".continuationItemRenderer.continuationEndpoint.continuationCommand.token))," +
-        "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer(title,content.richGridRenderer(contents$ITEMS," +
+        "contents.twoColumnBrowseResultsRenderer.tabs(expandableTabRenderer.content.sectionListRenderer.contents$ITEMS,tabRenderer(title,content.richGridRenderer(contents$ITEMS," +
         "header.chipBarViewModel.chips.chipViewModel(text,tapCommand.innertubeCommand(continuationCommand.token," +
         "showSheetCommand.panelLoadingStrategy.inlineContent.sheetViewModel.content.listViewModel.listItems.listItemViewModel" +
-        "(title.content,rendererContext.commandContext.onTap.innertubeCommand.commandExecutorCommand.commands.continuationCommand.token)))))," +
+        "(title.content,rendererContext.commandContext.onTap.innertubeCommand.commandExecutorCommand.commands.continuationCommand.token))))))," +
         "onResponseReceivedActions(appendContinuationItemsAction.continuationItems$ITEMS,reloadContinuationItemsCommand.continuationItems$ITEMS)"
 
 internal const val CHANNEL_INFO_FIELDS =
@@ -111,10 +113,26 @@ private fun videosIn(answer: JsonElement): SearchPage {
             video.image,
         )
     }
-    return SearchPage(videos.toList(), list.find("continuationItemRenderer")?.token)
+    // Only the search of a channel answers with these, and it mixes in its Shorts.
+    val found = list.all("videoRenderer").mapNotNull { video ->
+        val time = video.find("thumbnailOverlayTimeStatusRenderer")
+        if (time?.text("style") == "SHORTS" || video.all("metadataBadgeRenderer").any { it.text("label") == "Members only" }) return@mapNotNull null
+        SearchResult(
+            video.text("videoId") ?: return@mapNotNull null,
+            video.words("title") ?: return@mapNotNull null,
+            null,
+            video.words("publishedTimeText")?.removePrefix("Streamed "),
+            time?.words("text"),
+            video["thumbnail"]?.let { json.decodeFromJsonElement<Thumbnails>(it) }?.largest,
+        )
+    }
+    return SearchPage((videos + found).toList(), list.find("continuationItemRenderer")?.token)
 }
 
 private fun JsonElement.text(name: String) = (this as? JsonObject)?.get(name)?.jsonPrimitive?.content
+
+private fun JsonObject.words(name: String) =
+    this[name]?.let { it.text("simpleText") ?: json.decodeFromJsonElement<Text>(it).toString() }
 
 private val JsonElement.token get() = find("continuationCommand")?.text("token")
 

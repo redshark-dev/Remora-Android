@@ -91,7 +91,6 @@ private val BAR = 56.dp
 /** What a list keeps free below its end for the bar. */
 val UNDER_BAR = BAR + 24.dp
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(search: Search, library: () -> Library, news: () -> News, open: (String) -> Unit) {
     val colours = systemColours()
@@ -112,8 +111,6 @@ fun SearchScreen(search: Search, library: () -> Library, news: () -> News, open:
         LibraryScreen(library(), news(), colours, { inLibrary = false }, open)
         return
     }
-    val keyboard = WindowInsets.isImeVisible
-    LaunchedEffect(keyboard) { if (!keyboard) focus.clearFocus() }
     BackHandler(typing) { focus.clearFocus() }
     Screen(
         colours,
@@ -280,10 +277,14 @@ fun Rest(feed: Feed, @StringRes empty: Int, colours: Colours, modifier: Modifier
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> Unit, submit: () -> Unit) {
     val style = bodyType.copy(colours.text)
     val focus = remember { FocusRequester() }
+    val keyboard = WindowInsets.isImeVisible
+    val manager = LocalFocusManager.current
+    LaunchedEffect(keyboard) { if (!keyboard) manager.clearFocus() }
     BasicTextField(
         field,
         Modifier.focusRequester(focus).onFocusChanged { onTyping(it.isFocused) },
