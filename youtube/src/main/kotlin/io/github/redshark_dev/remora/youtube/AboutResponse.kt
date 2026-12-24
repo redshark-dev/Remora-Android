@@ -73,7 +73,7 @@ private fun passagesIn(description: Description) = buildList {
 }
 
 /** YouTube leads to other sites through a page of its own. */
-private fun withoutRedirect(url: String) =
+internal fun withoutRedirect(url: String) =
     if (!url.startsWith("https://www.youtube.com/redirect?")) url
     else url.substringAfter('?').split('&').firstOrNull { it.startsWith("q=") }?.let { URLDecoder.decode(it.drop(2), Charsets.UTF_8) } ?: url
 

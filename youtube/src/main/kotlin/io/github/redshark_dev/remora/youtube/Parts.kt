@@ -10,6 +10,8 @@ internal class Thumbnails(private val thumbnails: List<Thumbnail> = emptyList())
     val smallest get() = thumbnails.minByOrNull { it.width }?.url
     val largest get() = thumbnails.maxByOrNull { it.width }?.url
 
+    fun atLeast(width: Int) = thumbnails.filter { it.width >= width }.minByOrNull { it.width }?.url ?: largest
+
     @Serializable
     class Thumbnail(val url: String, val width: Int = 0)
 }

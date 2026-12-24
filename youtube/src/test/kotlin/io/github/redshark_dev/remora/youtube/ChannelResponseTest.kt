@@ -22,7 +22,8 @@ class ChannelResponseTest {
         """{"header":{"pageHeaderRenderer":{"content":{"pageHeaderViewModel":{
             "image":{"decoratedAvatarViewModel":{"avatar":{"avatarViewModel":{"image":{"sources":[{"url":"https://yt3/x=s72-c","width":72}]}}}}},
             "metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"@name"}}]},
-            {"metadataParts":[{"text":{"content":"17.3M subscribers"}},{"text":{"content":"1.7K videos"}}]}]}}}}}},
+            {"metadataParts":[{"text":{"content":"17.3M subscribers"}},{"text":{"content":"1.7K videos"}}]}]}},
+            "description":{"descriptionPreviewViewModel":{"description":{"content":"The start of the text "},"rendererContext":{"commandContext":{"onTap":{"innertubeCommand":${more("info")}}}}}}}}}},
             "contents":{"twoColumnBrowseResultsRenderer":{"tabs":[${tabs.joinToString("") { """{"tabRenderer":{"title":"$it"}},""" }}
             {"tabRenderer":{"title":"Home","content":{"richGridRenderer":{"header":{"chipBarViewModel":{"chips":[$chips]}},
             "contents":[${video("a", "13:47", "83K views", "8 days ago")},${video("b", "1:00", "1 day ago", members = true)},${more("next")}]}}}},{}]}}}""",
@@ -33,6 +34,7 @@ class ChannelResponseTest {
         val page = page("", "Videos")
         assertEquals("https://yt3/x=s176-c", page.picture)
         assertEquals("17.3M subscribers", page.subscribers)
+        assertEquals(listOf("The start of the text", "info"), listOf(page.line, page.info))
         val video = page.videos.videos.single()
         assertEquals(listOf("a", "Title a", "8 days ago", "13:47", "small"), listOf(video.id, video.title, video.age, video.length, video.thumbnail))
         assertEquals("next", page.videos.next)
@@ -68,8 +70,35 @@ class ChannelResponseTest {
         assertEquals(listOf("d", "1 month ago", "2"), other.videos.single().let { listOf(it.id, it.age, other.next) })
     }
 
+    private fun info(content: String) = channelInfoIn(
+        """{"onResponseReceivedEndpoints":[{"appendContinuationItemsAction":{"continuationItems":[{"aboutChannelRenderer":{"metadata":{"aboutChannelViewModel":{$content}}}}]}}]}""",
+    )
+
+    @Test
+    fun `reads the info and leads links straight to their site`() {
+        val info = info(
+            """"description":"All of\nthe text","country":"Austria","viewCountText":"2 views","videoCountText":"1 video",
+            "joinedDateText":{"content":"Joined May 19, 2006"},"links":[{"channelExternalLinkViewModel":{"title":{"content":"Shop"},
+            "link":{"content":"shop.example/a","commandRuns":[{"onTap":{"innertubeCommand":{"urlEndpoint":
+            {"url":"https://www.youtube.com/redirect?event=channel_description&q=https%3A%2F%2Fshop.example%2Fa"}}}}]},
+            "favicon":{"sources":[{"url":"16","width":16},{"url":"256","width":256},{"url":"64","width":64}]}}}]""",
+        )
+        assertEquals(
+            listOf("All of\nthe text", "1 video", "2 views", "Joined May 19, 2006", "Austria"),
+            listOf(info.text, info.videos, info.views, info.joined, info.country),
+        )
+        assertEquals(listOf("Shop", "shop.example/a", "https://shop.example/a", "64"), info.links.single().let { listOf(it.title, it.address, it.url, it.logo) })
+    }
+
+    @Test
+    fun `reads the info of a channel that says nothing about itself`() {
+        val info = info(""""viewCountText":"784 views"""")
+        assertEquals(listOf(null, "784 views", null, emptyList<Any>()), listOf(info.text, info.views, info.country, info.links))
+    }
+
     @Test
     fun `an answer without a channel is an error`() {
         assertFailsWith<SerializationException> { channelPageIn("{}") }
+        assertFailsWith<SerializationException> { channelInfoIn("{}") }
     }
 }

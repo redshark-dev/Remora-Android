@@ -1,8 +1,10 @@
 package io.github.redshark_dev.remora
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,11 +30,14 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -45,6 +50,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.Sort
+import kotlin.math.abs
 
 @Composable
 fun ChannelPage(
@@ -62,10 +68,37 @@ fun ChannelPage(
     channel.name,
     modifier,
     colours,
-    { Bar(colours, R.drawable.ic_close, R.string.close, sheet::close, Modifier.padding(bottom = bottom), null) },
+    {
+        val close = if (channel.showsInfo) channel::closeInfo else sheet::close
+        Bar(colours, R.drawable.ic_close, R.string.close, close, Modifier.padding(bottom = bottom), null)
+    },
     above,
 ) {
-    Row(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    BackHandler(sheet.open && channel.showsInfo, channel::closeInfo)
+    val turn = animateFloatAsState(if (channel.showsInfo) 1f else 0f, spring(stiffness = 500f))
+    val left by remember { derivedStateOf { turn.value > 0 } }
+    Box(Modifier.fillMaxSize()) {
+        // The list stays built, or the way back to it would stutter.
+        Column(Modifier.turned { -turn.value }) { Videos(channel, subscribed, subscribe, colours, bottom + UNDER_BAR, open) }
+        if (left) Box(Modifier.turned { 1 - turn.value }) { Info(channel, colours, bottom + UNDER_BAR) }
+    }
+}
+
+/** 0 is in place, 1 gone to the right and -1 to the left. What is gone takes no touch and is not read out. */
+private fun Modifier.turned(by: () -> Float) = layout { measurable, constraints ->
+    val content = measurable.measure(constraints)
+    layout(content.width, content.height) {
+        if (abs(by()) < 1) content.placeWithLayer(0, 0) {
+            translationX = by() * size.width / 6
+            alpha = (1 - 2 * abs(by())).coerceAtLeast(0f)
+        }
+    }
+}
+
+@Composable
+private fun Videos(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean) -> Unit, colours: Colours, end: Dp, open: (String) -> Unit) {
+    val line = channel.line
+    Row(Modifier.padding(16.dp, 12.dp, 16.dp, if (line == null) 12.dp else 0.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Picture(channel.name, channel.picture, 52.dp, colours)
         Column(Modifier.weight(1f)) {
             BasicText(channel.name, style = titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
@@ -76,13 +109,21 @@ fun ChannelPage(
             SubscribeButton(subscribed, label, colours, written = true) { subscribe(!subscribed) }
         }
     }
+    if (line != null) Row(
+        Modifier.clickable(role = Role.Button, onClick = channel::openInfo).fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
+        Arrangement.spacedBy(8.dp),
+        Alignment.CenterVertically,
+    ) {
+        BasicText(line, Modifier.weight(1f), metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
+        Icon(R.drawable.ic_forward, null, colours.secondary)
+    }
     val feed = channel.feed
     LoadAhead(feed, channel.list)
     LazyVerticalGrid(
         GridCells.Adaptive(328.dp),
         Modifier.fillMaxSize(),
         channel.list,
-        PaddingValues(16.dp, 0.dp, 16.dp, bottom + UNDER_BAR),
+        PaddingValues(16.dp, 0.dp, 16.dp, end),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {

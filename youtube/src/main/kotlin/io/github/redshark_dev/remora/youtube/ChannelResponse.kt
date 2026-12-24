@@ -4,6 +4,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 enum class Sort { Latest, Popular, Oldest, Live }
@@ -11,8 +12,19 @@ enum class Sort { Latest, Popular, Oldest, Live }
 /** Without a token it is the first page of a tab. */
 class Order(val sort: Sort, internal val token: String? = null)
 
-/** `orders` holds only those the channel has. */
-class ChannelPage(val picture: String?, val subscribers: String?, val orders: List<Order>, val videos: SearchPage)
+/** `orders` holds only those the channel has, `line` is the start of its text and `info` the token for all of it. */
+data class ChannelPage(val picture: String?, val subscribers: String?, val line: String?, val info: String?, val orders: List<Order>, val videos: SearchPage)
+
+class ChannelInfo(
+    val text: String?,
+    val videos: String?,
+    val views: String?,
+    val joined: String?,
+    val country: String?,
+    val links: List<Link>,
+) {
+    class Link(val title: String, val address: String, val url: String, val logo: String?)
+}
 
 private const val ITEMS =
     "(continuationItemRenderer.continuationEndpoint.continuationCommand.token,richItemRenderer.content.lockupViewModel(contentId," +
@@ -22,12 +34,20 @@ private const val ITEMS =
 /** Without it the answer is about 15 times as large. */
 internal const val CHANNEL_PAGE_FIELDS =
     "header.pageHeaderRenderer.content.pageHeaderViewModel" +
-        "(image.decoratedAvatarViewModel.avatar.avatarViewModel.image.sources,metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content)," +
+        "(image.decoratedAvatarViewModel.avatar.avatarViewModel.image.sources,metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content," +
+        "description.descriptionPreviewViewModel(description.content,rendererContext.commandContext.onTap.innertubeCommand.showEngagementPanelEndpoint" +
+        ".engagementPanel.engagementPanelSectionListRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents" +
+        ".continuationItemRenderer.continuationEndpoint.continuationCommand.token))," +
         "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer(title,content.richGridRenderer(contents$ITEMS," +
         "header.chipBarViewModel.chips.chipViewModel(text,tapCommand.innertubeCommand(continuationCommand.token," +
         "showSheetCommand.panelLoadingStrategy.inlineContent.sheetViewModel.content.listViewModel.listItems.listItemViewModel" +
         "(title.content,rendererContext.commandContext.onTap.innertubeCommand.commandExecutorCommand.commands.continuationCommand.token)))))," +
         "onResponseReceivedActions(appendContinuationItemsAction.continuationItems$ITEMS,reloadContinuationItemsCommand.continuationItems$ITEMS)"
+
+internal const val CHANNEL_INFO_FIELDS =
+    "onResponseReceivedEndpoints.appendContinuationItemsAction.continuationItems.aboutChannelRenderer.metadata.aboutChannelViewModel" +
+        "(description,country,viewCountText,videoCountText,joinedDateText.content," +
+        "links.channelExternalLinkViewModel(title.content,link(content,commandRuns.onTap.innertubeCommand.urlEndpoint.url),favicon.sources))"
 
 internal fun channelPageIn(response: String): ChannelPage {
     val answer = json.parseToJsonElement(response)
@@ -44,18 +64,43 @@ internal fun channelPageIn(response: String): ChannelPage {
         if ("Live" in tabs) add(Order(Sort.Live))
     }
     val header = answer.find("pageHeaderViewModel")
+    val preview = header?.find("descriptionPreviewViewModel")
     return ChannelPage(
         header?.image?.let(::avatar),
         header?.all("text")?.mapNotNull { it.text("content") }?.firstOrNull { "subscriber" in it },
+        preview?.find("description")?.text("content")?.trim()?.ifEmpty { null },
+        preview?.token,
         orders,
         videosIn(answer),
+    )
+}
+
+internal fun channelInfoIn(response: String): ChannelInfo {
+    val info = json.parseToJsonElement(response).find("aboutChannelViewModel") ?: throw SerializationException("The answer holds no channel")
+    return ChannelInfo(
+        info.text("description"),
+        info.text("videoCountText"),
+        info.text("viewCountText"),
+        info.find("joinedDateText")?.text("content"),
+        info.text("country"),
+        info["links"]?.all("channelExternalLinkViewModel").orEmpty().mapNotNull { link ->
+            val address = link.find("link")?.text("content") ?: return@mapNotNull null
+            ChannelInfo.Link(
+                link.find("title")?.text("content") ?: address,
+                address,
+                link.find("urlEndpoint")?.text("url")?.let(::withoutRedirect) ?: return@mapNotNull null,
+                link.find("favicon")?.get("sources")?.let { Thumbnails(json.decodeFromJsonElement(it)).atLeast(64) },
+            )
+        }.toList(),
     )
 }
 
 internal fun channelVideosIn(response: String) = videosIn(json.parseToJsonElement(response))
 
 private fun videosIn(answer: JsonElement): SearchPage {
-    val videos = answer.all("lockupViewModel").mapNotNull { video ->
+    // The head has a token too, that of the info.
+    val list = JsonObject(answer.jsonObject - "header")
+    val videos = list.all("lockupViewModel").mapNotNull { video ->
         if (video.all("badgeViewModel").any { it.text("badgeText")?.startsWith("Members") == true }) return@mapNotNull null
         SearchResult(
             video.text("contentId") ?: return@mapNotNull null,
@@ -66,7 +111,7 @@ private fun videosIn(answer: JsonElement): SearchPage {
             video.image,
         )
     }
-    return SearchPage(videos.toList(), answer.find("continuationItemRenderer")?.token)
+    return SearchPage(videos.toList(), list.find("continuationItemRenderer")?.token)
 }
 
 private fun JsonElement.text(name: String) = (this as? JsonObject)?.get(name)?.jsonPrimitive?.content
