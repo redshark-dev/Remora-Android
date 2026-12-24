@@ -118,7 +118,7 @@ private fun Row(list: Playlist?, colours: Colours, open: (Playlist) -> Unit) = R
     // The next picture of the pile looks out behind the first.
     Box(
         Modifier.padding(top = 4.dp, end = 4.dp).width(148.dp).aspectRatio(16f / 9)
-            .drawBehind { if (list != null) drawRoundRect(colours.chosen, Offset(4.dp.toPx(), -4.dp.toPx()), cornerRadius = CornerRadius(12.dp.toPx())) }
+            .drawBehind { if (list != null) drawRoundRect(colours.chosen, Offset(4.dp.toPx(), -4.dp.toPx()), size, CornerRadius(12.dp.toPx())) }
             .clip(RoundedCornerShape(12.dp)).background(colours.fill),
     ) { AsyncImage(list?.thumbnail, null, Modifier.fillMaxSize()) }
     if (list != null) Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
