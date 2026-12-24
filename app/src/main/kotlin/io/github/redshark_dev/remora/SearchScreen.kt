@@ -205,9 +205,10 @@ private fun Results(search: Search, list: LazyGridState, colours: Colours, botto
             (search.rest as? Search.Rest.More)?.takeIf { last >= search.videos.size - LOAD_AHEAD }
         }.filterNotNull().collect(search::more)
     }
-    Videos(list, bottom) {
+    if (search.videos.isEmpty()) Rest(search, colours, Modifier.fillMaxSize().padding(bottom = bottom))
+    else Videos(list, bottom) {
         items(search.videos, { it.id }, contentType = { "video" }) { Result(it, colours, open) }
-        item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(search, colours) }
+        item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(search, colours, Modifier.fillMaxWidth()) }
     }
 }
 
@@ -245,10 +246,10 @@ fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit) {
 }
 
 @Composable
-private fun Rest(search: Search, colours: Colours) {
+private fun Rest(search: Search, colours: Colours, modifier: Modifier) {
     val rest = search.rest
     val style = bodyType.copy(colours.secondary)
-    Box(Modifier.fillMaxWidth(), Alignment.Center) {
+    Box(modifier, Alignment.Center) {
         when {
             rest is Search.Rest.Failed -> {
                 val reason = stringResource(rest.reason)
