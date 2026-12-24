@@ -107,6 +107,16 @@ class NewsTest {
     }
 
     @Test
+    fun `a channel subscribed to elsewhere shows so once the overview opens again`() {
+        val stored = SubscribedChannel("a", "Name of a", null, null)
+        news.subscribe("a", false)
+        assertEquals(false, news.subscribed(stored))
+        news.forgetLeft()
+        assertEquals(true, news.subscribed(stored))
+        finish()
+    }
+
+    @Test
     fun `ages read like those of YouTube`() {
         val hour = 3_600_000L
         val ages = listOf(-5L, 59 * 60_000L, hour, 23 * hour, 24 * hour, 13 * 24 * hour, 14 * 24 * hour, 30 * 24 * hour, 364 * 24 * hour, 800 * 24 * hour)
@@ -135,9 +145,9 @@ class NewsTest {
 
         override fun contains(channel: String) = error("")
         override fun add(subscription: Subscription) = error("")
-        override fun leave(channel: String, now: Long) = error("")
+        override fun leave(channel: String, now: Long) = Unit
         override fun rejoin(channel: String) = error("")
-        override fun removeLeftBefore(until: Long) = error("")
+        override fun removeLeftBefore(until: Long) = Unit
         override fun channels() = flowOf(emptyList<SubscribedChannel>())
         override fun subscription(channel: String) = Subscription(channel, "Name of $channel", 0, picture = pictures[channel])
         override fun loadedUntil(until: Long) = channels.toList()

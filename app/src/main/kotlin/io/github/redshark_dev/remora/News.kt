@@ -46,7 +46,7 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
         all.map { SearchResult(it.video, it.title, it.name, age(now - it.published), it.length, thumbnail(it.video)) }
     }.flowOn(Dispatchers.Default)
     val channels = subscriptions.channels().slowly().map(::Channels).flowOn(Dispatchers.Default)
-    /** What a tap changed, ahead of the storage. */
+    /** What a tap in the open overview changed, ahead of the storage. */
     private val tapped = mutableStateMapOf<String, Boolean>()
     // One at a time, so quick taps are stored in their order.
     private val storage = Dispatchers.IO.limitedParallelism(1)
@@ -78,6 +78,7 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
 
     /** The ones left just now stay, so a tap by mistake can be taken back. */
     fun forgetLeft() {
+        tapped.clear()
         viewModelScope.launch(storage) { subscriptions.removeLeftBefore(System.currentTimeMillis() - MINUTE) }
     }
 

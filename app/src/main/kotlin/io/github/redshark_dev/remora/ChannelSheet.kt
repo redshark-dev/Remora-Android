@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -55,7 +56,7 @@ private const val SEARCH_FROM = 10
 /** The way to the overview. */
 @Composable
 fun ChannelsRow(channels: Channels, colours: Colours, open: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).height(48.dp),
+    Modifier.fillMaxWidth().height(32.dp).requiredHeight(48.dp).clickable(role = Role.Button, onClick = open),
     Arrangement.spacedBy(12.dp),
     Alignment.CenterVertically,
 ) {
