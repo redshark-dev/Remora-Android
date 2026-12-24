@@ -5,13 +5,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.YouTube
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.SerializationException
 import org.xml.sax.SAXException
 
 /** Loads the new videos of the subscribed channels into the storage. */
@@ -21,6 +24,11 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     /** Channels whose videos did not load. */
     var failed by mutableStateOf(emptyList<String>())
         private set
+    val videos = subscriptions.newVideos().distinctUntilChanged().map { all ->
+        val now = System.currentTimeMillis()
+        all.map { SearchResult(it.video, it.title, it.name, age(now - it.published), it.length, thumbnail(it.video)) }
+    }.flowOn(Dispatchers.Default)
+
     // Its own threads: feeds that hang must not take the ones a search needs.
     private val threads = Dispatchers.IO.limitedParallelism(8)
 
@@ -65,10 +73,13 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
         youtube.lengths(channel)
     } catch (_: IOException) {
         emptyMap()
-    } catch (_: SerializationException) {
+    } catch (_: IllegalArgumentException) {
         emptyMap()
     }
 }
+
+/** Unlike the sharper pictures this one exists for every video. */
+private fun thumbnail(video: String) = "https://i.ytimg.com/vi_webp/$video/sddefault.webp"
 
 private const val MINUTE = 60_000L
 private const val HOUR = 60 * MINUTE

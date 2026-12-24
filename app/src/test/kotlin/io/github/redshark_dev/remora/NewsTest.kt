@@ -1,0 +1,129 @@
+package io.github.redshark_dev.remora
+
+import androidx.lifecycle.viewModelScope
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class NewsTest {
+    private val requests = ConcurrentHashMap.newKeySet<String>()
+    private var answer: (String) -> String = { throw IOException() }
+    private val stored = Stored("a", "b", "c")
+    private val news = News(
+        youtube {
+            requests += it.substringBefore(' ').substringAfterLast('/')
+            answer(it)
+        },
+        stored,
+    )
+
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `channels that fail or hang do not hold up the others`() {
+        val release = CountDownLatch(1)
+        answer = { request ->
+            when {
+                "channel_id=a" in request -> throw IOException()
+                "channel_id=b" in request -> {
+                    release.await()
+                    "<html>"
+                }
+                "channel_id" in request -> feed("c1")
+                else -> lengths("c1" to "1:00")
+            }
+        }
+        news.refresh()
+        runBlocking { stored.replaced.first { "c" in it } }
+        assertEquals(true, news.loading)
+        release.countDown()
+        finish()
+        assertEquals(setOf("a", "b"), news.failed.toSet())
+        assertEquals(listOf("1:00"), stored.newVideos("c").map { it.length })
+
+        requests.clear()
+        answer = { if ("channel_id" in it) feed("x") else throw IOException() }
+        news.retry()
+        finish()
+        assertEquals(emptyList(), news.failed)
+        assertEquals(setOf("videos.xml?channel_id=a", "videos.xml?channel_id=b", "browse?prettyPrint=false"), requests)
+        assertEquals(listOf<String?>(null), stored.newVideos("a").map { it.length })
+    }
+
+    @Test
+    fun `lengths are asked for only when a video lacks its time`() {
+        stored.replace("a", listOf(NewVideo("1", "a", "", 0, false, "Upcoming"), NewVideo("2", "a", "", 0, false, "2:00")), 0)
+        answer = { if ("channel_id=a" in it) feed("1", "2") else if ("channel_id" in it) feed() else lengths("1" to "1:00") }
+        news.reload()
+        finish()
+        assertEquals(listOf<String?>("1:00", "2:00"), stored.newVideos("a").map { it.length })
+
+        requests.clear()
+        news.reload()
+        finish()
+        assertEquals(3, requests.size)
+        assertEquals(emptyList(), requests.filter { "browse" in it })
+    }
+
+    @Test
+    fun `ages read like those of YouTube`() {
+        val hour = 3_600_000L
+        val ages = listOf(-5L, 59 * 60_000L, hour, 23 * hour, 24 * hour, 13 * 24 * hour, 14 * 24 * hour, 30 * 24 * hour, 364 * 24 * hour, 800 * 24 * hour)
+        assertEquals(
+            listOf(
+                "1 minute ago", "59 minutes ago", "1 hour ago", "23 hours ago", "1 day ago",
+                "13 days ago", "2 weeks ago", "1 month ago", "12 months ago", "2 years ago",
+            ),
+            ages.map(::age),
+        )
+    }
+
+    private fun finish() = runBlocking { news.viewModelScope.coroutineContext.job.children.toList().joinAll() }
+
+    private fun feed(vararg ids: String) = ids.joinToString("", "<feed>", "</feed>") {
+        "<entry><yt:videoId>$it</yt:videoId><title>T</title><link href='https://www.youtube.com/watch?v=$it'/><published>2026-01-01T00:00:00+00:00</published></entry>"
+    }
+
+    private fun lengths(vararg videos: Pair<String, String>) = videos.joinToString(prefix = "[", postfix = "]") { (id, length) ->
+        """{"lockupViewModel":{"contentId":"$id","thumbnailBadgeViewModel":{"text":"$length"}}}"""
+    }
+
+    private class Stored(private vararg val channels: String) : Subscriptions {
+        val replaced = MutableStateFlow(emptyMap<String, List<NewVideo>>())
+
+        override fun contains(channel: String) = error("")
+        override fun add(subscription: Subscription) = error("")
+        override fun remove(channel: String) = error("")
+        override fun loadedUntil(until: Long) = channels.toList()
+        override fun loaded(channel: String, now: Long) = 1
+        override fun newVideos() = flowOf(emptyList<NewVideoOfChannel>())
+        override fun newVideos(channel: String) = replaced.value[channel].orEmpty()
+        override fun forget(channel: String) = Unit
+        override fun add(videos: List<NewVideo>) = error("")
+
+        @Synchronized
+        override fun replace(channel: String, videos: List<NewVideo>, now: Long) {
+            replaced.value += channel to videos
+        }
+    }
+}

@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
     private val app get() = application as Remora
     private val playback get() = app.playback
     private val search by viewModels<Search> { viewModelFactory { initializer { Search(app.youtube) } } }
+    private val news by viewModels<News> { viewModelFactory { initializer { News(app.youtube, app.storage.subscriptions()) } } }
     private var inPictureInPicture by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,7 +42,9 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(playing) { enableEdgeToEdge(bars, bars) }
             BackHandler(playing, playback::close)
             CompositionLocalProvider(LocalIndication provides Press) {
-                if (playing) PlayerScreen(playback, inPictureInPicture) else saved.SaveableStateProvider("search") { SearchScreen(search, { app.storage.library() }, playback::open) }
+                if (playing) PlayerScreen(playback, inPictureInPicture) else saved.SaveableStateProvider("search") {
+                    SearchScreen(search, { app.storage.library() }, { news }, playback::open)
+                }
             }
         }
     }

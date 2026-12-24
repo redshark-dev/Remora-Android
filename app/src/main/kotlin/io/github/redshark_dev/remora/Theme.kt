@@ -1,7 +1,12 @@
 package io.github.redshark_dev.remora
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.clickable
@@ -11,7 +16,9 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,15 +32,22 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -50,6 +64,9 @@ val timeType = type(13, 18, FontWeight.SemiBold)
 
 /** Digits of equal width. Android measures such text without its cache, so it has no place in a list of videos. */
 const val DIGITS = "tnum"
+
+/** How thick every line is on the screen. */
+val line = 1.75.dp
 
 /** [chosen] marks the current one of several on the [fill]. */
 class Colours(val background: Color, val fill: Color, val chosen: Color, val text: Color, val secondary: Color)
@@ -113,4 +130,23 @@ fun Retry(message: String, style: TextStyle, retry: () -> Unit) = Column(
 ) {
     Image(painterResource(R.drawable.ic_retry), null, colorFilter = ColorFilter.tint(style.color))
     BasicText(message, style = style.copy(fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center))
+}
+
+@Composable
+fun Spinner(size: Dp, colour: Color, shadow: Float = 0f) {
+    val label = stringResource(R.string.loading)
+    val turn = rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)))
+    Spacer(
+        Modifier
+            .size(size)
+            .semantics { contentDescription = label }
+            .graphicsLayer { rotationZ = turn.value }
+            .drawBehind {
+                val stroke = Stroke(line.toPx(), cap = StrokeCap.Round)
+                inset(stroke.width) {
+                    drawArc(Color.Black, -90f, 90f, useCenter = false, alpha = shadow, style = Stroke(2 * stroke.width, cap = StrokeCap.Round))
+                    drawArc(colour, -90f, 90f, useCenter = false, style = stroke)
+                }
+            },
+    )
 }

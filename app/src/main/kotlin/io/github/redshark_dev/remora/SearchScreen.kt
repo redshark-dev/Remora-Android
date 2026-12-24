@@ -91,7 +91,7 @@ val UNDER_BAR = BAR + 24.dp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SearchScreen(search: Search, library: () -> Library, open: (String) -> Unit) {
+fun SearchScreen(search: Search, library: () -> Library, news: () -> News, open: (String) -> Unit) {
     val colours = systemColours()
     val field = rememberTextFieldState()
     val list = rememberLazyGridState()
@@ -107,7 +107,7 @@ fun SearchScreen(search: Search, library: () -> Library, open: (String) -> Unit)
 
     var inLibrary by rememberSaveable { mutableStateOf(false) }
     if (inLibrary) {
-        LibraryScreen(library(), colours, { inLibrary = false }, open)
+        LibraryScreen(library(), news(), colours, { inLibrary = false }, open)
         return
     }
     val keyboard = WindowInsets.isImeVisible
