@@ -1,5 +1,6 @@
 package io.github.redshark_dev.remora
 
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,6 +25,8 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     /** Channels whose videos did not load. */
     var failed by mutableStateOf(emptyList<String>())
         private set
+    /** Kept here because a saved one only knows its place by number, which new videos shift. */
+    val list = LazyGridState()
     val videos = subscriptions.newVideos().distinctUntilChanged().map { all ->
         val now = System.currentTimeMillis()
         all.map { SearchResult(it.video, it.title, it.name, age(now - it.published), it.length, thumbnail(it.video)) }
@@ -33,22 +36,28 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     private val threads = Dispatchers.IO.limitedParallelism(8)
 
     /** YouTube itself makes a feed only every 15 minutes. */
-    fun refresh() = load { subscriptions.loadedUntil(System.currentTimeMillis() - 15 * MINUTE) }
+    fun refresh() = load(failed) { subscriptions.loadedUntil(System.currentTimeMillis() - 15 * MINUTE) }
 
-    fun reload() = load { subscriptions.loadedUntil(Long.MAX_VALUE) }
+    fun reload() = load(emptyList()) { subscriptions.loadedUntil(Long.MAX_VALUE) }
 
     fun retry() {
         val again = failed
-        load { again }
+        load(emptyList()) { subscriptions.loadedUntil(Long.MAX_VALUE).filter(again::contains) }
     }
 
-    private fun load(channels: () -> List<String>) {
+    /** [stillFailed] stay so until their videos load. */
+    private fun load(stillFailed: List<String>, channels: () -> List<String>) {
         if (loading) return
         loading = true
-        failed = emptyList()
+        failed = stillFailed
         viewModelScope.launch {
-            withContext(threads) { channels() }.map { channel ->
-                launch { if (!withContext(threads) { load(channel) }) failed += channel }
+            val all = withContext(threads) { channels() }
+            failed = failed.filter(all::contains)
+            all.map { channel ->
+                launch {
+                    val loaded = withContext(threads) { load(channel) }
+                    failed = if (loaded) failed - channel else (failed + channel).distinct()
+                }
             }.joinAll()
             loading = false
         }

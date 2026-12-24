@@ -61,6 +61,10 @@ class NewsTest {
         assertEquals(setOf("a", "b"), news.failed.toSet())
         assertEquals(listOf("1:00"), stored.newVideos("c").map { it.length })
 
+        news.refresh()
+        assertEquals(setOf("a", "b"), news.failed.toSet())
+        finish()
+
         requests.clear()
         answer = { if ("channel_id" in it) feed("x") else throw IOException() }
         news.retry()

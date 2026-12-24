@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,10 +52,10 @@ private val GAP = 56.dp
 
 @Composable
 fun NewVideos(news: News, colours: Colours, bottom: Dp, open: (String) -> Unit) {
-    val list = rememberLazyGridState()
+    val list = news.list
     var videos by remember { mutableStateOf<List<SearchResult>?>(null) }
     var failed by remember { mutableIntStateOf(0) }
-    LaunchedEffect(news, list) {
+    LaunchedEffect(news) {
         news.refresh()
         combine(news.videos, snapshotFlow { news.failed.size }, ::Pair).conflate().collect { (newest, failures) ->
             snapshotFlow { list.isScrollInProgress }.first { !it }

@@ -48,12 +48,16 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
     val pager = rememberPagerState { shelves.size }
     val kept by remember { library.videos().map { it.groupBy(Kept::shelf) } }.collectAsState(null)
     val scope = rememberCoroutineScope()
-    BackHandler(onBack = leave)
+    fun close() {
+        news.list.requestScrollToItem(0)
+        leave()
+    }
+    BackHandler(onBack = ::close)
     Screen(
         colours,
         R.drawable.ic_close,
         R.string.close,
-        leave,
+        ::close,
         {
             Row(
                 Modifier.fillMaxSize().padding(4.dp).selectableGroup().drawBehind {

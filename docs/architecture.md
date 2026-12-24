@@ -58,7 +58,8 @@ A new module needs a reason such as build time or a platform boundary.
 | Search | The same client, without a visitor ID | It is answered without one, so a search never waits for a second request |
 | Network | `HttpEngine`, the Cronet built into Android | HTTP/3 and connection reuse without shipping Cronet; phones without it use `HttpURLConnection` |
 | Images | Coil | |
-| New videos | The RSS feed of each channel | About 20 KB instead of 430 KB for the channel page, with exact dates, but only the last 15 uploads and no durations |
+| New videos | The RSS feed of each channel, stored on the device, at most every 15 min unless the user pulls | About 20 KB instead of 430 KB for the channel page, with exact dates, but only the last 15 uploads. YouTube renews a feed only every 15 min |
+| Their durations | 1 browse request per channel with new videos, as the web client with a field mask | The feed has none, and the mask makes the answer 700 bytes instead of 44 KB. Shorts are missing from it |
 | Storage | Room | |
 
 ## Own code or dependency
