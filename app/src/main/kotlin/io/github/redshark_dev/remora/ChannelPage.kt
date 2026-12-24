@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,9 +42,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -89,7 +89,7 @@ fun ChannelPage(
         BackHandler(sheet.open && details.open, details::close)
         Box(Modifier.fillMaxSize()) {
             // The list stays built, or the way back to it would stutter.
-            Box(Modifier.below(details, colours.background)) {
+            Box(Modifier.below(details)) {
                 Column {
                     Videos(channel, subscribed, subscribe, colours, edge + UNDER_BAR, { details.show() }) {
                         focus.clearFocus()
@@ -104,7 +104,15 @@ fun ChannelPage(
                 }
                 Bar(colours, R.drawable.ic_close, R.string.close, sheet::close, Modifier.padding(bottom = edge), pill.takeIf { channel.searchable })
             }
-            if (details.visible) Box(
+            if (!details.visible) return@Box
+            // In a layer of its own, or the list would be drawn again for every frame.
+            Spacer(
+                Modifier.fillMaxSize().graphicsLayer {
+                    alpha = 0.6f * (1 - details.hidden)
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }.background(colours.background),
+            )
+            Box(
                 Modifier
                     .onSizeChanged { details.extent = it.width }
                     .graphicsLayer { translationX = details.hidden * size.width }
@@ -118,15 +126,12 @@ fun ChannelPage(
     }
 }
 
-/** Gives way to the left and fades while [page] slides over it. Once covered it takes no touch and is not read out. */
-private fun Modifier.below(page: Sheet, background: Color) = layout { measurable, constraints ->
+/** Gives way to the left while [page] slides over it. Once covered it takes no touch and is not read out. */
+private fun Modifier.below(page: Sheet) = layout { measurable, constraints ->
     val content = measurable.measure(constraints)
     layout(content.width, content.height) {
         if (page.hidden > 0) content.placeWithLayer(0, 0) { translationX = (page.hidden - 1) * size.width / 4 }
     }
-}.drawWithContent {
-    drawContent()
-    drawRect(background, alpha = 0.6f * (1 - page.hidden))
 }
 
 @Composable
