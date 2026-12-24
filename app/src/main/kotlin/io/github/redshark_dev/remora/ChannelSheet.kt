@@ -143,7 +143,7 @@ fun BoxScope.ChannelSheet(news: News, channels: Channels, sheet: Sheet, colours:
     ) {
         BasicText(name, Modifier.padding(16.dp, 12.dp), titleType.copy(colours.text))
         if (searchable) Box(Modifier.padding(16.dp, 0.dp, 16.dp, 4.dp).height(48.dp).background(colours.fill, CircleShape)) {
-            SearchField(field, colours, {}, focus::clearFocus)
+            SearchField(field, colours, {}, submit = focus::clearFocus)
         }
         LazyColumn(state = list, contentPadding = PaddingValues(top = 8.dp, bottom = edges.calculateBottomPadding())) {
             items(found, { it.channel }) {

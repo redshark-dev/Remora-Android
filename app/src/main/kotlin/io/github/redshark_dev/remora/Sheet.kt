@@ -124,7 +124,7 @@ class Sheet(private val scope: CoroutineScope, opened: Boolean = false) : Nested
 /** With a bar of its own at the bottom. */
 @Composable
 fun SheetFrame(sheet: Sheet, name: String, bottom: Dp, modifier: Modifier, pill: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.(bottom: Dp) -> Unit) =
-    SheetFrame(sheet, name, modifier, onSheet, { Bar(onSheet, R.drawable.ic_close, R.string.close, sheet::close, Modifier.padding(bottom = bottom), pill) }) { content(bottom + UNDER_BAR) }
+    SheetFrame(sheet, name, modifier, onSheet, { Bar(onSheet, R.drawable.ic_close, R.string.close, sheet::close, Modifier.padding(bottom = bottom), pill = pill) }) { content(bottom + UNDER_BAR) }
 
 @Composable
 fun SheetFrame(sheet: Sheet, name: String, modifier: Modifier, colours: Colours, bar: @Composable BoxScope.() -> Unit = {}, above: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) {

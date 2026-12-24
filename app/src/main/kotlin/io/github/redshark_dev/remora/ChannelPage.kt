@@ -3,8 +3,10 @@ package io.github.redshark_dev.remora
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -32,6 +34,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -62,6 +65,8 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.Sort
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 @Composable
 fun ChannelPage(
@@ -80,30 +85,52 @@ fun ChannelPage(
     val scope = rememberCoroutineScope()
     val details = remember(channel) { Sheet(scope, channel.showsInfo) }
     LaunchedEffect(details.open) { channel.showInfo(details.open) }
-    LaunchedEffect(channel) { snapshotFlow { channel.query.text.isEmpty() }.collect { if (it) channel.endSearch() } }
+    LaunchedEffect(channel) { snapshotFlow { channel.query.text.toString() }.drop(1).collect { channel.typed() } }
     SheetFrame(sheet, channel.name, modifier, colours, above = above) {
-        BackHandler(sheet.open && channel.query.text.isNotEmpty()) {
+        fun endSearch() {
             focus.clearFocus()
             channel.endSearch()
         }
+        BackHandler(sheet.open && (channel.searching || channel.query.text.isNotEmpty()), ::endSearch)
         BackHandler(sheet.open && details.open, details::close)
         Box(Modifier.fillMaxSize()) {
             // The list stays built, or the way back to it would stutter.
             // A swipe too many would count as a tap on a video, so it is taken here and does nothing.
             Box(Modifier.below(details).draggable(rememberDraggableState {}, Orientation.Horizontal)) {
                 Column {
-                    Videos(channel, subscribed, subscribe, colours, edge + UNDER_BAR, { details.show() }) {
-                        focus.clearFocus()
-                        open(it)
+                    Head(channel, subscribed, subscribe, colours) { details.show() }
+                    HorizontalPager(channel.pager, Modifier.fillMaxSize(), userScrollEnabled = !channel.searching) { page ->
+                        Videos(channel, channel.category(page), colours, edge + UNDER_BAR) {
+                            focus.clearFocus()
+                            open(it)
+                        }
                     }
                 }
+                val categories = channel.categories
+                val field = channel.searching || categories?.size == 1
                 val pill = @Composable {
-                    SearchField(channel.query, colours, {}) {
-                        focus.clearFocus()
-                        channel.search()
+                    Crossfade(field, animationSpec = tween(150)) { field ->
+                        if (field) {
+                            SearchField(channel.query, colours, {}, start = channel.searching && channel.query.text.isEmpty()) {
+                                focus.clearFocus()
+                                channel.search()
+                            }
+                        } else if (categories != null) {
+                            Tabs(channel.pager, categories.map { it.tab }, colours) {
+                                scope.launch { channel.pager.choose(it, channel.list(channel.category(it))) }
+                            }
+                        }
                     }
                 }
-                Bar(colours, R.drawable.ic_close, R.string.close, sheet::close, Modifier.padding(bottom = edge), pill.takeIf { channel.searchable })
+                Bar(
+                    colours,
+                    R.drawable.ic_close,
+                    R.string.close,
+                    { if (channel.searching) endSearch() else sheet.close() },
+                    Modifier.padding(bottom = edge),
+                    channel::startSearch.takeUnless { field || categories?.isEmpty() == true },
+                    pill.takeUnless { categories?.isEmpty() == true },
+                )
             }
             if (!details.visible) return@Box
             // In a layer of its own, or the list would be drawn again for every frame.
@@ -133,7 +160,7 @@ private fun Modifier.below(page: Sheet) = layout { measurable, constraints ->
 }
 
 @Composable
-private fun Videos(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean) -> Unit, colours: Colours, end: Dp, details: () -> Unit, open: (String) -> Unit) {
+private fun Head(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean) -> Unit, colours: Colours, details: () -> Unit) {
     val line = channel.line
     val focus = LocalFocusManager.current
     Row(Modifier.padding(16.dp, 12.dp, 16.dp, if (line == null) 12.dp else 0.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -158,19 +185,28 @@ private fun Videos(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boole
         BasicText(line, Modifier.weight(1f), metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
         Icon(R.drawable.ic_forward, null, colours.secondary)
     }
-    val feed = channel.feed
-    LoadAhead(feed, channel.list)
+}
+
+@Composable
+private fun Videos(channel: OpenChannel, category: Category, colours: Colours, end: Dp, open: (String) -> Unit) {
+    val shorts = category == Category.Shorts
+    if (shorts) LaunchedEffect(channel) { channel.loadShorts() }
+    val feed = channel.feed(category)
+    val list = channel.list(category)
+    val videos = channel.shown(category)
+    val searched = channel.searched(category)
+    LoadAhead(feed, list) { channel.shown(category).size }
     LazyVerticalGrid(
-        GridCells.Adaptive(328.dp),
+        GridCells.Adaptive(if (shorts) 104.dp else 328.dp),
         Modifier.fillMaxSize(),
-        channel.list,
+        list,
         PaddingValues(16.dp, 0.dp, 16.dp, end),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (shorts) 8.dp else 16.dp),
     ) {
-        if (channel.orders.size > 1 && !channel.searched) item(span = { GridItemSpan(maxLineSpan) }, contentType = "orders") { Orders(channel, colours) }
-        items(feed.videos, { it.id }, contentType = { "video" }) { CompactVideo(it, colours, open) }
-        item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(feed, if (channel.searched) R.string.no_results else R.string.no_videos, colours, Modifier.fillMaxWidth()) }
+        if (!shorts && channel.orders.size > 1 && !searched) item(span = { GridItemSpan(maxLineSpan) }, contentType = "orders") { Orders(channel, colours) }
+        items(videos, { it.id }, contentType = { "video" }) { if (shorts) Short(it, colours, open) else CompactVideo(it, colours, open) }
+        item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(feed, if (searched) R.string.no_results else R.string.no_videos, colours, Modifier.fillMaxWidth(), videos.isEmpty()) }
     }
 }
 
@@ -182,6 +218,13 @@ private fun CompactVideo(video: SearchResult, colours: Colours, open: (String) -
             BasicText(video.title, style = bodyType.copy(colours.text, fontWeight = FontWeight.SemiBold), overflow = TextOverflow.Ellipsis, maxLines = 2)
             video.age?.let { BasicText(it, style = metaType.copy(colours.secondary), maxLines = 1) }
         }
+    }
+
+@Composable
+private fun Short(short: SearchResult, colours: Colours, open: (String) -> Unit) =
+    Column(Modifier.clickable { open(short.id) }, Arrangement.spacedBy(4.dp)) {
+        Thumbnail(short, 4.dp, colours, Modifier.fillMaxWidth(), 9f / 16)
+        BasicText(short.title, style = metaType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 2)
     }
 
 /** The heading of the list is the button that changes its order. */
@@ -225,6 +268,12 @@ private fun Orders(channel: OpenChannel, colours: Colours) = Box {
         }
     }
 }
+
+private val Category.tab
+    get() = when (this) {
+        Category.Videos -> R.drawable.ic_new to R.string.videos
+        Category.Shorts -> R.drawable.ic_shorts to R.string.shorts
+    }
 
 private val Sort.label
     @StringRes get() = when (this) {

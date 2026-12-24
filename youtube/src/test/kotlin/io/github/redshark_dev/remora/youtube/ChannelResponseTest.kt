@@ -71,6 +71,19 @@ class ChannelResponseTest {
     }
 
     @Test
+    fun `reads the Shorts`() {
+        assertEquals(listOf(true, false), listOf(page("", "Videos", "Shorts").shorts, page("", "Videos").shorts))
+        val page = channelVideosIn(
+            """{"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"title":"Shorts","content":{"richGridRenderer":{"contents":[
+                {"richItemRenderer":{"content":{"shortsLockupViewModel":{"onTap":{"innertubeCommand":{"reelWatchEndpoint":{"videoId":"s"}}},
+                "overlayMetadata":{"primaryText":{"content":"A Short"}},
+                "thumbnailViewModel":{"thumbnailViewModel":{"image":{"sources":[{"url":"tall","width":405}]}}}}}}},${more("next")}]}}}}]}}}""",
+        )
+        assertEquals(listOf("s", "A Short", null, null, "tall"), page.videos.single().let { listOf(it.id, it.title, it.age, it.length, it.thumbnail) })
+        assertEquals("next", page.next)
+    }
+
+    @Test
     fun `finds the videos in a search but no Shorts and none for members`() {
         fun found(id: String, style: String = "DEFAULT", badge: String = "CC") =
             """{"itemSectionRenderer":{"contents":[{"videoRenderer":{"videoId":"$id","title":{"runs":[{"text":"A "},{"text":"title"}]},

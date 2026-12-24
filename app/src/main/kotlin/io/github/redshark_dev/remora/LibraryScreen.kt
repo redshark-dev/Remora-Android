@@ -3,11 +3,9 @@ package io.github.redshark_dev.remora
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -18,8 +16,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,12 +27,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.redshark_dev.remora.youtube.SearchResult
 import kotlinx.coroutines.flow.map
@@ -72,26 +63,10 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
         R.string.close,
         { if (sheet.open) sheet.close() else close() },
         {
-            Row(
-                Modifier.fillMaxSize().padding(4.dp).selectableGroup().drawBehind {
-                    val chosen = Size(size.width / shelves.size, size.height)
-                    val at = pager.currentPage + pager.currentPageOffsetFraction
-                    drawRoundRect(colours.chosen, Offset(at * chosen.width, 0f), chosen, CornerRadius(chosen.height / 2))
-                },
-            ) {
-                shelves.forEachIndexed { index, (_, icon, name) ->
-                    Box(
-                        Modifier.weight(1f).fillMaxHeight().selectable(index == pager.targetPage, role = Role.Tab) {
-                            val again = index == pager.targetPage && !sheet.open
-                            sheet.close()
-                            scope.launch {
-                                if (again) lists[index].animateScrollToItem(0)
-                                else pager.animateScrollToPage(index, animationSpec = spring(stiffness = 500f))
-                            }
-                        },
-                        Alignment.Center,
-                    ) { Icon(icon, stringResource(name), colours.text) }
-                }
+            Tabs(pager, shelves.map { (_, icon, name) -> icon to name }, colours) { index ->
+                val covered = sheet.open && index == pager.targetPage
+                sheet.close()
+                if (!covered) scope.launch { pager.choose(index, lists[index]) }
             }
         },
         Modifier.under(page, top),

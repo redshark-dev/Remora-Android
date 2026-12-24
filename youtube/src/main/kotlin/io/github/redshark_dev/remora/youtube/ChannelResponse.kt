@@ -13,7 +13,7 @@ enum class Sort { Latest, Popular, Oldest, Live }
 class Order(val sort: Sort, internal val token: String? = null)
 
 /** `orders` holds only those the channel has, `line` is the start of its text and `info` the token for all of it. */
-data class ChannelPage(val picture: String?, val subscribers: String?, val line: String?, val info: String?, val orders: List<Order>, val videos: SearchPage)
+data class ChannelPage(val picture: String?, val subscribers: String?, val line: String?, val info: String?, val orders: List<Order>, val shorts: Boolean, val videos: SearchPage)
 
 class ChannelInfo(
     val text: String?,
@@ -29,9 +29,10 @@ class ChannelInfo(
 private const val NEXT = "continuationItemRenderer.continuationEndpoint.continuationCommand.token"
 
 private const val VIDEO =
-    "richItemRenderer.content.lockupViewModel(contentId," +
+    "richItemRenderer.content(shortsLockupViewModel(onTap.innertubeCommand.reelWatchEndpoint.videoId,overlayMetadata.primaryText.content," +
+        "thumbnailViewModel.thumbnailViewModel.image.sources),lockupViewModel(contentId," +
         "contentImage.thumbnailViewModel(image.sources,overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text)," +
-        "metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows(badges.badgeViewModel.badgeText,metadataParts.text.content)))"
+        "metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows(badges.badgeViewModel.badgeText,metadataParts.text.content))))"
 
 private const val FOUND =
     "itemSectionRenderer.contents.videoRenderer(videoId,title.runs.text,publishedTimeText.simpleText,thumbnail.thumbnails," +
@@ -77,6 +78,7 @@ internal fun channelPageIn(response: String): ChannelPage {
         preview?.find("description")?.text("content")?.trim()?.ifEmpty { null },
         preview?.token,
         orders,
+        "Shorts" in tabs,
         videosIn(answer),
     )
 }
@@ -117,6 +119,16 @@ private fun videosIn(answer: JsonElement): SearchPage {
             video.image,
         )
     }
+    val shorts = list.all("shortsLockupViewModel").mapNotNull { short ->
+        SearchResult(
+            short.find("reelWatchEndpoint")?.text("videoId") ?: return@mapNotNull null,
+            short.find("primaryText")?.text("content") ?: return@mapNotNull null,
+            null,
+            null,
+            null,
+            short.image,
+        )
+    }
     // Only the search of a channel answers with these, and it mixes in its Shorts.
     val found = list.all("videoRenderer").mapNotNull { video ->
         val time = video.find("thumbnailOverlayTimeStatusRenderer")
@@ -130,7 +142,7 @@ private fun videosIn(answer: JsonElement): SearchPage {
             video["thumbnail"]?.let { json.decodeFromJsonElement<Thumbnails>(it) }?.largest,
         )
     }
-    return SearchPage((videos + found).toList(), list.find("continuationItemRenderer")?.token)
+    return SearchPage((videos + shorts + found).toList(), list.find("continuationItemRenderer")?.token)
 }
 
 private fun JsonElement.text(name: String) = (this as? JsonObject)?.get(name)?.jsonPrimitive?.content
