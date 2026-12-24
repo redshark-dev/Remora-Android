@@ -130,7 +130,7 @@ private fun Save(playback: Playback) {
 fun SaveIcon(playback: Playback, hop: Animatable<Float, AnimationVector1D>) = Box {
     Image(painterResource(R.drawable.ic_save), null)
     // A stored video has its check from the start; only a tap moves it.
-    key(playback.shelves == null) { Sign(Shelf.Saved in playback.shelves.orEmpty(), hop, Offset(12f, 9.75f), 2.75f, saving, dark.text) }
+    key(playback.shelves == null) { Sign(Shelf.Saved in playback.shelves.orEmpty(), hop, Offset(12f, 9.75f), 2.75f, saving, dark.text, dark.text) }
 }
 
 /** Swings out once and comes back to rest. */
@@ -141,11 +141,11 @@ private val saving = listOf(Offset(9f, 10f), Offset(11.2f, 12.2f), Offset(15f, 7
 
 /** The 2 strokes of a plus swing into the 2 of a check. Measured in the 24 units of the icons. */
 @Composable
-private fun Sign(on: Boolean, hop: Animatable<Float, AnimationVector1D>, centre: Offset, arm: Float, check: List<Offset>, checked: Color) {
+private fun Sign(on: Boolean, hop: Animatable<Float, AnimationVector1D>, centre: Offset, arm: Float, check: List<Offset>, plain: Color, checked: Color) {
     val added by animateFloatAsState(if (on) 1f else 0f, spring(0.7f, 250f))
     Spacer(
         Modifier.size(20.dp).drawBehind {
-            val colour = lerp(dark.text, checked, added.coerceIn(0f, 1f))
+            val colour = lerp(plain, checked, added.coerceIn(0f, 1f))
             val (start, corner, end) = check
             fun line(from: Offset, to: Offset, checkFrom: Offset, checkTo: Offset) =
                 drawLine(colour, lerp(from, checkFrom, added), lerp(to, checkTo, added), 2.1f, StrokeCap.Round)
@@ -207,22 +207,29 @@ private fun Subscribe(playback: Playback, video: Video) {
         Box(Modifier.size(48.dp))
         return
     }
+    SubscribeButton(on, stringResource(if (on) R.string.subscribed else R.string.subscribe), dark) {
+        stored = !on
+        playback.subscribe(video, !on)
+    }
+}
+
+/** A check while subscribed, otherwise a plus. */
+@Composable
+fun SubscribeButton(on: Boolean, label: String, colours: Colours, tap: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val hop = remember { Animatable(0f) }
-    val label = stringResource(if (on) R.string.subscribed else R.string.subscribe)
     Box(
         Modifier
             .clickable(role = Role.Button) {
                 haptics.performHapticFeedback(if (on) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
-                stored = !on
-                playback.subscribe(video, !on)
+                tap()
                 if (!on) scope.launch { hop.hop() }
             }
             .semantics { contentDescription = label }
             .size(48.dp),
         Alignment.Center,
     ) {
-        Sign(on, hop, Offset(12f, 12f), 7f, adding, dark.secondary)
+        Sign(on, hop, Offset(12f, 12f), 7f, adding, colours.text, colours.secondary)
     }
 }

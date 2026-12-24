@@ -52,12 +52,16 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
         news.list.requestScrollToItem(0)
         leave()
     }
+    val channels by news.channels.collectAsState(null)
+    val sheet = remember { Sheet(scope) }
+    val lists = shelves.map { (shelf) -> if (shelf == null) news.list else rememberLazyGridState() }
     BackHandler(onBack = ::close)
+    BackHandler(sheet.open, sheet::close)
     Screen(
         colours,
         R.drawable.ic_close,
         R.string.close,
-        ::close,
+        { if (sheet.open) sheet.close() else close() },
         {
             Row(
                 Modifier.fillMaxSize().padding(4.dp).selectableGroup().drawBehind {
@@ -69,29 +73,35 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
                 shelves.forEachIndexed { index, (_, icon, name) ->
                     Box(
                         Modifier.weight(1f).fillMaxHeight().selectable(index == pager.targetPage, role = Role.Tab) {
-                            scope.launch { pager.animateScrollToPage(index, animationSpec = spring(stiffness = 500f)) }
+                            val top = index == pager.targetPage && !sheet.open
+                            sheet.close()
+                            scope.launch {
+                                if (top) lists[index].animateScrollToItem(0)
+                                else pager.animateScrollToPage(index, animationSpec = spring(stiffness = 500f))
+                            }
                         },
                         Alignment.Center,
                     ) { Icon(icon, stringResource(name), colours.text) }
                 }
             }
         },
-    ) { bottom ->
+    ) { edges ->
         val all = kept ?: return@Screen
         HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
             val (shelf, icon) = shelves[page]
             if (shelf == null) {
-                NewVideos(news, colours, bottom, open)
+                NewVideos(news, channels ?: return@HorizontalPager, colours, edges, sheet::show, open)
                 return@HorizontalPager
             }
             val videos = all[shelf]
             if (videos == null) Empty(icon, R.string.no_videos, colours)
-            else Videos(rememberLazyGridState(), bottom) {
+            else Videos(lists[page], colours, edges) {
                 items(videos, { it.video }, contentType = { "video" }) {
                     Result(SearchResult(it.video, it.title, it.channel, null, clock(it.seconds * 1_000), it.thumbnail), colours, open)
                 }
             }
         }
+        channels?.let { if (sheet.visible) ChannelSheet(news, it, sheet, colours, edges) }
     }
 }
 

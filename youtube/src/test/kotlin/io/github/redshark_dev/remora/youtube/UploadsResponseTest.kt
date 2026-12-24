@@ -24,17 +24,17 @@ class UploadsResponseTest {
     }
 
     @Test
-    fun `reads the lengths of a channel`() {
+    fun `reads the picture and the lengths of a channel`() {
         fun video(id: String, overlays: String) =
             """{"richItemRenderer":{"content":{"lockupViewModel":{"contentImage":{"thumbnailViewModel":{"overlays":[$overlays{}]}},"contentId":"$id"}}}}"""
         fun badge(text: String) = """{"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"$text"}}]}},"""
         val videos = listOf(video("a", badge("17:18")), video("b", badge("Upcoming")), video("c", "")).joinToString()
-        assertEquals(
-            mapOf("a" to "17:18", "b" to "Upcoming"),
-            lengthsIn(
-                """{"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{}},
+        val channel = channelIn(
+            """{"metadata":{"channelMetadataRenderer":{"avatar":{"thumbnails":[{"url":"https://yt3/x=s900-c-k-no-rj","width":900}]}}},
+                "contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{}},
                 {"tabRenderer":{"content":{"richGridRenderer":{"contents":[$videos,{}]}}}}]}}}""",
-            ),
         )
+        assertEquals("https://yt3/x=s176-c-k-no-rj", channel.picture)
+        assertEquals(mapOf("a" to "17:18", "b" to "Upcoming"), channel.lengths)
     }
 }

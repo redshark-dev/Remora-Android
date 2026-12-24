@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora.youtube
 
 import java.time.OffsetDateTime
 import javax.xml.parsers.DocumentBuilderFactory
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonPrimitive
 import org.w3c.dom.Element
 import org.w3c.dom.NodeList
@@ -25,12 +26,24 @@ internal fun uploadsIn(feed: String): List<Upload> {
 private fun NodeList.elements() = List(length) { item(it) as Element }
 
 /** Without it the answer is about 60 times as large. */
-internal const val LENGTH_FIELDS =
-    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.richGridRenderer.contents.richItemRenderer.content.lockupViewModel" +
-        "(contentId,contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text)"
+internal const val CHANNEL_FIELDS =
+    "metadata.channelMetadataRenderer.avatar," +
+        "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.richGridRenderer.contents.richItemRenderer.content.lockupViewModel" +
+            "(contentId,contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text)"
 
-/** The length per video ID, or a word instead of it while a video is live or has yet to start. */
-internal fun lengthsIn(response: String) = json.parseToJsonElement(response).all("lockupViewModel").mapNotNull { video ->
-    val id = video["contentId"]?.jsonPrimitive?.content ?: return@mapNotNull null
-    video.find("thumbnailBadgeViewModel")?.get("text")?.let { id to it.jsonPrimitive.content }
-}.toMap()
+/**
+ * `lengths` holds the last 30 videos by ID, with a word instead of the length while one is live or has yet to start.
+ * Shorts and past live streams are missing.
+ */
+class Channel(val picture: String?, val lengths: Map<String, String>)
+
+internal fun channelIn(response: String): Channel {
+    val answer = json.parseToJsonElement(response)
+    val lengths = answer.all("lockupViewModel").mapNotNull { video ->
+        val id = video["contentId"]?.jsonPrimitive?.content ?: return@mapNotNull null
+        video.find("thumbnailBadgeViewModel")?.get("text")?.let { id to it.jsonPrimitive.content }
+    }.toMap()
+    // The size asked for stands in the link, and the answer only offers 900 pixels.
+    val picture = answer.find("avatar")?.let { json.decodeFromJsonElement<Thumbnails>(it).largest }?.replace(Regex("=s\\d+-"), "=s176-")
+    return Channel(picture, lengths)
+}

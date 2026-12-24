@@ -23,13 +23,18 @@ class Subscription(
     val since: Long,
     /** When its new videos were last loaded. */
     @ColumnInfo(defaultValue = "0") val loaded: Long = 0,
+    val picture: String? = null,
+    /** When it was unsubscribed. The row stays for a while, so undo brings back everything. */
+    @ColumnInfo(name = "left_at") val left: Long? = null,
 )
+
+data class SubscribedChannel(val channel: String, val name: String, val picture: String?, @ColumnInfo(name = "left_at") val left: Long?)
 
 /** The latest videos of the subscribed channels, gone with the subscription. */
 @Entity(
     tableName = "new_video",
     foreignKeys = [ForeignKey(Subscription::class, ["channel"], ["channel"], ForeignKey.CASCADE)],
-    indices = [Index("channel")],
+    indices = [Index("channel"), Index("published")],
 )
 class NewVideo(
     @PrimaryKey val video: String,
@@ -45,25 +50,41 @@ data class NewVideoOfChannel(val video: String, val name: String, val title: Str
 
 @Dao
 interface Subscriptions {
-    @Query("SELECT EXISTS(SELECT 1 FROM subscription WHERE channel = :channel)")
+    @Query("SELECT EXISTS(SELECT 1 FROM subscription WHERE channel = :channel AND left_at IS NULL)")
     fun contains(channel: String): Boolean
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun add(subscription: Subscription)
 
-    @Query("DELETE FROM subscription WHERE channel = :channel")
-    fun remove(channel: String)
+    @Query("UPDATE subscription SET left_at = :now WHERE channel = :channel")
+    fun leave(channel: String, now: Long)
 
-    @Query("SELECT name FROM subscription WHERE channel = :channel")
-    fun name(channel: String): String?
+    @Query("UPDATE subscription SET left_at = NULL WHERE channel = :channel")
+    fun rejoin(channel: String)
 
-    @Query("SELECT channel FROM subscription WHERE loaded <= :until")
+    @Transaction
+    fun subscribe(subscription: Subscription) {
+        add(subscription)
+        rejoin(subscription.channel)
+    }
+
+    @Query("DELETE FROM subscription WHERE left_at < :until")
+    fun removeLeftBefore(until: Long)
+
+    /** Includes the ones just left. */
+    @Query("SELECT channel, name, picture, left_at FROM subscription ORDER BY name COLLATE LOCALIZED, channel")
+    fun channels(): Flow<List<SubscribedChannel>>
+
+    @Query("SELECT * FROM subscription WHERE channel = :channel")
+    fun subscription(channel: String): Subscription?
+
+    @Query("SELECT channel FROM subscription WHERE loaded <= :until AND left_at IS NULL")
     fun loadedUntil(until: Long): List<String>
 
-    @Query("UPDATE subscription SET loaded = :now WHERE channel = :channel")
-    fun loaded(channel: String, now: Long): Int
+    @Query("UPDATE subscription SET loaded = :now, picture = coalesce(:picture, picture) WHERE channel = :channel")
+    fun loaded(channel: String, now: Long, picture: String?): Int
 
-    @Query("SELECT video, name, title, published, length FROM new_video JOIN subscription USING (channel) ORDER BY published DESC")
+    @Query("SELECT video, name, title, published, length FROM new_video JOIN subscription USING (channel) WHERE left_at IS NULL ORDER BY published DESC LIMIT 1000")
     fun newVideos(): Flow<List<NewVideoOfChannel>>
 
     @Query("SELECT * FROM new_video WHERE channel = :channel")
@@ -75,10 +96,10 @@ interface Subscriptions {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun add(videos: List<NewVideo>)
 
-    /** Does nothing if the channel was unsubscribed while its videos loaded. */
+    /** Does nothing if the channel was removed while its videos loaded. */
     @Transaction
-    fun replace(channel: String, videos: List<NewVideo>, now: Long) {
-        if (loaded(channel, now) == 0) return
+    fun replace(channel: String, videos: List<NewVideo>, now: Long, picture: String?) {
+        if (loaded(channel, now, picture) == 0) return
         forget(channel)
         add(videos)
     }
@@ -121,7 +142,7 @@ interface Library {
     fun leaveOnly(video: String, shelves: Set<Shelf>)
 }
 
-@Database([Subscription::class, Kept::class, NewVideo::class], version = 3, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3)])
+@Database([Subscription::class, Kept::class, NewVideo::class], version = 4, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4)])
 abstract class Storage : RoomDatabase() {
     abstract fun subscriptions(): Subscriptions
     abstract fun library(): Library

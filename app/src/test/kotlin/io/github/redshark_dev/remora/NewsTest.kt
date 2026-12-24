@@ -91,11 +91,12 @@ class NewsTest {
     }
 
     @Test
-    fun `lengths are asked for only when a video lacks its time`() {
-        stored.replace("a", listOf(NewVideo("1", "a", "", 0, false, "Upcoming"), NewVideo("2", "a", "", 0, false, "2:00")), 0)
+    fun `the page of a channel is asked for only when a time or the picture is missing`() {
+        stored.replace("a", listOf(NewVideo("1", "a", "", 0, false, "Upcoming"), NewVideo("2", "a", "", 0, false, "2:00")), 0, "picture")
         answer = { if ("channel_id=a" in it) feed("1", "2") else if ("channel_id" in it) feed() else lengths("1" to "1:00") }
         news.reload()
         finish()
+        assertEquals(mapOf("a" to "new", "b" to "new", "c" to "new"), stored.pictures.toMap())
         assertEquals(listOf<String?>("1:00", "2:00"), stored.newVideos("a").map { it.length })
 
         requests.clear()
@@ -103,6 +104,16 @@ class NewsTest {
         finish()
         assertEquals(3, requests.size)
         assertEquals(emptyList(), requests.filter { "browse" in it })
+    }
+
+    @Test
+    fun `a channel subscribed to elsewhere shows so once the overview opens again`() {
+        val stored = SubscribedChannel("a", "Name of a", null, null)
+        news.subscribe("a", false)
+        assertEquals(false, news.subscribed(stored))
+        news.forgetLeft()
+        assertEquals(true, news.subscribed(stored))
+        finish()
     }
 
     @Test
@@ -124,27 +135,32 @@ class NewsTest {
         "<entry><yt:videoId>$it</yt:videoId><title>T</title><link href='https://www.youtube.com/watch?v=$it'/><published>2026-01-01T00:00:00+00:00</published></entry>"
     }
 
-    private fun lengths(vararg videos: Pair<String, String>) = videos.joinToString(prefix = "[", postfix = "]") { (id, length) ->
-        """{"lockupViewModel":{"contentId":"$id","thumbnailBadgeViewModel":{"text":"$length"}}}"""
+    private fun lengths(vararg videos: Pair<String, String>) = videos.joinToString(prefix = """[{"avatar":{"thumbnails":[{"url":"new"}]}},""", postfix = "{}]", separator = "") { (id, length) ->
+        """{"lockupViewModel":{"contentId":"$id","thumbnailBadgeViewModel":{"text":"$length"}}},"""
     }
 
     private class Stored(private vararg val channels: String) : Subscriptions {
+        val pictures = ConcurrentHashMap<String, String>()
         val replaced = MutableStateFlow(emptyMap<String, List<NewVideo>>())
 
         override fun contains(channel: String) = error("")
         override fun add(subscription: Subscription) = error("")
-        override fun remove(channel: String) = error("")
-        override fun name(channel: String) = "Name of $channel"
+        override fun leave(channel: String, now: Long) = Unit
+        override fun rejoin(channel: String) = error("")
+        override fun removeLeftBefore(until: Long) = Unit
+        override fun channels() = flowOf(emptyList<SubscribedChannel>())
+        override fun subscription(channel: String) = Subscription(channel, "Name of $channel", 0, picture = pictures[channel])
         override fun loadedUntil(until: Long) = channels.toList()
-        override fun loaded(channel: String, now: Long) = 1
+        override fun loaded(channel: String, now: Long, picture: String?) = 1
         override fun newVideos() = flowOf(emptyList<NewVideoOfChannel>())
         override fun newVideos(channel: String) = replaced.value[channel].orEmpty()
         override fun forget(channel: String) = Unit
         override fun add(videos: List<NewVideo>) = error("")
 
         @Synchronized
-        override fun replace(channel: String, videos: List<NewVideo>, now: Long) {
+        override fun replace(channel: String, videos: List<NewVideo>, now: Long, picture: String?) {
             replaced.value += channel to videos
+            picture?.let { pictures[channel] = it }
         }
     }
 }

@@ -36,6 +36,13 @@
     <string name="disliked">Disliked</string>
     <string name="new_videos">New videos</string>
     <string name="no_subscriptions">No subscriptions</string>
+    <plurals name="channels">
+        <item quantity="one">%,d channel</item>
+        <item quantity="other">%,d channels</item>
+    </plurals>
+    <string name="unsubscribe_from">Unsubscribe from %1$s</string>
+    <string name="subscribe_to">Subscribe to %1$s</string>
+    <string name="videos_failed">Videos failed to load</string>
     <plurals name="channels_failed">
         <item quantity="one">%2$s failed to load</item>
         <item quantity="other">%1$d channels failed to load</item>
