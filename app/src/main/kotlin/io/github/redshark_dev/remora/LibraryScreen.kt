@@ -60,7 +60,7 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
     }
     val channels by news.channels.collectAsState(null)
     val sheet = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it) })) { Sheet(scope) }
-    val page = remember { Sheet(scope, news.channel != null) }
+    val page = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it && news.channel != null) })) { Sheet(scope) }
     val lists = shelves.map { (shelf) -> if (shelf == null) news.list else rememberLazyGridState() }
     val safe = WindowInsets.safeDrawing.asPaddingValues()
     val top = safe.calculateTopPadding() + 8.dp
