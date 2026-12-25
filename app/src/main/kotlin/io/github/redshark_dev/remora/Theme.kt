@@ -60,12 +60,15 @@ import kotlinx.coroutines.launch
 private fun type(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
     TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight)
 
+/** The name of a list on its own page. */
+val nameType = type(22, 28, FontWeight.SemiBold)
 val titleType = type(18, 23, FontWeight.SemiBold)
 val bodyType = type(16, 22)
 val textType = type(14, 20)
 val metaType = type(14, 18)
 val buttonType = type(14, 18, FontWeight.SemiBold)
 val timeType = type(13, 18, FontWeight.SemiBold)
+val labelType = type(12, 16)
 
 /** Digits of equal width. Android measures such text without its cache, so it has no place in a list of videos. */
 const val DIGITS = "tnum"

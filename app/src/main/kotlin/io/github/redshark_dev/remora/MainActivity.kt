@@ -11,6 +11,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,8 +24,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -43,7 +48,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val playing = playback.id != null
             val large = playing && !playback.mini
-            LaunchedEffect(large) { enableEdgeToEdge(bars, bars) }
+            LaunchedEffect(large) {
+                enableEdgeToEdge(bars, bars)
+                app.lists.forgetAsked()
+            }
             val scope = rememberCoroutineScope()
             val sunk = remember { mutableFloatStateOf(0f) }
             // Stays down after a video, so the card does not come up again behind it.
@@ -52,13 +60,17 @@ class MainActivity : ComponentActivity() {
                 Mini(playback, scope, sunk)
             }
             val message = remember { mutableStateOf<Message?>(null) }
-            CompositionLocalProvider(LocalIndication provides Press, LocalMessage provides message, LocalSunk provides sunk::floatValue) {
+            CompositionLocalProvider(LocalIndication provides Press, LocalMessage provides message, LocalMyLists provides app.lists, LocalSunk provides sunk::floatValue) {
                 Box(Modifier.showWhile { !playing || !mini.large && !inPictureInPicture }) {
                     CompositionLocalProvider(LocalJoined provides playing) {
-                        SearchScreen(search, { app.storage.library() }, { news }, playback::open)
+                        SearchScreen(search, { news }, playback::open)
                     }
                 }
                 if (playing) PlayerScreen(playback, mini, inPictureInPicture)
+                if (!large) app.lists.asked?.let {
+                    val bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+                    Box(Modifier.fillMaxSize()) { SaveTo(app.lists, it, systemColours(), bottom, true, Modifier.align(Alignment.BottomCenter).fillMaxHeight(0.66f)) }
+                }
                 if (!inPictureInPicture) Messages(if (large) dark else systemColours())
             }
         }

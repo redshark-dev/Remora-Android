@@ -6,12 +6,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class ChannelResponseTest {
-    private fun video(id: String, badge: String, vararg parts: String, members: Boolean = false) =
+    private fun video(id: String, badge: String, vararg parts: String, members: Boolean = false, channel: String? = null) =
         """{"richItemRenderer":{"content":{"lockupViewModel":{"contentId":"$id","contentImage":{"thumbnailViewModel":{
             "image":{"sources":[{"url":"small","width":360},{"url":"large","width":720}]},
             "overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"$badge"}}]}},{}]}},
             "metadata":{"lockupMetadataViewModel":{"title":{"content":"Title $id"},"metadata":{"contentMetadataViewModel":{"metadataRows":[
-            {"metadataParts":[${parts.joinToString { """{"text":{"content":"$it"}}""" }}]}
+            ${channel?.let { """{"metadataParts":[{"text":{"content":"$it"}}]},""" }.orEmpty()}{"metadataParts":[${parts.joinToString { """{"text":{"content":"$it"}}""" }}]}
             ${if (members) """,{"badges":[{"badgeViewModel":{"badgeText":"Members only"}}]}""" else ""}]}}}}}}}}"""
 
     private fun more(token: String) = """{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"$token"}}}}"""
@@ -123,11 +123,13 @@ class ChannelResponseTest {
 
     @Test
     fun `follows a list beyond its first videos`() {
-        val page = channelVideosIn(
-            """{"contents":[${video("a", "1:00", "Name", "2 years ago")},{"continuationItemViewModel":{"continuationCommand":
-                {"innertubeCommand":{"continuationCommand":{"token":"next"}}}}}]}""",
-        )
-        assertEquals(listOf("a", "2 years ago", "next"), page.items.single().let { listOf(it.id, it.age, page.next) })
+        val answer =
+            """{"contents":[${video("a", "1:00", "3K views", "2 years ago", channel = "Name")},{"continuationItemViewModel":{"continuationCommand":
+                {"innertubeCommand":{"continuationCommand":{"token":"next"}}}}}]}"""
+        val page = playlistVideosIn(answer)
+        assertEquals(listOf("a", "Name", "2 years ago", "next"), page.items.single().let { listOf(it.id, it.channel, it.age, page.next) })
+        val course = playlistVideosIn(video("a", "1:00", "3K views", "2 years ago"))
+        assertEquals(listOf(null, null), listOf(channelVideosIn(answer), course).map { it.items.single().channel })
     }
 
     @Test

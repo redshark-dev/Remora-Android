@@ -49,10 +49,10 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     /** Kept here so it is still open after a video. */
     var channel by mutableStateOf<OpenChannel?>(null)
         private set
+    var openList by mutableStateOf<OpenList?>(null)
+        private set
     /** What a tap in the open overview changed, ahead of the storage. */
     private val tapped = mutableStateMapOf<String, Boolean>()
-    // One at a time, so quick taps are stored in their order.
-    private val storage = Dispatchers.IO.limitedParallelism(1)
 
     // Its own threads: feeds that hang must not take the ones a search needs.
     private val threads = Dispatchers.IO.limitedParallelism(8)
@@ -81,6 +81,18 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
 
     fun open(channel: SubscribedChannel) {
         this.channel = OpenChannel(youtube, posts, viewModelScope, channel.channel, channel.name, channel.picture)
+    }
+
+    fun open(list: String) {
+        openList = OpenList(list)
+    }
+
+    fun open(playlist: KeptPlaylist) {
+        openList = openPlaylist(youtube, viewModelScope, playlist)
+    }
+
+    fun closeList() {
+        openList = null
     }
 
     fun closeChannel() {
@@ -149,16 +161,27 @@ private const val MINUTE = 60_000L
 private const val HOUR = 60 * MINUTE
 private const val DAY = 24 * HOUR
 
+/** From when on YouTube counts in a unit, and how long it is. */
+private enum class Span(val from: Long, val length: Long) {
+    Second(0, 1_000),
+    Minute(0, MINUTE),
+    Hour(HOUR, HOUR),
+    Day(DAY, DAY),
+    Week(14 * DAY, 7 * DAY),
+    Month(30 * DAY, 30 * DAY),
+    Year(365 * DAY, 365 * DAY),
+}
+
 /** Worded and rounded as YouTube does it for the other lists. */
 fun age(millis: Long): String {
-    val (unit, count) = when {
-        millis < HOUR -> "minute" to millis / MINUTE
-        millis < DAY -> "hour" to millis / HOUR
-        millis < 14 * DAY -> "day" to millis / DAY
-        millis < 30 * DAY -> "week" to millis / (7 * DAY)
-        millis < 365 * DAY -> "month" to millis / (30 * DAY)
-        else -> "year" to millis / (365 * DAY)
-    }
-    val whole = count.coerceAtLeast(1)
+    val span = Span.entries.last { millis >= it.from || it == Span.Minute }
+    val unit = span.name.lowercase()
+    val whole = (millis / span.length).coerceAtLeast(1)
     return if (whole == 1L) "1 $unit ago" else "$whole ${unit}s ago"
+}
+
+/** The other way round, as exact as the words are. `null` for what is no age. */
+fun millisOf(age: String): Long? {
+    val (count, unit) = Regex("""(\d+) (\w+?)s? ago""").find(age)?.destructured ?: return null
+    return Span.entries.find { it.name.equals(unit, true) }?.let { count.toLong() * it.length }
 }

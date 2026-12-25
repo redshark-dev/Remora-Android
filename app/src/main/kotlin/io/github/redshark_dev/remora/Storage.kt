@@ -11,8 +11,12 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.RenameColumn
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.Upsert
+import androidx.room.migration.AutoMigrationSpec
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 
 /** YouTube's channel ID is the key: it is the same on every device. */
@@ -107,6 +111,10 @@ interface Subscriptions {
     }
 }
 
+// One at a time, so quick taps are stored in their order.
+val storage = Dispatchers.IO.limitedParallelism(1)
+
+/** The lists that are always there. */
 enum class Shelf { Saved, Liked, Disliked }
 
 /** Taps the button of a shelf: a video on it leaves it, and nobody likes and dislikes the same video. */
@@ -118,30 +126,141 @@ fun Set<Shelf>.tapped(shelf: Shelf) = when (shelf) {
 }
 
 /** Holds what the list shows, so the library also opens without a connection. */
-@Entity(tableName = "kept", primaryKeys = ["video", "shelf"])
-class Kept(
+@Entity(tableName = "kept", primaryKeys = ["video", "list"])
+data class Kept(
     val video: String,
-    val shelf: Shelf,
+    /** The name of a [Shelf] or the id of an [OwnList]. */
+    val list: String,
     val title: String,
     val channel: String,
+    /** 0 if unknown, as for a live video. */
     val seconds: Long,
     val thumbnail: String?,
     val since: Long,
+    /** Only as exact as the age that YouTube tells. */
+    val published: Long? = null,
+    /** In "My order". A new one stands behind all that were moved, which count from 0. */
+    @ColumnInfo(defaultValue = "0") val position: Long = since,
+    /** Stays until its list closes, so it can be brought back. */
+    @ColumnInfo(defaultValue = "0") val gone: Boolean = false,
 )
+
+enum class ListOrder { Mine, Latest, Oldest, Title, Channel, Length }
+
+/** The order of [Shelf.Saved] is stored as one, too. */
+@Entity(tableName = "own_list")
+data class OwnList(
+    @PrimaryKey val id: String,
+    val name: String,
+    /** When a video was last added. */
+    val used: Long,
+    val order: ListOrder = ListOrder.Mine,
+    /** Stays until the library opens again, so it can be brought back. */
+    val gone: Boolean = false,
+)
+
+/** Only the way to it: its videos are loaded from YouTube each time. */
+@Entity(tableName = "kept_playlist")
+data class KeptPlaylist(
+    @PrimaryKey val id: String,
+    val title: String,
+    val channel: String?,
+    val count: String?,
+    val thumbnail: String?,
+    val since: Long,
+    /** Known once all of its videos were loaded. */
+    val seconds: Long? = null,
+    val gone: Boolean = false,
+)
+
+/** What a tile tells of a list, with the picture of its newest video. */
+class Content(val list: String, val count: Int, val seconds: Long, val thumbnail: String?, val newest: Long)
 
 @Dao
 interface Library {
-    @Query("SELECT shelf FROM kept WHERE video = :video")
-    fun shelves(video: String): List<Shelf>
+    @Query("SELECT list FROM kept WHERE video = :video AND NOT gone")
+    fun lists(video: String): Flow<List<String>>
 
-    @Query("SELECT * FROM kept ORDER BY since DESC")
-    fun videos(): Flow<List<Kept>>
+    @Query("SELECT * FROM kept WHERE list = :list")
+    fun videos(list: String): Flow<List<Kept>>
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    @Query("SELECT list, count(*) AS count, sum(seconds) AS seconds, thumbnail, max(since) AS newest FROM kept WHERE NOT gone GROUP BY list")
+    fun contents(): Flow<List<Content>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun add(kept: List<Kept>)
 
-    @Query("DELETE FROM kept WHERE video = :video AND shelf NOT IN (:shelves)")
-    fun leaveOnly(video: String, shelves: Set<Shelf>)
+    @Query("DELETE FROM kept WHERE video = :video AND list IN (:lists)")
+    fun remove(video: String, lists: Set<String>)
+
+    @Query("UPDATE own_list SET used = :now WHERE id IN (:lists)")
+    fun use(lists: Set<String>, now: Long)
+
+    /** Puts a video on the lists [on] and takes it from the lists [off]. */
+    @Transaction
+    fun change(video: Kept, on: Set<String>, off: Set<String>, now: Long) {
+        remove(video.video, off)
+        add(on.map { video.copy(list = it, since = now, position = now) })
+        use(on, now)
+    }
+
+    @Query("SELECT EXISTS(SELECT 1 FROM kept WHERE video = :video AND list = :list AND NOT gone)")
+    fun contains(video: String, list: String): Boolean
+
+    @Transaction
+    fun toggle(video: Kept, list: String, now: Long) {
+        val lists = setOf(list)
+        if (contains(video.video, list)) change(video, emptySet(), lists, now) else change(video, lists, emptySet(), now)
+    }
+
+    @Query("UPDATE kept SET gone = :gone WHERE list = :list AND video = :video")
+    fun mark(list: String, video: String, gone: Boolean)
+
+    @Query("UPDATE kept SET position = :position WHERE list = :list AND video = :video")
+    fun place(list: String, video: String, position: Int)
+
+    @Transaction
+    fun arrange(list: String, videos: List<String>) = videos.forEachIndexed { position, video -> place(list, video, position) }
+
+    @Query("SELECT * FROM own_list ORDER BY used DESC")
+    fun own(): Flow<List<OwnList>>
+
+    @Query("SELECT * FROM own_list WHERE id = :id")
+    fun own(id: String): OwnList?
+
+    @Upsert
+    fun put(list: OwnList)
+
+    @Transaction
+    fun edit(id: String, how: OwnList.() -> OwnList) = put((own(id) ?: OwnList(id, "", 0)).how())
+
+    @Query("SELECT * FROM kept_playlist ORDER BY since DESC")
+    fun playlists(): Flow<List<KeptPlaylist>>
+
+    @Upsert
+    fun put(playlist: KeptPlaylist)
+
+    @Query("UPDATE kept_playlist SET count = :count, seconds = :seconds WHERE id = :id")
+    fun loaded(id: String, count: String?, seconds: Long?)
+
+    @Query("DELETE FROM kept WHERE gone OR list IN (SELECT id FROM own_list WHERE gone)")
+    fun forgetVideos()
+
+    @Query("DELETE FROM own_list WHERE gone")
+    fun forgetOwn()
+
+    @Query("DELETE FROM kept_playlist WHERE gone")
+    fun forgetPlaylists()
+
+    @Transaction
+    fun forgetGone() {
+        forgetVideos()
+        forgetOwn()
+        forgetPlaylists()
+    }
+
+    @Query("DELETE FROM kept WHERE list = :list AND gone")
+    fun forgetGone(list: String)
 }
 
 /** What was tapped on a post, for YouTube counts only votes of an account. */
@@ -157,7 +276,14 @@ interface PostTaps {
     fun put(tap: PostTap)
 }
 
-@Database([Subscription::class, Kept::class, NewVideo::class, PostTap::class], version = 5, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5)])
+@RenameColumn("kept", "shelf", "list")
+class ShelvesAreLists : AutoMigrationSpec
+
+@Database(
+    [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class],
+    version = 6,
+    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6, ShelvesAreLists::class)],
+)
 abstract class Storage : RoomDatabase() {
     abstract fun subscriptions(): Subscriptions
     abstract fun library(): Library

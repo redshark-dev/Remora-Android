@@ -55,18 +55,18 @@ fun Posts(channel: OpenChannel, colours: Colours, end: Dp, open: (String) -> Uni
     val posts = channel.foundPosts
     LoadAhead(channel.posts, list, ahead = 3) { channel.foundPosts.size }
     FeedRows(channel.posts, list, colours, end, Missing.Posts.unless(channel.searched(Category.Posts)), posts.isEmpty()) {
-        items(posts, { it.id }, contentType = { "post" }) { Card(it, channel.tapped[it.id] ?: PostTap(it.id), colours, channel::tap, open) }
+        items(posts, { it.id }, contentType = { "post" }) { Card(it, channel.name, channel.tapped[it.id] ?: PostTap(it.id), colours, channel::tap, open) }
     }
 }
 
 @Composable
-private fun Card(post: Post, tapped: PostTap, colours: Colours, tap: (PostTap) -> Unit, open: (String) -> Unit) = Column(
+private fun Card(post: Post, author: String, tapped: PostTap, colours: Colours, tap: (PostTap) -> Unit, open: (String) -> Unit) = Column(
     Modifier.fillMaxWidth().ground(RoundedCornerShape(12.dp)) { colours.fill }.padding(16.dp, 12.dp, 16.dp, 8.dp),
     Arrangement.spacedBy(8.dp),
 ) {
     if (post.text.isNotEmpty()) Words(post.text, colours, open)
     if (post.images.isNotEmpty()) Images(post.images, colours)
-    post.video?.let { CompactVideo(it, colours, open) }
+    post.video?.let { CompactVideo(it, author, colours, open) }
     if (post.choices.isNotEmpty()) Choices(post, tapped.choice, colours, open) { tap(tapped.copy(choice = it)) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Thumbs(setOfNotNull(tapped.thumb), post.likes, null, false, colours, { colours.inset }) { tap(tapped.copy(thumb = it.takeIf { it != tapped.thumb })) }

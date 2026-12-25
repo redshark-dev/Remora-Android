@@ -108,9 +108,9 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
 
     fun moreLists(token: String) = playlistsIn(more(token, LISTS_FIELDS))
 
-    fun playlist(id: String) = channelVideosIn(post("browse", null, PLAYLIST_FIELDS, WEB) { put("browseId", "VL$id") })
+    fun playlist(id: String) = playlistVideosIn(post("browse", null, PLAYLIST_FIELDS, WEB) { put("browseId", "VL$id") })
 
-    fun moreOfPlaylist(token: String) = channelVideosIn(more(token, PLAYLIST_FIELDS))
+    fun moreOfPlaylist(token: String) = playlistVideosIn(more(token, PLAYLIST_FIELDS))
 
     fun channelPosts(id: String) = postsIn(browse(id, POSTS_TAB, fields = POSTS_FIELDS))
 

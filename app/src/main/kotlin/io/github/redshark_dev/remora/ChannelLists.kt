@@ -17,6 +17,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -60,34 +62,31 @@ fun Lists(channel: OpenChannel, colours: Colours, end: Dp, open: (Playlist) -> U
     }
 }
 
-@Composable
-fun OneList(list: OpenList, colours: Colours, end: Dp, open: (String) -> Unit) {
-    LoadAhead(list.videos, list.state)
-    val heading = @Composable {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            BasicText(list.playlist.title, style = titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 2)
-            list.playlist.count?.let { BasicText(it, style = metaType.copy(colours.secondary), maxLines = 1) }
-        }
-    }
-    FeedRows(list.videos, list.state, colours, end, Missing.Videos, heading = heading) {
-        items(list.videos.items, { it.id }, contentType = { "video" }) { CompactVideo(it, colours, open) }
-    }
-}
-
 /** 2 next to each other on a phone. */
-private val TILE = 156.dp
+val TILE = 156.dp
 
 /** Grey as long as there is no [list]. */
 @Composable
-private fun Tile(list: Playlist?, colours: Colours, open: (Playlist) -> Unit) = Column(
-    if (list == null) Modifier else Modifier.clickable { open(list) },
-    Arrangement.spacedBy(8.dp),
-) {
-    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)).ground { colours.fill }) {
-        AsyncImage(list?.thumbnail, null, Modifier.fillMaxSize())
-        list?.count?.let { Badge(it, 8.dp) }
+private fun Tile(list: Playlist?, colours: Colours, open: (Playlist) -> Unit) = Box(if (list == null) Modifier else Modifier.clickable { open(list) }) {
+    Tile(list?.title.orEmpty(), list?.count, list?.thumbnail, colours, Modifier.fillMaxWidth().aspectRatio(16f / 9))
+}
+
+/** Fades once it is [gone], which says what happened to it. */
+@Composable
+fun Tile(title: String, count: String?, thumbnail: String?, colours: Colours, modifier: Modifier, facts: List<String>? = null, gone: String? = null) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val faded = Modifier.graphicsLayer { alpha = if (gone == null) 1f else FADED }
+    Box(modifier, Alignment.Center) {
+        Box(faded.fillMaxSize().clip(RoundedCornerShape(12.dp)).ground { colours.fill }) {
+            AsyncImage(thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            count?.let { Badge(it, 8.dp) }
+        }
+        if (gone != null) Icon(R.drawable.ic_undo, stringResource(R.string.bring_back), colours.text)
     }
-    BasicText(list?.title.orEmpty(), style = buttonType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 2, minLines = 2)
+    Column(faded) {
+        val lines = if (facts == null) 2 else 1
+        BasicText(title, style = buttonType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = lines, minLines = lines)
+        if (facts != null) Facts(if (gone == null) facts else listOf(gone), colours, 0)
+    }
 }
 
 private val Kind.label
