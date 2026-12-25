@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora
 
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.media3.common.PlaybackException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -75,5 +76,16 @@ class PlayerTest {
         assertEquals(listOf(100L..150L, 20L..30L), before.with(20L..30L))
         assertEquals(listOf(100L..160L), before.with(120L..160L))
         assertEquals(listOf(20L..150L), before.with(20L..30L).with(30L..100L))
+    }
+
+    @Test
+    fun `only a network that does not answer counts as no connection`() {
+        val cases = listOf(
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED to true,
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT to true,
+            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS to false,
+            PlaybackException.ERROR_CODE_DECODING_FAILED to false,
+        )
+        for ((code, offline) in cases) assertEquals(offline, isOffline(code), "$code")
     }
 }
