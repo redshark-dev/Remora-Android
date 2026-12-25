@@ -61,6 +61,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,10 +102,11 @@ import io.github.redshark_dev.remora.youtube.SearchResult
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 
-private val BAR = 56.dp
+/** As high as the mini player above it. */
+val BAR = 56.dp
 
-/** What a list keeps free below its end for the bar. */
-val UNDER_BAR = BAR + 24.dp
+/** What a list keeps free below its end for the bar, and for the mini player where there is one. */
+val LocalUnderBar = compositionLocalOf { BAR + 24.dp }
 
 @Composable
 fun SearchScreen(search: Search, library: () -> Library, news: () -> News, open: (String) -> Unit) {
@@ -164,7 +166,7 @@ fun Screen(
     val edges = WindowInsets.safeDrawing
     Box(modifier.fillMaxSize().background(colours.background).windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal))) {
         val free = edges.asPaddingValues()
-        list(PaddingValues(top = free.calculateTopPadding(), bottom = free.calculateBottomPadding() + UNDER_BAR))
+        list(PaddingValues(top = free.calculateTopPadding(), bottom = free.calculateBottomPadding() + LocalUnderBar.current))
         Bar(colours, icon, label, leave, Modifier.windowInsetsPadding(edges.only(WindowInsetsSides.Bottom)), pill = pill)
     }
 }

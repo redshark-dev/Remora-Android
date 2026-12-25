@@ -106,8 +106,13 @@ class Comparison {
     }
 
     @Test
-    fun flowMiniPlayer() = measure(
-        FLOW,
+    fun remoraMiniPlayer() = miniPlayer(APP)
+
+    @Test
+    fun flowMiniPlayer() = miniPlayer(FLOW)
+
+    private fun miniPlayer(app: String) = measure(
+        app,
         FrameTimingMetric(),
         setup = {
             search()

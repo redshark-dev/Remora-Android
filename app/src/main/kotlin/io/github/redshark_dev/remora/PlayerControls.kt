@@ -249,10 +249,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         Box(Modifier.fillMaxSize()) {
             val action = stringResource(if (playing) R.string.pause else R.string.play)
             Box(
-                Modifier.align(Alignment.Center).size(64.dp).semantics { contentDescription = action }.clickable(controls.press, null, role = Role.Button) {
-                    if (ended) player.seekTo(0)
-                    player.playWhenReady = ended || !player.playWhenReady
-                },
+                Modifier.align(Alignment.Center).size(64.dp).semantics { contentDescription = action }.clickable(controls.press, null, role = Role.Button, onClick = playback::toggle),
             )
             Box(
                 Modifier

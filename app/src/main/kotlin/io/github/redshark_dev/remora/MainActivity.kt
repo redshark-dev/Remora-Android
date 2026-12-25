@@ -6,18 +6,20 @@ import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -32,22 +34,27 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Every later rotation applies the style of the first call again, so that one has to know the player.
-        val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { playback.id != null || it.configuration.isNightModeActive }
+        val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { playback.id != null && !playback.mini || it.configuration.isNightModeActive }
         enableEdgeToEdge(bars, bars)
         super.onCreate(savedInstanceState)
         val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (playback.id == null || savedInstanceState == null && !fromRecents) open(intent)
         setContent {
             val playing = playback.id != null
-            val saved = rememberSaveableStateHolder()
-            LaunchedEffect(playing) { enableEdgeToEdge(bars, bars) }
-            BackHandler(playing, playback::close)
+            val large = playing && !playback.mini
+            LaunchedEffect(large) { enableEdgeToEdge(bars, bars) }
+            val scope = rememberCoroutineScope()
+            val mini = remember(playing) { Mini(playback, scope) }
             val message = remember { mutableStateOf<Message?>(null) }
             CompositionLocalProvider(LocalIndication provides Press, LocalMessage provides message) {
-                if (playing) PlayerScreen(playback, inPictureInPicture) else saved.SaveableStateProvider("search") {
-                    SearchScreen(search, { app.storage.library() }, { news }, playback::open)
+                val under = LocalUnderBar.current + if (playing) BAR + 12.dp else 0.dp
+                Box(Modifier.showWhile { !playing || !mini.large && !inPictureInPicture }) {
+                    CompositionLocalProvider(LocalUnderBar provides under) {
+                        SearchScreen(search, { app.storage.library() }, { news }, playback::open)
+                    }
                 }
-                if (!inPictureInPicture) Messages(if (playing) dark else systemColours())
+                if (playing) PlayerScreen(playback, mini, inPictureInPicture)
+                if (!inPictureInPicture) Messages(if (large) dark else systemColours())
             }
         }
     }

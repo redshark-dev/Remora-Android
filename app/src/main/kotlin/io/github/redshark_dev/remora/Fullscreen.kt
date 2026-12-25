@@ -74,7 +74,7 @@ fun flips(pull: Float, velocity: Float) = velocity > FLICK || pull > 0.5f && vel
 private const val FLICK = 480
 
 /** Where the picture lies: `turn` runs from the player (0) to fullscreen (1), `pull` is how far a finger zoomed the player, up to 1 where it touches the upper edge, `drop` how far it moved fullscreen down, up to 1 at `room`. */
-class Fullscreen(private val activity: Activity, private val scope: CoroutineScope) {
+class Fullscreen(private val activity: Activity, private val scope: CoroutineScope, private val mini: Mini) {
     var on by mutableStateOf(false)
         private set
     var moving by mutableStateOf(false)
@@ -108,7 +108,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
             if (now == held || moving) return
             held = now
             val free = Settings.System.getInt(activity.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
-            if (!free || !turns) return
+            if (!free || !turns || !mini.large) return
             if (on && now != 0) {
                 side = now
                 orient()
@@ -134,10 +134,10 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         activity.window.insetsController?.show(WindowInsets.Type.systemBars())
     }
 
-    fun orient() {
+    fun orient(small: Boolean = false) {
         if (activity.isInPictureInPictureMode) return
         activity.requestedOrientation = when {
-            !turns -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            !turns || small -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             !on -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             side == 1 -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             else -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
