@@ -8,6 +8,7 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.DraggableState
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableState
@@ -49,6 +50,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -181,6 +183,7 @@ private class Swipe(private val scope: CoroutineScope, private val density: Dens
 /**
  * A short swipe uncovers the buttons of [left] or [right], a long one runs the first of them.
  * [spoken] ones are only offered by a screen reader.
+ * Holding it calls [mark]. While others are [marked] or not, a tap does so too and nothing slides.
  * With a [picture] of this shape across its whole width they stand at the middle of it, and in several columns it gets narrower instead of sliding.
  */
 @Composable
@@ -191,6 +194,8 @@ fun Swipeable(
     right: List<SwipeAction> = emptyList(),
     picture: Float? = null,
     spoken: List<SwipeAction> = emptyList(),
+    marked: Boolean? = null,
+    mark: (() -> Unit)? = null,
     content: @Composable (picture: Modifier) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -208,7 +213,7 @@ fun Swipeable(
                 // Its neighbours stay untouched. At the edges of the screen nothing cuts it off.
                 if (swipe.side != 0 && size.width < window.containerSize.width - 40.dp.toPx()) clipRect { this@drawWithContent.drawContent() } else drawContent()
             }
-            .draggable(swipe.drag, Orientation.Horizontal, onDragStarted = { swipe.start() }, onDragStopped = { swipe.stop(it) }),
+            .draggable(swipe.drag, Orientation.Horizontal, marked == null, onDragStarted = { swipe.start() }, onDragStopped = { swipe.stop(it) }),
     ) {
         if (swipe.side != 0) Buttons(swipe, picture, colours)
         Box(
@@ -223,21 +228,26 @@ fun Swipeable(
                     }
                 }
                 .semantics {
-                    customActions = (left + right + spoken).map {
+                    if (marked != null) selected = marked
+                    else customActions = (left + right + spoken).map {
                         CustomAccessibilityAction(resources.getString(it.label)) {
                             it.run()
                             true
                         }
                     }
                 }
-                .clickable { if (swipe.side == 0) open() else swipe.close() }
+                .combinedClickable(onLongClickLabel = mark?.let { stringResource(R.string.select) }, onLongClick = mark) {
+                    if (swipe.side != 0) swipe.close() else if (marked == null) open() else mark?.invoke()
+                }
                 .fillMaxWidth(),
         ) {
             content(
-                if (picture == null) Modifier else Modifier.layout { measurable, constraints ->
-                    val placed = measurable.measure(Constraints.fixed(constraints.maxWidth, (swipe.width / picture).roundToInt()))
-                    layout(placed.width, placed.height) { placed.place(0, 0) }
-                },
+                Modifier.marked(marked).then(
+                    if (picture == null) Modifier else Modifier.layout { measurable, constraints ->
+                        val placed = measurable.measure(Constraints.fixed(constraints.maxWidth, (swipe.width / picture).roundToInt()))
+                        layout(placed.width, placed.height) { placed.place(0, 0) }
+                    },
+                ),
             )
         }
     }

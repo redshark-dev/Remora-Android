@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
                 if (playing) sunk.floatValue = 0f
                 Mini(playback, scope, sunk)
             }
-            CompositionLocalProvider(LocalIndication provides Press, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalSunk provides sunk::floatValue) {
+            CompositionLocalProvider(LocalIndication provides Press, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalPlayback provides playback, LocalSunk provides sunk::floatValue) {
                 Box(Modifier.showWhile { !playing || !mini.large && !inPictureInPicture }) {
                     CompositionLocalProvider(LocalJoined provides playing) {
                         SearchScreen(search, { news }, playback::open)

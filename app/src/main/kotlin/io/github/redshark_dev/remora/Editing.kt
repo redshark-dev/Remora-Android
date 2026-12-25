@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -157,7 +158,7 @@ fun LazyGridItemScope.EditedVideo(video: Kept, editing: Editing, carry: Carry, c
             },
         ) {
             val result = video.result()
-            CompactRow(if (video.gone) result else result.copy(age = null), colours, video.gone, 100.dp) {
+            CompactRow(if (video.gone) result else result.copy(age = null), colours, video.gone, Modifier.width(100.dp)) {
                 if (!video.gone) Box(
                     Modifier.size(48.dp).pointerInput(carry, video.video) {
                         detectDragGestures({ carry.take(video.video) }, carry::release, carry::release) { change, by ->

@@ -118,6 +118,17 @@ fun ChannelPage(
             channel.open(playlist)
             list.show()
         }
+        val selection = remember(channel) {
+            selection {
+                when (val category = channel.category(channel.pager.currentPage)) {
+                    Category.Posts -> channel.foundPosts.mapNotNull { it.video }
+                    Category.Lists -> emptyList()
+                    else -> channel.shown(category)
+                }.map { it.kept(channel.name) }
+            }
+        }
+        val selecting = selection.active && !list.open
+        BackHandler(sheet.open && selecting, selection::end)
         Box(Modifier.fillMaxSize()) {
             fun inner() = listOf(details, list).find { it.open }
             // The list stays built, or the way back to it would stutter.
@@ -132,9 +143,9 @@ fun ChannelPage(
                         HorizontalPager(channel.pager, Modifier.fillMaxSize().offset { IntOffset(0, fold.lineShown.roundToInt()) }, userScrollEnabled = false) { page ->
                             val end = edge + underBar()
                             when (val category = channel.category(page)) {
-                                Category.Videos, Category.Shorts -> Videos(channel, category, colours, end, ::play)
+                                Category.Videos, Category.Shorts -> Videos(channel, category, selection, colours, end, ::play)
                                 Category.Lists -> Lists(channel, colours, end, ::show)
-                                Category.Posts -> Posts(channel, colours, end, ::play)
+                                Category.Posts -> Posts(channel, selection, colours, end, ::play)
                             }
                         }
                         Line(channel, fold, colours, pull, details::show)
@@ -164,17 +175,17 @@ fun ChannelPage(
                                     colours,
                                     R.drawable.ic_close,
                                     R.string.close,
-                                    ::endSearch.takeIf { channel.searching },
+                                    if (selecting) selection::end else ::endSearch.takeIf { channel.searching },
                                     Modifier.padding(bottom = edge),
-                                    channel::startSearch.takeUnless { field },
-                                    pill,
-                                )
+                                    channel::startSearch.takeUnless { field || selecting },
+                                ) { Selecting(selection, selection.actions(), colours, pill) }
                             }
                         }
                     }
-                    channel.openList?.let { InnerPage(list, colours) { ListPage(it, list, colours, UNDER_ROW, bottom, ::play) } }
+                    channel.openList?.let { InnerPage(list, colours) { ListPage(it, list, colours, UNDER_ROW, bottom) } }
                     InnerPage(details, colours) { Info(channel, text, colours, bottom + 16.dp) }
-                    Head(channel, subscribed, subscribe, scrolled, colours, pull, details::show)
+                    if (selecting) SelectedHead(selection, colours, false, Modifier.padding(vertical = 8.dp))
+                    else Head(channel, subscribed, subscribe, scrolled, colours, pull, details::show)
                 }
             }
         }
@@ -292,7 +303,7 @@ private fun Line(channel: OpenChannel, fold: Fold, colours: Colours, modifier: M
 }
 
 @Composable
-private fun Videos(channel: OpenChannel, category: Category, colours: Colours, end: Dp, open: (String) -> Unit) {
+private fun Videos(channel: OpenChannel, category: Category, selection: Selection<Kept>, colours: Colours, end: Dp, open: (String) -> Unit) {
     val shorts = category == Category.Shorts
     if (shorts) LaunchedEffect(channel) { channel.loadShorts() }
     val feed = channel.feed(category)
@@ -315,7 +326,7 @@ private fun Videos(channel: OpenChannel, category: Category, colours: Colours, e
         if (shorts) 104.dp else 328.dp,
         if (shorts) 8.dp else 16.dp,
     ) {
-        items(videos, { it.id }, contentType = { "video" }) { if (shorts) Short(it, channel.name, colours, open) else CompactVideo(it, channel.name, colours, open) }
+        items(videos, { it.id }, contentType = { "video" }) { if (shorts) Short(it, channel.name, selection, colours, open) else CompactVideo(it, channel.name, selection, colours) { open(it.id) } }
     }
 }
 
@@ -365,16 +376,19 @@ fun LazyGridScope.wide(type: String, key: Any? = null, content: @Composable Lazy
 fun CompactVideo(
     video: SearchResult,
     author: String,
+    selection: Selection<Kept>,
     colours: Colours,
-    open: (String) -> Unit,
-    actions: List<SwipeAction> = LocalMyLists.current.actions(video.id) { video.kept(author) },
+    actions: List<SwipeAction>? = null,
     gone: Boolean = false,
-) = Swipeable(actions, colours, { open(video.id) }) { CompactRow(video, colours, gone) }
+    open: () -> Unit,
+) = SwipeableVideo(video.id, selection, colours, open, left = actions, video = { video.kept(author) }) {
+    CompactRow(video, colours, gone, (if (gone) Modifier else it).width(148.dp))
+}
 
 @Composable
-fun CompactRow(video: SearchResult, colours: Colours, gone: Boolean, picture: Dp = 148.dp, handle: @Composable () -> Unit = {}) =
+fun CompactRow(video: SearchResult, colours: Colours, gone: Boolean, picture: Modifier, handle: @Composable () -> Unit = {}) =
     Row(Modifier.graphicsLayer { alpha = if (gone) FADED else 1f }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Thumbnail(video, 4.dp, colours, Modifier.width(picture))
+        Thumbnail(video, 4.dp, colours, picture)
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             BasicText(video.title, style = bodyType.copy(colours.text, fontWeight = FontWeight.SemiBold), overflow = TextOverflow.Ellipsis, maxLines = 2)
             val style = metaType.copy(colours.secondary)
@@ -389,11 +403,13 @@ fun CompactRow(video: SearchResult, colours: Colours, gone: Boolean, picture: Dp
     }
 
 @Composable
-private fun Short(short: SearchResult, author: String, colours: Colours, open: (String) -> Unit) = Swipeable(
-    LocalMyLists.current.actions(short.id) { short.kept(author) },
+private fun Short(short: SearchResult, author: String, selection: Selection<Kept>, colours: Colours, open: (String) -> Unit) = SwipeableVideo(
+    short.id,
+    selection,
     colours,
     { open(short.id) },
-    picture = 9f / 16,
+    9f / 16,
+    video = { short.kept(author) },
 ) { picture ->
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Thumbnail(short, 4.dp, colours, picture, 9f / 16)

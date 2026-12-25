@@ -147,22 +147,28 @@ data class Kept(
 
 enum class ListOrder { Mine, Latest, Oldest, Title, Channel, Length }
 
+/** A list as a whole, wherever its videos are. */
+sealed interface VideoList {
+    val id: String
+    val gone: Boolean
+}
+
 /** The order of [Shelf.Saved] is stored as one, too. */
 @Entity(tableName = "own_list")
 data class OwnList(
-    @PrimaryKey val id: String,
+    @PrimaryKey override val id: String,
     val name: String,
     /** When a video was last added. */
     val used: Long,
     val order: ListOrder = ListOrder.Mine,
     /** Stays until the library opens again, so it can be brought back. */
-    val gone: Boolean = false,
-)
+    override val gone: Boolean = false,
+) : VideoList
 
 /** Only the way to it: its videos are loaded from YouTube each time. */
 @Entity(tableName = "kept_playlist")
 data class KeptPlaylist(
-    @PrimaryKey val id: String,
+    @PrimaryKey override val id: String,
     val title: String,
     val channel: String?,
     val count: String?,
@@ -170,16 +176,17 @@ data class KeptPlaylist(
     val since: Long,
     /** Known once all of its videos were loaded. */
     val seconds: Long? = null,
-    val gone: Boolean = false,
-)
+    override val gone: Boolean = false,
+) : VideoList
 
 /** What a tile tells of a list, with the picture of its newest video. */
 class Content(val list: String, val count: Int, val seconds: Long, val thumbnail: String?, val newest: Long)
 
 @Dao
 interface Library {
-    @Query("SELECT list FROM kept WHERE video = :video AND NOT gone")
-    fun lists(video: String): Flow<List<String>>
+    /** Those with each of the [videos] on them. */
+    @Query("SELECT list FROM kept WHERE video IN (:videos) AND NOT gone GROUP BY list HAVING count(*) = :count")
+    fun lists(videos: List<String>, count: Int = videos.size): Flow<List<String>>
 
     @Query("SELECT * FROM kept WHERE list = :list")
     fun videos(list: String): Flow<List<Kept>>
@@ -196,11 +203,13 @@ interface Library {
     @Query("UPDATE own_list SET used = :now WHERE id IN (:lists)")
     fun use(lists: Set<String>, now: Long)
 
-    /** Puts a video on the lists [on] and takes it from the lists [off]. */
+    /** Puts the videos on the lists [on] and takes them from the lists [off]. The first of them counts as the latest. */
     @Transaction
-    fun change(video: Kept, on: Set<String>, off: Set<String>, now: Long) {
-        remove(video.video, off)
-        add(on.map { video.copy(list = it, since = now, position = now) })
+    fun change(videos: List<Kept>, on: Set<String>, off: Set<String>, now: Long) {
+        videos.forEachIndexed { index, video ->
+            remove(video.video, off)
+            add(on.filterNot { contains(video.video, it) }.map { video.copy(list = it, since = now - index, position = now + index) })
+        }
         use(on, now)
     }
 
@@ -210,11 +219,11 @@ interface Library {
     @Transaction
     fun toggle(video: Kept, list: String, now: Long) {
         val lists = setOf(list)
-        if (contains(video.video, list)) change(video, emptySet(), lists, now) else change(video, lists, emptySet(), now)
+        if (contains(video.video, list)) change(listOf(video), emptySet(), lists, now) else change(listOf(video), lists, emptySet(), now)
     }
 
-    @Query("UPDATE kept SET gone = :gone WHERE list = :list AND video = :video")
-    fun mark(list: String, video: String, gone: Boolean)
+    @Query("UPDATE kept SET gone = :gone WHERE list = :list AND video IN (:videos)")
+    fun mark(list: String, videos: List<String>, gone: Boolean)
 
     @Query("UPDATE kept SET position = :position WHERE list = :list AND video = :video")
     fun place(list: String, video: String, position: Int)

@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -68,6 +69,8 @@ import kotlinx.serialization.SerializationException
 internal fun isOffline(code: Int) =
     code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
 
+val LocalPlayback = staticCompositionLocalOf<Playback> { error("No playback") }
+
 @OptIn(UnstableApi::class)
 class Playback(private val app: Remora) : Player.Listener {
     var id by mutableStateOf<String?>(null)
@@ -104,6 +107,10 @@ class Playback(private val app: Remora) : Player.Listener {
 
     /** Whether more of the list that plays is still loading. */
     var filling by mutableStateOf<Job?>(null)
+        private set
+
+    /** Whether a list is loaded to its end before something is done with it. */
+    var gathering by mutableStateOf(false)
         private set
 
     /** Whether the video only stands there, with nothing loaded yet. */
@@ -220,15 +227,8 @@ class Playback(private val app: Remora) : Player.Listener {
         if (rest == null || rest.rest == Feed.Rest.End) return
         val known = rest.items.size
         filling = scope.launch {
-            try {
-                rest.follow(known) { more -> change(queue.append(more.map { it.kept(null) }, now())) }
-            } catch (_: IOException) {
-                message.value = Message(app.getString(R.string.loading_failed))
-            } catch (_: IllegalArgumentException) {
-                message.value = Message(app.getString(R.string.loading_failed))
-            } finally {
-                if (filling == coroutineContext[Job]) filling = null
-            }
+            reporting { rest.follow(known) { more -> change(queue.append(more.map { it.kept(null) }, now())) } }
+            if (filling == coroutineContext[Job]) filling = null
         }
     }
 
@@ -248,30 +248,53 @@ class Playback(private val app: Remora) : Player.Listener {
         }
     }
 
-    /** With every video of the [list], also those that have yet to load. */
-    fun withAll(videos: List<Kept>, rest: Feed<SearchResult>, use: (List<Kept>) -> Unit) {
-        scope.launch {
-            try {
-                val all = videos.toMutableList()
-                rest.follow(rest.items.size) { more -> all += more.map { it.kept(null) } }
-                use(all)
-            } catch (_: IOException) {
-                message.value = Message(app.getString(R.string.loading_failed))
-            } catch (_: IllegalArgumentException) {
-                message.value = Message(app.getString(R.string.loading_failed))
+    /** With every video of the list, also those that have yet to load. */
+    fun withAll(videos: List<Kept>, rest: Feed<SearchResult>, use: (List<Kept>) -> Unit) = gather(use) {
+        addAll(videos)
+        rest.follow(rest.items.size) { more -> addAll(more.map { it.kept(null) }) }
+    }
+
+    fun withLists(lists: List<VideoList>, use: (List<Kept>) -> Unit) = gather(use) {
+        for (list in lists) when (list) {
+            is OwnList -> addAll(app.lists.videos(list.id).first().filterNot(Kept::gone))
+            is KeptPlaylist -> {
+                val first = scope.request { youtube.playlist(list.id) }
+                addAll(first.items.map { it.kept(null) })
+                follow(first.next) { more -> addAll(more.map { it.kept(null) }) }
             }
         }
+    }
+
+    private fun gather(use: (List<Kept>) -> Unit, collect: suspend MutableList<Kept>.() -> Unit) {
+        if (gathering) return
+        gathering = true
+        scope.launch {
+            reporting { use(buildList { collect() }) }
+            gathering = false
+        }
+    }
+
+    private suspend fun reporting(load: suspend () -> Unit) = try {
+        load()
+    } catch (_: IOException) {
+        message.value = Message(app.getString(R.string.loading_failed))
+    } catch (_: IllegalArgumentException) {
+        message.value = Message(app.getString(R.string.loading_failed))
     }
 
     private suspend fun Feed<SearchResult>.follow(known: Int, each: (List<SearchResult>) -> Unit) {
         val state = snapshotFlow { rest }.first { it != Feed.Rest.Loading }
         each(items.drop(known))
         if (state is Feed.Rest.Failed) throw IOException()
-        var token = (state as? Feed.Rest.More)?.token
-        while (token != null) {
-            val batch = scope.request { youtube.moreOfPlaylist(token!!) }
+        follow((state as? Feed.Rest.More)?.token, each)
+    }
+
+    private suspend fun follow(token: String?, each: (List<SearchResult>) -> Unit) {
+        var next = token
+        while (next != null) {
+            val batch = scope.request { youtube.moreOfPlaylist(next!!) }
             each(batch.items)
-            token = batch.next
+            next = batch.next
         }
     }
 
@@ -422,9 +445,9 @@ class Playback(private val app: Remora) : Player.Listener {
         video = loaded
         change(queue.copy(current = queue.current?.copy(title = loaded.title, channel = loaded.author, seconds = loaded.seconds, thumbnail = loaded.thumbnail)))
         scope.launch(Dispatchers.Main.immediate) { loadSubscription(loaded.channel) }
-        if (listed == null) listed = Listed(app.storage.library(), scope, id) {
+        if (listed == null) listed = Listed(app.storage.library(), scope, listOf(id)) {
             val published = about?.age?.let(::millisOf)?.let { System.currentTimeMillis() - it }
-            Kept(id, "", loaded.title, loaded.author, loaded.seconds, loaded.thumbnail, 0, published)
+            listOf(Kept(id, "", loaded.title, loaded.author, loaded.seconds, loaded.thumbnail, 0, published))
         }
     }
 

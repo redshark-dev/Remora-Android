@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +42,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
@@ -59,8 +61,7 @@ import kotlinx.coroutines.flow.drop
 class OpenList(val id: String, val playlist: KeptPlaylist? = null, val feed: Feed<SearchResult>? = null) {
     val state = LazyGridState()
     val query = TextFieldState()
-    var typing by mutableStateOf(false)
-    val searching get() = typing || query.text.isNotEmpty()
+    var searching by mutableStateOf(false)
 
     /** Kept here so they are still there after a video. */
     var stored by mutableStateOf<List<Kept>?>(null)
@@ -102,18 +103,29 @@ fun openPlaylist(youtube: YouTube, scope: CoroutineScope, playlist: KeptPlaylist
 
 /** A swipe on a video belongs to the video, everywhere else it moves the [page]. */
 @Composable
-fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp, open: (String) -> Unit) {
+fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp) {
     val focus = LocalFocusManager.current
     val mine = LocalMyLists.current
+    val playback = LocalPlayback.current
     val editing = list.editing != null
+    val selection = remember(list) {
+        selection { if (list.feed == null) list.shownStored.orEmpty().filterNot(Kept::gone) else list.shownLoaded.map { it.kept(list.playlist?.channel) } }
+    }
+    val selecting = selection.active
     val edge = max(bottom, WindowInsets.ime.asPaddingValues().calculateBottomPadding())
     fun endSearch() {
         focus.clearFocus()
         list.query.clearText()
+        list.searching = false
     }
-    fun play(video: String) {
+    /** While searching these are only the ones found. */
+    fun play(videos: List<Kept>) {
         focus.clearFocus()
-        open(video)
+        playback.play(videos, list.feed.takeIf { list.query.text.isBlank() })
+    }
+    fun whole(use: (List<Kept>) -> Unit) {
+        val feed = list.feed ?: return use(list.stored.orEmpty().filterNot(Kept::gone))
+        playback.withAll(feed.items.map { it.kept(list.playlist?.channel) }, feed, use)
     }
     fun endEditing() {
         focus.clearFocus()
@@ -121,31 +133,57 @@ fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp,
     }
     BackHandler(page.open && list.searching, ::endSearch)
     BackHandler(page.open && editing, ::endEditing)
+    BackHandler(page.open && selecting, selection::end)
     LaunchedEffect(list) { snapshotFlow { list.query.text.toString() }.drop(1).collect { list.state.requestScrollToItem(0) } }
     Box(Modifier.fillMaxSize()) {
         val end = edge + underBar()
-        if (list.playlist != null && list.feed != null) FromYouTube(list, list.playlist, list.feed, colours, top, end, ::play)
-        else FromHere(list, colours, top, end, ::endSearch, ::play)
+        if (list.playlist != null && list.feed != null) FromYouTube(list, list.playlist, list.feed, selection, colours, top, end, ::play)
+        else FromHere(list, selection, colours, top, end, ::endSearch, ::play)
+        if (selecting) SelectedHead(selection, colours, true, Modifier.padding(top = top - 8.dp))
         Bar(
             colours,
-            if (editing) R.drawable.ic_check else if (list.searching) R.drawable.ic_close else R.drawable.ic_back,
-            if (editing) R.string.done else if (list.searching) R.string.close else R.string.back,
-            { if (editing) endEditing() else if (list.searching) endSearch() else page.close() },
+            if (editing) R.drawable.ic_check else if (selecting || list.searching) R.drawable.ic_close else R.drawable.ic_back,
+            if (editing) R.string.done else if (selecting || list.searching) R.string.close else R.string.back,
+            { if (editing) endEditing() else if (selecting) selection.end() else if (list.searching) endSearch() else page.close() },
             Modifier.padding(bottom = edge),
+            { list.searching = true }.takeUnless { editing || selecting || list.searching },
         ) {
-            Crossfade(editing, animationSpec = tween(150)) {
-                if (it) PillButton(R.drawable.ic_trash, R.string.delete_list, colours) {
-                    endEditing()
-                    mine.edit(list.id) { copy(gone = true) }
-                    page.close()
-                } else SearchField(list.query, colours, { typing -> list.typing = typing }) { focus.clearFocus() }
+            val remove = SwipeAction(R.string.remove, { R.drawable.ic_trash }) {
+                val videos = selection.chosen.map(Kept::video)
+                mine.write { mark(list.id, videos, true) }
+            }
+            val removes = list.feed == null && list.id != Shelf.Liked.name && list.id != Shelf.Disliked.name
+            Selecting(selection, selection.actions() + listOfNotNull(remove.takeIf { removes }), colours) {
+                Crossfade(if (editing) Pill.Edit else if (list.searching) Pill.Search else Pill.Play, animationSpec = tween(150)) {
+                    when (it) {
+                        Pill.Edit -> PillButton(R.drawable.ic_trash, R.string.delete_list, colours) {
+                            endEditing()
+                            mine.edit(list.id) { copy(gone = true) }
+                            page.close()
+                        }
+                        Pill.Search -> SearchField(list.query, colours, {}, start = list.query.text.isEmpty()) { focus.clearFocus() }
+                        Pill.Play -> {
+                            val some = list.feed?.items?.isNotEmpty() ?: list.stored.orEmpty().any { video -> !video.gone }
+                            val ways = listOf(
+                                SwipeAction(R.string.shuffle, { R.drawable.ic_shuffle }) { whole { all -> playback.play(all.shuffled()) } },
+                                SwipeAction(R.string.next, { R.drawable.ic_first }) { whole(playback::queueNext) },
+                                SwipeAction(R.string.last, { R.drawable.ic_last }) { whole(playback::queueLast) },
+                            )
+                            PlayButton(some, playback.gathering, ways, colours) {
+                                play(list.feed?.items?.map { video -> video.kept(list.playlist?.channel) } ?: list.stored.orEmpty().filterNot(Kept::gone))
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
+private enum class Pill { Play, Search, Edit }
+
 @Composable
-private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSearch: () -> Unit, open: (String) -> Unit) {
+private fun FromHere(list: OpenList, selection: Selection<Kept>, colours: Colours, top: Dp, end: Dp, endSearch: () -> Unit, play: (List<Kept>) -> Unit) {
     val mine = LocalMyLists.current
     LaunchedEffect(list) { mine.videos(list.id).collect { list.stored = it } }
     val own = mine.own.collectAsState().value ?: return
@@ -161,6 +199,7 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
         list,
         shown,
         { it.video },
+        selection.active,
         colours,
         top,
         end,
@@ -190,7 +229,11 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
         { if (shown.isEmpty()) if (all.isEmpty()) Empty(shelf?.icon ?: R.drawable.ic_new, R.string.no_videos, colours, it) else Empty(R.drawable.ic_search, R.string.no_results, colours, it) },
     ) { video ->
         // In Saved the button takes a video out, so it stays there to be brought back.
-        CompactVideo(video.result(), video.channel, colours, open, mine.actions(video.video, shelf == Shelf.Saved) { video }, video.gone)
+        fun back() = mine.write { mark(list.id, listOf(video.video), false) }
+        val left = if (video.gone && shelf == null) listOf(SwipeAction(R.string.bring_back, { R.drawable.ic_undo }, ::back)) else mine.actions(video.video, shelf == Shelf.Saved) { video }
+        CompactVideo(video.result(), video.channel, selection, colours, left, video.gone) {
+            if (video.gone && shelf == null) back() else play(shown.dropWhile { it !== video }.filter { it === video || !it.gone })
+        }
     }
 }
 
@@ -211,6 +254,7 @@ private fun Edited(list: OpenList, editing: Editing, colours: Colours, top: Dp, 
         list,
         editing.videos,
         { it.video },
+        false,
         colours,
         top,
         end,
@@ -219,13 +263,13 @@ private fun Edited(list: OpenList, editing: Editing, colours: Colours, top: Dp, 
     ) { video ->
         EditedVideo(video, editing, carry, colours, ::moved) { gone ->
             editing.mark(video.video, gone)
-            mine.write { mark(list.id, video.video, gone) }
+            mine.write { mark(list.id, listOf(video.video), gone) }
         }
     }
 }
 
 @Composable
-private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<SearchResult>, colours: Colours, top: Dp, end: Dp, open: (String) -> Unit) {
+private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<SearchResult>, selection: Selection<Kept>, colours: Colours, top: Dp, end: Dp, play: (List<Kept>) -> Unit) {
     val mine = LocalMyLists.current
     val haptics = LocalHapticFeedback.current
     val playlists by mine.playlists.collectAsState()
@@ -237,13 +281,14 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
     val count = if (whole && known.count?.filter(Char::isDigit) != "${feed.items.size}") counted else known.count
     val seconds = if (whole) remember(feed.items) { feed.items.sumOf { secondsOf(it.length) } } else known.seconds
     LaunchedEffect(whole, stored != null) { if (whole && stored != null) mine.write { loaded(list.id, count, seconds) } }
-    // Searching goes through all of it, so it loads the rest.
-    LoadAhead(feed, list.state) { if (list.query.text.isBlank()) feed.items.size else 0 }
+    // Searching and selecting everything go through all of it, so they load the rest.
+    LoadAhead(feed, list.state) { if (list.query.text.isBlank() && !selection.whole) feed.items.size else 0 }
     val shown = list.shownLoaded
     Entries(
         list,
         shown,
         { it.id },
+        selection.active,
         colours,
         top,
         end,
@@ -260,7 +305,11 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
             }
         },
         { Rest(feed, Missing.Videos.unless(feed.items.isNotEmpty()), colours, it, shown.isEmpty()) },
-    ) { CompactVideo(it.copy(channel = it.channel ?: playlist.channel), playlist.channel.orEmpty(), colours, open) }
+    ) { video ->
+        CompactVideo(video.copy(channel = video.channel ?: playlist.channel), playlist.channel.orEmpty(), selection, colours) {
+            play(shown.dropWhile { it !== video }.map { it.kept(playlist.channel) })
+        }
+    }
 }
 
 /** What stands instead of videos or after them is [rest]. */
@@ -269,6 +318,7 @@ private fun <T> Entries(
     list: OpenList,
     shown: List<T>,
     id: (T) -> String,
+    selecting: Boolean,
     colours: Colours,
     top: Dp,
     end: Dp,
@@ -283,7 +333,12 @@ private fun <T> Entries(
     }
 } else {
     Rows(list.state, end, top = top) {
-        wide("heading") { head() }
+        wide("heading") {
+            Box {
+                head()
+                if (selecting) Spacer(Modifier.matchParentSize().pointerInput(Unit) {}.ground { colours.background })
+            }
+        }
         items(shown, id, contentType = { "video" }) { row(it) }
         wide("rest") { rest(Modifier.fillMaxWidth()) }
     }

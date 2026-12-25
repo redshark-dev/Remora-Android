@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
@@ -178,15 +179,18 @@ fun SearchScreen(search: Search, news: () -> News, open: (String) -> Unit) {
         return
     }
     BackHandler(typing) { focus.clearFocus() }
+    val selection = remember(search) { selection { search.results.items.map { it.kept(null) } } }
+    val selecting = selection.active
+    BackHandler(selecting, selection::end)
     Screen(
         colours,
-        R.drawable.ic_library,
-        R.string.library,
+        if (selecting) R.drawable.ic_close else R.drawable.ic_library,
+        if (selecting) R.string.close else R.string.library,
         {
             focus.clearFocus()
-            library(true)
+            if (selecting) selection.end() else library(true)
         },
-        { SearchField(field, colours, { typing = it }, submit = ::submit) },
+        { Selecting(selection, selection.actions(), colours) { SearchField(field, colours, { typing = it }, submit = ::submit) } },
     ) { edges ->
         if (typing) {
             Suggestions(search, field, colours, edges) {
@@ -196,7 +200,8 @@ fun SearchScreen(search: Search, news: () -> News, open: (String) -> Unit) {
                 submit()
             }
         } else {
-            Results(search.results, list, colours, edges, open)
+            Results(search.results, list, selection, colours, edges, open)
+            if (selecting) SelectedHead(selection, colours, false, Modifier.padding(top = edges.calculateTopPadding()))
         }
     }
 }
@@ -344,11 +349,14 @@ fun LoadAhead(feed: Feed<*>, list: LazyGridState, ahead: Int = 10, shown: () -> 
 }
 
 @Composable
-private fun Results(results: Feed<SearchResult>, list: LazyGridState, colours: Colours, edges: PaddingValues, open: (String) -> Unit) {
+private fun Results(results: Feed<SearchResult>, list: LazyGridState, selection: Selection<Kept>, colours: Colours, edges: PaddingValues, open: (String) -> Unit) {
     LoadAhead(results, list)
+    // Makes room for the head at the start of the list, but moves nothing further down.
+    val room = remember(selection.active) { selection.active && !list.scrolled }
+    val head by animateDpAsState(if (room) 56.dp else 8.dp, spring(stiffness = 700f))
     if (results.items.isEmpty()) Rest(results, Missing.Results, colours, Modifier.fillMaxSize().padding(edges))
-    else Videos(list, colours, edges) {
-        items(results.items, { it.id }, contentType = { "video" }) { Result(it, colours, open) }
+    else Videos(list, colours, edges, head) {
+        items(results.items, { it.id }, contentType = { "video" }) { Result(it, selection, colours, open) }
         item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(results, Missing.Results, colours, Modifier.fillMaxWidth()) }
     }
 }
@@ -393,11 +401,13 @@ fun Videos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp
 }
 
 @Composable
-fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit) = Swipeable(
-    LocalMyLists.current.actions(video.id) { video.kept(null) },
+fun Result(video: SearchResult, selection: Selection<Kept>, colours: Colours, open: (String) -> Unit) = SwipeableVideo(
+    video.id,
+    selection,
     colours,
     { open(video.id) },
-    picture = 16f / 9,
+    16f / 9,
+    video = { video.kept(null) },
 ) { picture ->
     Column {
         Thumbnail(video, 8.dp, colours, picture)

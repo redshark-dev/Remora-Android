@@ -180,7 +180,7 @@ fun Modifier.saves(playback: Playback, onSaved: () -> Unit): Modifier {
     val on = Shelf.Saved in playback.shelves.orEmpty()
     val lists = stringResource(R.string.save_to)
     fun ask() {
-        playback.listed?.run { mine.ask(id, video) }
+        playback.listed?.run { mine.ask(ids, videos) }
     }
     return semantics { selected = on }.combinedClickable(
         enabled = playback.shelves != null,
