@@ -56,8 +56,8 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
     BackHandler(sheet.open, sheet::close)
     Screen(
         colours,
-        R.drawable.ic_close,
-        R.string.close,
+        if (sheet.open) R.drawable.ic_down else R.drawable.ic_back,
+        if (sheet.open) R.string.close else R.string.back,
         { if (sheet.open) sheet.close() else close() },
         {
             Tabs(pager, shelves.map { (_, icon, name) -> icon to name }, colours) { index ->
