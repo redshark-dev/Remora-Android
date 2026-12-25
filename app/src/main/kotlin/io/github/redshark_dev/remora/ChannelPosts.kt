@@ -68,7 +68,7 @@ private fun Card(post: Post, tapped: PostTap, colours: Colours, tap: (PostTap) -
     if (post.text.isNotEmpty()) Words(post.text, colours, open)
     if (post.images.isNotEmpty()) Images(post.images, colours)
     post.video?.let { CompactVideo(it, colours, open) }
-    if (post.choices.isNotEmpty()) Choices(post, tapped.choice, colours) { tap(tapped.copy(choice = it)) }
+    if (post.choices.isNotEmpty()) Choices(post, tapped.choice, colours, open) { tap(tapped.copy(choice = it)) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Thumbs(setOfNotNull(tapped.thumb), post.likes, null, false, colours, colours.inset) { tap(tapped.copy(thumb = it.takeIf { it != tapped.thumb })) }
         BasicText(post.age.orEmpty(), Modifier.weight(1f), metaType.copy(colours.secondary, textAlign = TextAlign.End), maxLines = 1)
@@ -136,7 +136,7 @@ private fun Images(images: List<String>, colours: Colours) {
 
 /** A quiz tells what is right after 1 answer. A tap on the own choice takes it back. */
 @Composable
-private fun Choices(post: Post, chosen: Int?, colours: Colours, choose: (Int?) -> Unit) {
+private fun Choices(post: Post, chosen: Int?, colours: Colours, open: (String) -> Unit, choose: (Int?) -> Unit) {
     val solved = chosen != null && post.choices.any { it.right }
     val haptics = LocalHapticFeedback.current
     Column(Modifier.background(colours.inset, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp)) {
@@ -168,5 +168,5 @@ private fun Choices(post: Post, chosen: Int?, colours: Colours, choose: (Int?) -
             BasicText(it, style = metaType.copy(colours.secondary))
         }
     }
-    if (solved) post.explanation?.let { BasicText(it, style = textType.copy(colours.text)) }
+    if (solved && post.explanation.isNotEmpty()) Words(post.explanation, colours, open)
 }

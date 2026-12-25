@@ -154,7 +154,7 @@ class ChannelResponseTest {
         )
         assertEquals(listOf("one", "two"), images.images)
         assertEquals(listOf("No" to false, "Yes" to true), quiz.choices.map { it.text to it.right })
-        assertEquals(listOf("6.8K answered", "It is", "A video", "next"), listOf(quiz.votes, quiz.explanation, video.video?.title, page.next))
+        assertEquals(listOf("6.8K answered", "It is", "A video", "next"), listOf(quiz.votes, quiz.explanation.joinToString("") { it.text }, video.video?.title, page.next))
     }
 
     private fun info(content: String) = channelInfoIn(
