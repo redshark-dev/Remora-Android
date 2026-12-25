@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -28,6 +29,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,7 +93,8 @@ fun Modifier.shrinks(floating: () -> Float, by: (floating: Float) -> Dp) = graph
 
 /** The way to the overview. */
 @Composable
-fun ChannelsRow(channels: Channels, colours: Colours, scrolled: Boolean, modifier: Modifier, open: () -> Unit) =
+fun ChannelsRow(channels: Channels, colours: Colours, list: LazyGridState?, modifier: Modifier, open: () -> Unit) {
+    val scrolled by remember(list) { derivedStateOf { list?.scrolled == true } }
     Floating(scrolled, colours, modifier.clickable(role = Role.Button, onClick = open)) { floating ->
         Row(Modifier.weight(1f).shrinks(floating) { 8.dp * it - RING }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy((-12).dp)) {
@@ -108,6 +111,7 @@ fun ChannelsRow(channels: Channels, colours: Colours, scrolled: Boolean, modifie
             },
         ) { Icon(R.drawable.ic_more, null, colours.secondary) }
     }
+}
 
 /** Parts a picture from the one below it. */
 private val RING = 2.dp
