@@ -67,8 +67,8 @@
     <string name="less">Show less</string>
     <string name="larger">Enlarge</string>
     <string name="smaller">Reduce</string>
-    <string name="solve">Show answer</string>
     <string name="right">Right answer</string>
+    <string name="wrong">Wrong answer</string>
     <string name="no_videos">No videos</string>
     <string name="no_lists">No lists</string>
     <string name="no_posts">No posts</string>

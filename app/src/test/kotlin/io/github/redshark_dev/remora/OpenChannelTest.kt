@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 @OptIn(ExperimentalCoroutinesApi::class)
 class OpenChannelTest {
     private val requests = ConcurrentLinkedQueue<String>()
+    private val taps = Taps()
     private val youtube = youtube { request ->
         requests += request
         if ("query" in request) """{"contents":[${video("found")}]}"""
@@ -37,7 +38,7 @@ class OpenChannelTest {
     @Test
     fun `every order loads once and keeps its videos, also behind a search`() {
         val scope = CoroutineScope(UnconfinedTestDispatcher())
-        val channel = OpenChannel(youtube, scope, "id", "Name", null)
+        val channel = OpenChannel(youtube, taps, scope, "id", "Name", null)
         fun videos() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }.let { channel.shown(Category.Videos).map { it.id } }
         assertEquals(listOf("new"), videos())
         assertEquals(Sort.Latest, channel.order?.sort)
@@ -68,7 +69,7 @@ class OpenChannelTest {
             if (asked++ == 0) """{"contents":[{"tabRenderer":{"title":"Shorts"}}]}"""
             else """{"contents":[${short("a", "Heavy Duty Drones")},${short("b", "Duty free")}]}"""
         }
-        val channel = OpenChannel(youtube, scope, "id", "Name", null)
+        val channel = OpenChannel(youtube, taps, scope, "id", "Name", null)
         fun shorts() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }.let { channel.shown(Category.Shorts).map { it.id } }
         assertEquals(emptyList(), shorts())
         assertEquals(listOf(Category.Shorts), channel.categories)
@@ -92,7 +93,7 @@ class OpenChannelTest {
             if (requests.size == 1) """{"contents":[{"tabRenderer":{"title":"Posts"}}]}"""
             else """{"contents":[${post("a", """{"text":"New sea"},{"text":"son tomorrow"}""")},${post("b", """{"text":"Tomorrow"}""")}]}"""
         }
-        val channel = OpenChannel(youtube, scope, "id", "Name", null)
+        val channel = OpenChannel(youtube, taps, scope, "id", "Name", null)
         fun settle() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }
         settle()
         channel.loadPosts()
@@ -101,6 +102,25 @@ class OpenChannelTest {
         channel.query.setTextAndPlaceCursorAtEnd("season tom")
         assertEquals(listOf("a"), channel.foundPosts.map { it.id })
         assertEquals(2, requests.size)
+    }
+
+    @Test
+    fun `what was tapped on a post is there with the posts of the next look`() {
+        val scope = CoroutineScope(UnconfinedTestDispatcher())
+        val youtube = youtube { """{"contents":[{"tabRenderer":{"title":"Posts"}},{"backstagePostRenderer":{"postId":"a"}}]}""" }
+        fun settle() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }
+        fun open() = OpenChannel(youtube, taps, scope, "id", "Name", null).also {
+            settle()
+            it.loadPosts()
+            settle()
+        }
+        val channel = open()
+        assertEquals(emptyMap(), channel.tapped)
+        val last = PostTap("a", Shelf.Disliked, 2)
+        listOf(PostTap("a", Shelf.Liked), PostTap("a", choice = 2), last).forEach(channel::tap)
+        assertEquals(last, channel.tapped["a"])
+        settle()
+        assertEquals(mapOf("a" to last), open().tapped)
     }
 
     /** The first answer is there before the call that asked for it returns. */
@@ -128,15 +148,17 @@ class OpenChannelTest {
                     "header":{"pageHeaderRenderer":{"pageTitle":"Full Name"}}}"""
             }
         }
-        val channel = OpenChannel(youtube, scope, "id", "handle", null)
+        val channel = OpenChannel(youtube, taps, scope, "id", "handle", null)
         fun settle() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }
         settle()
         assertEquals("Full Name", channel.name)
         assertEquals(listOf(Category.Lists), channel.categories)
+        assertEquals(listOf(Kind.Courses), channel.shownSections.map { it.kind })
         repeat(2) { channel.loadLists() }
         settle()
-        assertEquals(listOf(Kind.Courses to 1, Kind.Playlists to 2, Kind.Podcasts to 0), channel.sections.map { it.kind to it.lists.items.size })
-        assertIs<Feed.Rest.Failed>(channel.sections.last().lists.rest)
+        assertEquals(listOf(Kind.Courses to 1, Kind.Podcasts to 0, Kind.Playlists to 2), channel.sections.map { it.kind to it.lists.items.size })
+        assertIs<Feed.Rest.Failed>(channel.sections[1].lists.rest)
+        assertEquals(channel.sections, channel.shownSections)
         channel.query.setTextAndPlaceCursorAtEnd("hist big")
         assertEquals(listOf("a"), channel.foundLists.map { it.id })
         repeat(2) { channel.open(channel.foundLists.single()) }
@@ -156,13 +178,12 @@ class OpenChannelTest {
         val youtube = youtube { request ->
             if ("continuation" in request) info.also { asked++ }
             else """{"contents":[{"tabRenderer":{"title":"Videos"}}],"header":{"pageHeaderViewModel":{"description":{"descriptionPreviewViewModel":
-                {"description":{"content":"Start"},"continuationCommand":{"token":"info"}}}}}}"""
+                {"continuationCommand":{"token":"info"}}}}}}"""
         }
         fun settle() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }
-        val channel = OpenChannel(youtube, scope, "id", "Name", null)
+        val channel = OpenChannel(youtube, taps, scope, "id", "Name", null)
         settle()
-        assertEquals("Start", channel.line)
-        assertEquals(0, asked)
+        assertEquals(listOf(true, 0), listOf(channel.hasInfo, asked))
         channel.show(Inner.Info, true)
         settle()
         assertEquals(R.string.loading_failed, channel.infoFailure)

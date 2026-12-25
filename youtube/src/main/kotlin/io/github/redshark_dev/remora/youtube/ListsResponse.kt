@@ -6,8 +6,8 @@ import kotlinx.serialization.json.decodeFromJsonElement
 enum class Kind(internal val tab: String) {
     Releases("EghyZWxlYXNlc_IGBQoDsgEA"),
     Courses("Egdjb3Vyc2Vz8gYFCgPCAQA="),
-    Playlists("EglwbGF5bGlzdHPyBgoKCEIGCgIQaCIA"),
     Podcasts("Eghwb2RjYXN0c_IGBQoDugEA"),
+    Playlists("EglwbGF5bGlzdHPyBgoKCEIGCgIQaCIA"),
 }
 
 /** `count` names what is in it, such as "8 lessons". */

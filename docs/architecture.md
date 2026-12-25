@@ -55,6 +55,7 @@ A new module needs a reason such as build time or a platform boundary.
 | Chapters | Read from the times in the description: at least 3, ascending, the first at 0:00 | The answers of our client carry no chapters. So those that YouTube generates by itself are missing |
 | Dislikes | Return YouTube Dislike, shown by default | YouTube hides the number, so it is an estimate. The service learns which video is opened; a setting will turn it off (#44) |
 | Likes, dislikes, saved videos | Only on the device, in 1 table with a row per video and shelf | YouTube never learns of them. A new kind such as downloads (#48) is a new shelf. Title, length and picture link are stored too, so the library opens without a request |
+| Likes, dislikes and votes on posts | Only on the device, in a table by post | As with videos, YouTube never learns of them, so the numbers of others do not change |
 | Search | The same client, without a visitor ID | It is answered without one, so a search never waits for a second request |
 | Network | `HttpEngine`, the Cronet built into Android | HTTP/3 and connection reuse without shipping Cronet; phones without it use `HttpURLConnection` |
 | Images | Coil | |

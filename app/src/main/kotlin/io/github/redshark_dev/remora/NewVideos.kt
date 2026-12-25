@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +42,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private val GAP = 56.dp
+
+val LazyGridState.scrolled get() = firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0
 
 @Composable
 fun NewVideos(news: News, channels: Channels, colours: Colours, edges: PaddingValues, overview: () -> Unit, open: (String) -> Unit) {
@@ -82,7 +85,7 @@ fun NewVideos(news: News, channels: Channels, colours: Colours, edges: PaddingVa
                 else if (news.failed.isNotEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Retry(bodyType.copy(colours.secondary), news::retry) }
                 else Empty(R.drawable.ic_new, R.string.no_videos, colours, Modifier.fillMaxSize())
             }
-            val scrolled by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 } }
+            val scrolled by remember(list) { derivedStateOf { list.scrolled } }
             if (row) ChannelsRow(channels, colours, scrolled && shown.isNotEmpty(), Modifier.padding(top = edges.calculateTopPadding()), overview)
         }
     }

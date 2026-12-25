@@ -32,6 +32,7 @@ class NewsTest {
             answer(it)
         },
         stored,
+        Taps(),
     )
 
     @BeforeTest

@@ -95,20 +95,17 @@ fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, channel
                     AsyncImage(playback.about?.avatar, null, Modifier.size(28.dp).clip(CircleShape).background(hairline))
                     BasicText(video.author, style = buttonStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
                 }
-                Divider()
+                Divider(hairline)
                 Subscribe(playback, video)
             }
-            Row(Modifier.pill(), verticalAlignment = Alignment.CenterVertically) {
-                Thumb(playback, Shelf.Liked, R.drawable.ic_like, R.string.like, playback.about?.likes, 12.dp, 8.dp)
-                Divider()
-                Thumb(playback, Shelf.Disliked, R.drawable.ic_dislike, R.string.dislike, playback.dislikes, 8.dp, 12.dp)
-            }
+            val waiting = playback.about == null && playback.aboutError == null
+            Thumbs(playback.shelves, playback.about?.likes, playback.dislikes, waiting, onSheet, raised, playback::tap)
             Save(playback)
         }
     }
 
 @Composable
-private fun Divider() = Box(Modifier.size(1.dp, 18.dp).background(hairline))
+private fun Divider(colour: Color) = Box(Modifier.size(1.dp, 18.dp).background(colour))
 
 @Composable
 private fun Save(playback: Playback) {
@@ -117,7 +114,7 @@ private fun Save(playback: Playback) {
     val label = stringResource(R.string.save)
     Box(
         Modifier
-            .shelfButton(playback, Shelf.Saved) { scope.launch { hop.hop() } }
+            .shelfButton(Shelf.Saved, playback.shelves, playback::tap) { scope.launch { hop.hop() } }
             .semantics { contentDescription = label }
             .size(48.dp)
             .drawBehind { drawCircle(raised, 18.dp.toPx()) },
@@ -160,26 +157,34 @@ private fun Sign(on: Boolean, hop: Animatable<Float, AnimationVector1D>, centre:
 }
 
 @Composable
-fun Modifier.shelfButton(playback: Playback, shelf: Shelf, onChosen: () -> Unit = {}): Modifier {
+fun Modifier.shelfButton(shelf: Shelf, chosen: Set<Shelf>?, tap: (Shelf) -> Unit, onChosen: () -> Unit = {}): Modifier {
     val haptics = LocalHapticFeedback.current
-    val on = shelf in playback.shelves.orEmpty()
-    return selectable(on, enabled = playback.shelves != null, role = Role.Button) {
+    val on = shelf in chosen.orEmpty()
+    return selectable(on, enabled = chosen != null, role = Role.Button) {
         haptics.performHapticFeedback(if (on) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
-        playback.tap(shelf)
+        tap(shelf)
         if (!on) onChosen()
     }
 }
 
+/** Nothing can be chosen while [chosen] is unknown. [waiting] holds a place for the numbers, so little moves once they arrive. */
+@Composable
+fun Thumbs(chosen: Set<Shelf>?, likes: String?, dislikes: String?, waiting: Boolean, colours: Colours, fill: Color, tap: (Shelf) -> Unit) =
+    Row(Modifier.pill { fill }, verticalAlignment = Alignment.CenterVertically) {
+        Thumb(Shelf.Liked, chosen, tap, R.drawable.ic_like, R.string.like, likes, waiting, colours, 12.dp, 8.dp)
+        Divider(colours.chosen)
+        Thumb(Shelf.Disliked, chosen, tap, R.drawable.ic_dislike, R.string.dislike, dislikes, waiting, colours, 8.dp, 12.dp)
+    }
+
 /** The chosen thumb hops, the other one steps back. */
 @Composable
-private fun Thumb(playback: Playback, shelf: Shelf, icon: Int, name: Int, count: String?, start: Dp, end: Dp) {
+private fun Thumb(shelf: Shelf, chosen: Set<Shelf>?, tap: (Shelf) -> Unit, icon: Int, name: Int, count: String?, waiting: Boolean, colours: Colours, start: Dp, end: Dp) {
     val other = if (shelf == Shelf.Liked) Shelf.Disliked else Shelf.Liked
-    val strength by animateFloatAsState(if (other in playback.shelves.orEmpty()) 0.4f else 1f)
+    val strength by animateFloatAsState(if (other in chosen.orEmpty()) 0.4f else 1f)
     val scope = rememberCoroutineScope()
     val hop = remember { Animatable(0f) }
-    val waiting = playback.about == null && playback.aboutError == null
     Row(
-        Modifier.shelfButton(playback, shelf) { scope.launch { hop.hop() } }.animateContentSize().height(48.dp).padding(start = start, end = end).graphicsLayer { alpha = strength },
+        Modifier.shelfButton(shelf, chosen, tap) { scope.launch { hop.hop() } }.animateContentSize().height(48.dp).padding(start = start, end = end).graphicsLayer { alpha = strength },
         Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
     ) {
@@ -191,9 +196,9 @@ private fun Thumb(playback: Playback, shelf: Shelf, icon: Int, name: Int, count:
                 scaleX = 1 + 0.25f * hop.value
                 scaleY = scaleX
             },
+            colorFilter = ColorFilter.tint(colours.text),
         )
-        // Holds a place for the number, so little moves once it arrives.
-        if (count != null || waiting) BasicText(count.orEmpty(), Modifier.widthIn(min = if (count == null) 32.dp else 0.dp), buttonStyle, maxLines = 1)
+        if (count != null || waiting) BasicText(count.orEmpty(), Modifier.widthIn(min = if (count == null) 32.dp else 0.dp), buttonType.copy(colours.text), maxLines = 1)
     }
 }
 
@@ -207,9 +212,9 @@ private fun Subscribe(playback: Playback, video: Video) {
     SubscribeButton(on, stringResource(if (on) R.string.subscribed else R.string.subscribe), dark) { playback.subscribe(video.channel, video.author, !on) }
 }
 
-/** A check while subscribed, otherwise a plus. */
+/** A check while subscribed, otherwise a plus. Stands with its word on a [pill], if it has one. */
 @Composable
-fun SubscribeButton(on: Boolean, label: String, colours: Colours, written: Boolean = false, tap: () -> Unit) {
+fun SubscribeButton(on: Boolean, label: String, colours: Colours, pill: (() -> Color)? = null, tap: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val hop = remember { Animatable(0f) }
@@ -221,14 +226,14 @@ fun SubscribeButton(on: Boolean, label: String, colours: Colours, written: Boole
                 if (!on) scope.launch { hop.hop() }
             }
             .semantics { contentDescription = label }
-            .then(if (written) Modifier.pill(colours.fill).padding(start = 12.dp, end = 16.dp) else Modifier.width(48.dp))
+            .then(if (pill != null) Modifier.pill(pill).padding(start = 12.dp, end = 16.dp) else Modifier.width(48.dp))
             .height(48.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         Alignment.CenterVertically,
     ) {
         Sign(on, hop, Offset(12f, 12f), 7f, adding, colours.text, colours.secondary)
         // Both words are laid out, so the button keeps its size.
-        if (written) Box(Modifier.clearAndSetSemantics {}) {
+        if (pill != null) Box(Modifier.clearAndSetSemantics {}) {
             val done by animateFloatAsState(if (on) 1f else 0f)
             BasicText(stringResource(R.string.subscribe), Modifier.graphicsLayer { alpha = 1 - done }, buttonType.copy(colours.text))
             BasicText(stringResource(R.string.subscribed), Modifier.graphicsLayer { alpha = done }, buttonType.copy(colours.secondary))

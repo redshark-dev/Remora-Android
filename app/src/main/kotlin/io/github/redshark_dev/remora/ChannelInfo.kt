@@ -1,5 +1,6 @@
 package io.github.redshark_dev.remora
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -27,7 +27,7 @@ import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.ChannelInfo
 
 @Composable
-fun Info(channel: OpenChannel, colours: Colours, end: Dp) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = end)) {
+fun Info(channel: OpenChannel, text: ScrollState, colours: Colours, end: Dp) = Column(Modifier.fillMaxSize().verticalScroll(text).padding(top = UNDER_ROW, bottom = end)) {
     val info = channel.info
     if (info == null) return@Column Waiting(channel, colours)
     Numbers(

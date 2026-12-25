@@ -17,25 +17,27 @@ import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.YouTube
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 enum class Category { Videos, Shorts, Lists, Posts }
 
 /** What slides over the page from the right. */
-enum class Inner { Info, Section, List }
+enum class Inner { Info, List }
 
 /** The lists of one kind. */
-class Section(val kind: Kind, val lists: Feed<Playlist>) {
-    val state = LazyGridState()
-}
+class Section(val kind: Kind, val lists: Feed<Playlist>)
 
 class OpenList(val playlist: Playlist, val videos: Feed<SearchResult>) {
     val state = LazyGridState()
 }
 
+// One at a time, so quick taps are stored in their order.
+private val storage = Dispatchers.IO.limitedParallelism(1)
+
 /** The page of a channel. Starts with what the place it was opened from already knows. */
-class OpenChannel(private val youtube: YouTube, private val scope: CoroutineScope, val id: String, name: String, picture: String?, subscribers: String? = null) {
+class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, private val scope: CoroutineScope, val id: String, name: String, picture: String?, subscribers: String? = null) {
     var name by mutableStateOf(name)
         private set
     var picture by mutableStateOf(picture)
@@ -44,14 +46,13 @@ class OpenChannel(private val youtube: YouTube, private val scope: CoroutineScop
         private set
     var subscribers by mutableStateOf(subscribers)
         private set
-    var line by mutableStateOf<String?>(null)
-        private set
     var info by mutableStateOf<ChannelInfo?>(null)
         private set
     var infoFailure by mutableStateOf<Int?>(null)
         private set
     private val shown = mutableSetOf<Inner>()
-    private var token: String? = null
+    private var token by mutableStateOf<String?>(null)
+    val hasInfo get() = token != null
     private var loadingInfo: Job? = null
 
     /** Only those the channel has, `null` until that is known. */
@@ -70,12 +71,20 @@ class OpenChannel(private val youtube: YouTube, private val scope: CoroutineScop
     var sections by mutableStateOf(emptyList<Section>())
         private set
     private val sectionList = LazyGridState()
-    var section by mutableStateOf<Section?>(null)
-        private set
+
+    /** A kind shows once all of those above it is there, or it would jump. One that failed holds up nothing. */
+    val shownSections by derivedStateOf {
+        val loading = sections.indexOfFirst { it.lists.rest != Feed.Rest.End && it.lists.rest !is Feed.Rest.Failed }
+        if (loading < 0) sections else sections.take(loading + 1)
+    }
     var openList by mutableStateOf<OpenList?>(null)
         private set
     val posts = Feed(scope, R.string.loading_failed, youtube::morePosts)
     private val postList = LazyGridState()
+
+    /** By the post. There before the first posts are. */
+    var tapped by mutableStateOf(emptyMap<String, PostTap>())
+        private set
     var searching by mutableStateOf(false)
         private set
     val query = TextFieldState()
@@ -119,11 +128,15 @@ class OpenChannel(private val youtube: YouTube, private val scope: CoroutineScop
     }
 
     fun loadPosts() {
-        if (posts.rest == null) posts.start { youtube.channelPosts(id) }
+        if (posts.rest == null) posts.start {
+            tapped = taps.all().associateBy { it.post }
+            youtube.channelPosts(id)
+        }
     }
 
-    fun open(section: Section) {
-        this.section = section
+    fun tap(tap: PostTap) {
+        tapped += tap.post to tap
+        scope.launch(storage) { taps.put(tap) }
     }
 
     fun open(playlist: Playlist) {
@@ -198,7 +211,6 @@ class OpenChannel(private val youtube: YouTube, private val scope: CoroutineScop
         banner = page.banner
         subscribers = page.subscribers ?: subscribers
         token = page.info
-        line = page.line.takeIf { token != null }
         orders = page.orders
         order = page.orders.firstOrNull()
         sections = page.lists.map { Section(it, Feed(scope, R.string.loading_failed, youtube::moreLists)) }

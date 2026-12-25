@@ -24,7 +24,7 @@ class ChannelResponseTest {
             "image":{"decoratedAvatarViewModel":{"avatar":{"avatarViewModel":{"image":{"sources":[{"url":"https://yt3/x=s72-c","width":72}]}}}}},
             "metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"@name"}}]},
             {"metadataParts":[{"text":{"content":"17.3M subscribers"}},{"text":{"content":"1.7K videos"}}]}]}},
-            "description":{"descriptionPreviewViewModel":{"description":{"content":"The start of the text "},"rendererContext":{"commandContext":{"onTap":{"innertubeCommand":${more("info")}}}}}}}}}},
+            "description":{"descriptionPreviewViewModel":{"rendererContext":{"commandContext":{"onTap":{"innertubeCommand":${more("info")}}}}}}}}}},
             "contents":{"twoColumnBrowseResultsRenderer":{"tabs":[${tabs.joinToString("") { """{"tabRenderer":{"title":"$it"}},""" }}
             {"tabRenderer":{"title":"Home","content":{"richGridRenderer":{"header":{"chipBarViewModel":{"chips":[$chips]}},
             "contents":[${video("a", "13:47", "83K views", "8 days ago")},${video("b", "1:00", "1 day ago", members = true)},${more("next")}]}}}},{}]}}}""",
@@ -36,7 +36,7 @@ class ChannelResponseTest {
         assertEquals("https://yt3/x=s176-c", page.picture)
         assertEquals("https://yt3/b=w1060", page.banner)
         assertEquals("17.3M subscribers", page.subscribers)
-        assertEquals(listOf("The start of the text", "info"), listOf(page.line, page.info))
+        assertEquals("info", page.info)
         val video = page.videos.items.single()
         assertEquals(listOf("a", "Title a", "8 days ago", "13:47", "small"), listOf(video.id, video.title, video.age, video.length, video.thumbnail))
         assertEquals("next", page.videos.next)
@@ -134,7 +134,7 @@ class ChannelResponseTest {
     fun `reads posts with what is attached to them`() {
         assertEquals(listOf(true, false), listOf(page("", "Posts").posts, page("", "Videos").posts))
         fun post(id: String, attached: String, text: String = "") = """{"backstagePostThreadRenderer":{"post":{"backstagePostRenderer":{"postId":"$id",
-            "contentText":{$text},"publishedTimeText":{"runs":[{"text":"1 day ago"}]},"voteCount":{"accessibility":{"accessibilityData":{"label":"1.4K likes"}}},
+            "contentText":{$text},"publishedTimeText":{"runs":[{"text":"1 day ago"}]},"voteCount":{"simpleText":"1.4K"},
             "backstageAttachment":{$attached}}}}}"""
         fun image(name: String) = """"backstageImageRenderer":{"image":{"thumbnails":[{"url":"small","width":288},{"url":"$name","width":800},{"url":"large","width":1600}]}}"""
         val text = """"runs":[{"text":"See "},{"text":"youtu.be/a","navigationEndpoint":{"watchEndpoint":{"videoId":"a"}}},
@@ -143,18 +143,18 @@ class ChannelResponseTest {
         val page = postsIn(
             """{"onResponseReceivedEndpoints":[{"appendContinuationItemsAction":{"continuationItems":[
                 ${post("image", image("one"), text)},${post("images", """"postMultiImageRenderer":{"images":[{${image("one")}},{${image("two")}}]}""")},
-                ${post("quiz", """"quizRenderer":{"choices":[{"text":{"runs":[{"text":"No"}]},"isCorrect":false},{"text":{"runs":[{"text":"Yes"}]},"isCorrect":true}],"totalVotes":{"simpleText":"6.8K answered"}}""")},
+                ${post("quiz", """"quizRenderer":{"choices":[{"text":{"runs":[{"text":"No"}]},"isCorrect":false,"explanation":{"runs":[{"text":"It "},{"text":"is"}]}},{"text":{"runs":[{"text":"Yes"}]},"isCorrect":true}],"totalVotes":{"simpleText":"6.8K answered"}}""")},
                 ${post("video", """"videoRenderer":{"videoId":"v","title":{"runs":[{"text":"A video"}]}}""")},${more("next")}]}}]}""",
         )
         val (image, images, quiz, video) = page.items
-        assertEquals(listOf("image", "1 day ago", "1.4K likes", listOf("one")), listOf(image.id, image.age, image.likes, image.images))
+        assertEquals(listOf("image", "1 day ago", "1.4K", listOf("one")), listOf(image.id, image.age, image.likes, image.images))
         assertEquals(
             listOf(listOf("See ", null), listOf("youtu.be/a", "a"), listOf("shop", "https://shop.example"), listOf("@name", "UCname"), listOf("#tag", null)),
             image.text.map { listOf(it.text, it.video ?: it.url ?: it.channel) },
         )
         assertEquals(listOf("one", "two"), images.images)
         assertEquals(listOf("No" to false, "Yes" to true), quiz.choices.map { it.text to it.right })
-        assertEquals(listOf("6.8K answered", "A video", "next"), listOf(quiz.votes, video.video?.title, page.next))
+        assertEquals(listOf("6.8K answered", "It is", "A video", "next"), listOf(quiz.votes, quiz.explanation, video.video?.title, page.next))
     }
 
     private fun info(content: String) = channelInfoIn(

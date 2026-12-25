@@ -43,6 +43,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -64,6 +65,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -107,9 +109,18 @@ fun ChannelPage(
     val edge = max(bottom, WindowInsets.ime.asPaddingValues().calculateBottomPadding())
     val scope = rememberCoroutineScope()
     val details = innerPage(channel, Inner.Info)
-    val section = innerPage(channel, Inner.Section)
     val list = innerPage(channel, Inner.List)
+    val text = rememberScrollState()
     val fold = remember(channel) { Fold(sheet) }
+    val scrolled by remember(channel) {
+        derivedStateOf {
+            when {
+                details.open -> text.value > 0
+                list.open -> channel.openList?.state?.scrolled == true
+                else -> channel.list(channel.category(channel.pager.currentPage)).scrolled
+            }
+        }
+    }
     LaunchedEffect(channel) { snapshotFlow { channel.query.text.toString() }.drop(1).collect { channel.typed() } }
     SheetFrame(sheet, channel.name, modifier, colours, above = above, status = status) {
         fun endSearch() {
@@ -118,7 +129,6 @@ fun ChannelPage(
         }
         BackHandler(sheet.open && (channel.searching || channel.query.text.isNotEmpty()), ::endSearch)
         BackHandler(sheet.open && details.open, details::close)
-        BackHandler(sheet.open && section.open, section::close)
         BackHandler(sheet.open && list.open, list::close)
         fun play(video: String) {
             focus.clearFocus()
@@ -129,31 +139,22 @@ fun ChannelPage(
             list.show()
         }
         Box(Modifier.fillMaxSize()) {
-            fun inner() = listOf(list, section, details).find { it.open }
+            fun inner() = listOf(list, details).find { it.open }
             // The list stays built, or the way back to it would stutter.
             // A swipe too many would count as a tap on a video, so it is taken here and at most leads back.
             Column(
                 Modifier.onSizeChanged { details.extent = it.width }.slides { inner() },
             ) {
-                val pull = Modifier.slides { inner() ?: details.takeIf { channel.line != null } }
-                Column(pull) {
-                    Banner(channel, sheet, fold, colours)
-                    Head(channel, subscribed, subscribe, colours)
-                }
+                val pull = Modifier.slides { inner() ?: details.takeIf { channel.hasInfo } }
+                Banner(channel, sheet, fold, colours, pull)
                 Box(Modifier.nestedScroll(fold)) {
-                    Box(Modifier.below(details, section, list)) {
-                        Column {
-                            Line(channel, colours, pull, details::show)
-                            HorizontalPager(channel.pager, Modifier.fillMaxSize(), userScrollEnabled = !channel.searching) { page ->
-                                val end = edge + UNDER_BAR
-                                when (val category = channel.category(page)) {
-                                    Category.Videos, Category.Shorts -> Videos(channel, category, colours, end, ::play)
-                                    Category.Lists -> Lists(channel, colours, end, ::show) {
-                                        channel.open(it)
-                                        section.show()
-                                    }
-                                    Category.Posts -> Posts(channel, colours, end, ::play)
-                                }
+                    Box(Modifier.shade(colours, 8.dp).below(details, list)) {
+                        HorizontalPager(channel.pager, Modifier.fillMaxSize(), userScrollEnabled = !channel.searching) { page ->
+                            val end = edge + UNDER_BAR
+                            when (val category = channel.category(page)) {
+                                Category.Videos, Category.Shorts -> Videos(channel, category, colours, end, ::play)
+                                Category.Lists -> Lists(channel, colours, end, ::show)
+                                Category.Posts -> Posts(channel, colours, end, ::play)
                             }
                         }
                         val categories = channel.categories
@@ -183,9 +184,9 @@ fun ChannelPage(
                             pill.takeUnless { categories?.isEmpty() == true },
                         )
                     }
-                    InnerPage(details, colours) { Info(channel, colours, bottom + 16.dp) }
-                    channel.section?.let { InnerPage(section, colours, Modifier.below(list)) { AllLists(it, colours, bottom + 16.dp, ::show) } }
+                    InnerPage(details, colours) { Info(channel, text, colours, bottom + 16.dp) }
                     channel.openList?.let { InnerPage(list, colours) { OneList(it, colours, bottom + 16.dp, ::play) } }
+                    Head(channel, subscribed, subscribe, scrolled, colours, pull, details::show)
                 }
             }
         }
@@ -207,7 +208,7 @@ private fun innerPage(channel: OpenChannel, inner: Inner): Sheet {
 
 /** Slides in from the right and leaves by a swipe back. */
 @Composable
-private fun InnerPage(page: Sheet, colours: Colours, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun InnerPage(page: Sheet, colours: Colours, content: @Composable () -> Unit) {
     if (!page.visible) return
     // In a layer of its own, or the list would be drawn again for every frame.
     Spacer(
@@ -217,9 +218,10 @@ private fun InnerPage(page: Sheet, colours: Colours, modifier: Modifier = Modifi
         }.background(colours.background),
     )
     Box(
-        modifier
+        Modifier
             .onSizeChanged { page.extent = it.width }
             .graphicsLayer { translationX = page.hidden * size.width }
+            .shade(colours, 8.dp)
             .background(colours.background)
             .slides { page },
     ) { content() }
@@ -256,12 +258,12 @@ private class Fold(private val sheet: Sheet) : NestedScrollConnection {
 
 /** Grows with the sheet, only the full page shows all of it. Its place is held until it is known whether there is one. */
 @Composable
-private fun Banner(channel: OpenChannel, sheet: Sheet, fold: Fold, colours: Colours) {
+private fun Banner(channel: OpenChannel, sheet: Sheet, fold: Fold, colours: Colours, modifier: Modifier) {
     val there = animateFloatAsState(if (channel.banner == null && channel.categories != null) 0f else 1f, spring(stiffness = 400f))
     AsyncImage(
         channel.banner,
         null,
-        Modifier.clipToBounds().layout { measurable, constraints ->
+        modifier.clipToBounds().layout { measurable, constraints ->
             val placed = measurable.measure(constraints)
             fold.height = placed.height * there.value
             val height = (fold.height * sheet.full - fold.folded).roundToInt().coerceAtLeast(0)
@@ -271,32 +273,31 @@ private fun Banner(channel: OpenChannel, sheet: Sheet, fold: Fold, colours: Colo
     )
 }
 
+/** Belongs to every page of the channel, so what it shows runs behind it. */
 @Composable
-private fun Head(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean) -> Unit, colours: Colours) =
-    Row(Modifier.padding(16.dp, 12.dp, 16.dp, if (channel.line == null) 12.dp else 0.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Picture(channel.name, channel.picture, 52.dp, colours)
-        Column(Modifier.weight(1f)) {
-            BasicText(channel.name, style = titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
-            BasicText(channel.subscribers.orEmpty(), style = metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
+private fun Head(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean) -> Unit, scrolled: Boolean, colours: Colours, modifier: Modifier, details: () -> Unit) =
+    Floating(scrolled, colours, modifier) { floating ->
+        Row(
+            Modifier
+                .weight(1f)
+                .clickable(channel.hasInfo, stringResource(R.string.description), Role.Button, onClick = details)
+                .shrinks(floating) { 4.dp * it },
+            Arrangement.spacedBy(12.dp),
+            Alignment.CenterVertically,
+        ) {
+            Picture(channel.name, channel.picture, 52.dp, colours)
+            Column {
+                BasicText(channel.name, style = titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
+                BasicText(channel.subscribers.orEmpty(), style = metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
+            }
         }
         if (subscribed != null) {
             val label = stringResource(if (subscribed) R.string.unsubscribe_from else R.string.subscribe_to, channel.name)
-            SubscribeButton(subscribed, label, colours, written = true) { subscribe(!subscribed) }
+            Box(Modifier.graphicsLayer { translationX = -6.dp.toPx() * floating() }) {
+                SubscribeButton(subscribed, label, colours, { lerp(colours.fill, colours.chosen, floating()) }) { subscribe(!subscribed) }
+            }
         }
     }
-
-@Composable
-private fun Line(channel: OpenChannel, colours: Colours, modifier: Modifier, details: () -> Unit) {
-    val line = channel.line ?: return
-    Row(
-        modifier.clickable(role = Role.Button, onClick = details).fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
-        Arrangement.spacedBy(8.dp),
-        Alignment.CenterVertically,
-    ) {
-        BasicText(line, Modifier.weight(1f), metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
-        Icon(R.drawable.ic_forward, null, colours.secondary)
-    }
-}
 
 @Composable
 private fun Videos(channel: OpenChannel, category: Category, colours: Colours, end: Dp, open: (String) -> Unit) {
@@ -338,7 +339,7 @@ fun FeedRows(
     content: LazyGridScope.() -> Unit,
 ) = if (none && heading == null) {
     // Scrolls without rows too, to unfold the banner and to pull the sheet.
-    Rest(feed, missing, colours, Modifier.fillMaxSize().scrollable(rememberScrollableState { 0f }, Orientation.Vertical).padding(bottom = end), true)
+    Rest(feed, missing, colours, Modifier.fillMaxSize().scrollable(rememberScrollableState { 0f }, Orientation.Vertical).padding(top = UNDER_ROW, bottom = end), true)
 } else {
     Rows(list, end, width, gap) {
         heading?.let { wide("heading") { it() } }
@@ -352,7 +353,7 @@ fun Rows(list: LazyGridState, end: Dp, width: Dp = 328.dp, gap: Dp = 16.dp, cont
     GridCells.Adaptive(width),
     Modifier.fillMaxSize(),
     list,
-    PaddingValues(16.dp, 0.dp, 16.dp, end),
+    PaddingValues(16.dp, UNDER_ROW, 16.dp, end),
     verticalArrangement = Arrangement.spacedBy(12.dp),
     horizontalArrangement = Arrangement.spacedBy(gap),
     content = content,

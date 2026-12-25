@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.res.painterResource
@@ -69,7 +70,10 @@ const val DIGITS = "tnum"
 val line = 1.75.dp
 
 /** [chosen] marks the current one of several on the [fill]. */
-class Colours(val background: Color, val fill: Color, val chosen: Color, val text: Color, val secondary: Color)
+class Colours(val background: Color, val fill: Color, val chosen: Color, val text: Color, val secondary: Color) {
+    /** What lies on a card. */
+    val inset = lerp(fill, chosen, 0.5f)
+}
 
 val dark = Colours(Color.Black, Color(0xFF1C1C1C), Color(0xFF3A3A3A), Color.White, Color(0xFFA3A3A3))
 /** Buttons and cards on the fill or the background of the player. */
@@ -85,9 +89,9 @@ private val light = Colours(Color.White, Color(0xFFF0F0F0), Color(0xFFC8C8C8), C
 fun systemColours() = if (isSystemInDarkTheme()) dark else light
 
 /** The grey shape of a button, lower than its touch area. */
-fun Modifier.pill(colour: Color = raised) = drawBehind {
+fun Modifier.pill(colour: () -> Color = { raised }) = drawBehind {
     val pill = Size(size.width, 36.dp.toPx())
-    drawRoundRect(colour, Offset(0f, (size.height - pill.height) / 2), pill, CornerRadius(pill.height / 2))
+    drawRoundRect(colour(), Offset(0f, (size.height - pill.height) / 2), pill, CornerRadius(pill.height / 2))
 }
 
 /** Whatever is pressed gives way under the finger. */

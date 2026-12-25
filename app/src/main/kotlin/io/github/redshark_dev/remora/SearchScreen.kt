@@ -264,17 +264,20 @@ private fun Results(results: Feed<SearchResult>, list: LazyGridState, colours: C
     }
 }
 
+/** Fades out what runs up to the top edge. */
+fun Modifier.shade(colours: Colours, height: Dp) = drawWithCache {
+    val shade = Size(size.width, height.toPx())
+    val brush = Brush.verticalGradient(0f to colours.background, 0.6f to colours.background.copy(alpha = 0.8f), 1f to colours.background.copy(alpha = 0f), endY = shade.height)
+    onDrawWithContent {
+        drawContent()
+        drawRect(brush, size = shade)
+    }
+}
+
 @Composable
 fun Videos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp = 8.dp, content: LazyGridScope.() -> Unit) = LazyVerticalGrid(
     GridCells.Adaptive(328.dp),
-    Modifier.fillMaxSize().drawWithCache {
-        val shade = Size(size.width, (edges.calculateTopPadding() + 8.dp).toPx())
-        val brush = Brush.verticalGradient(0f to colours.background, 0.6f to colours.background.copy(alpha = 0.8f), 1f to colours.background.copy(alpha = 0f), endY = shade.height)
-        onDrawWithContent {
-            drawContent()
-            drawRect(brush, size = shade)
-        }
-    },
+    Modifier.fillMaxSize().shade(colours, edges.calculateTopPadding() + 8.dp),
     list,
     PaddingValues(16.dp, edges.calculateTopPadding() + head, 16.dp, edges.calculateBottomPadding()),
     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -299,14 +302,15 @@ fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit) {
 fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifier, shape: Float = 16f / 9) =
     Box(modifier.aspectRatio(shape).clip(RoundedCornerShape(12.dp)).background(colours.fill)) {
         AsyncImage(video.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        video.length?.let {
-            BasicText(
-                it,
-                Modifier.align(Alignment.BottomEnd).padding(edge).background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
-                timeType.copy(Color.White),
-            )
-        }
+        video.length?.let { Badge(it, edge) }
     }
+
+@Composable
+fun BoxScope.Badge(text: String, edge: Dp) = BasicText(
+    text,
+    Modifier.align(Alignment.BottomEnd).padding(edge).background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+    timeType.copy(Color.White),
+)
 
 enum class Missing(@param:DrawableRes val icon: Int, @param:StringRes val text: Int) {
     Results(R.drawable.ic_search, R.string.no_results),

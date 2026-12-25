@@ -207,7 +207,7 @@ class Playback(private val app: Remora) : Player.Listener {
     fun openChannel(id: String, name: String) {
         val known = about.takeIf { id == video?.channel }
         val open = channel?.takeIf { it.id == id }
-        if (open == null) channel = OpenChannel(youtube, scope, id, name, known?.avatar, known?.subscribers) else open.reset()
+        if (open == null) channel = OpenChannel(youtube, app.storage.posts(), scope, id, name, known?.avatar, known?.subscribers) else open.reset()
         scope.launch { loadSubscription(id) }
     }
 

@@ -144,8 +144,22 @@ interface Library {
     fun leaveOnly(video: String, shelves: Set<Shelf>)
 }
 
-@Database([Subscription::class, Kept::class, NewVideo::class], version = 4, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4)])
+/** What was tapped on a post, for YouTube counts only votes of an account. */
+@Entity(tableName = "post_tap")
+data class PostTap(@PrimaryKey val post: String, val thumb: Shelf? = null, val choice: Int? = null)
+
+@Dao
+interface PostTaps {
+    @Query("SELECT * FROM post_tap")
+    fun all(): List<PostTap>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun put(tap: PostTap)
+}
+
+@Database([Subscription::class, Kept::class, NewVideo::class, PostTap::class], version = 5, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5)])
 abstract class Storage : RoomDatabase() {
     abstract fun subscriptions(): Subscriptions
     abstract fun library(): Library
+    abstract fun posts(): PostTaps
 }

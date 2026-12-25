@@ -12,8 +12,8 @@ enum class Sort { Latest, Popular, Oldest, Live }
 /** Without a token it is the first page of a tab. */
 class Order(val sort: Sort, internal val token: String? = null)
 
-/** `orders` holds only those the channel has, `line` is the start of its text and `info` the token for all of it. */
-data class ChannelPage(val name: String?, val picture: String?, val banner: String?, val subscribers: String?, val line: String?, val info: String?, val orders: List<Order>, val shorts: Boolean, val lists: List<Kind>, val posts: Boolean, val videos: Batch<SearchResult>)
+/** `orders` holds only those the channel has, `info` is the token for its text. */
+data class ChannelPage(val name: String?, val picture: String?, val banner: String?, val subscribers: String?, val info: String?, val orders: List<Order>, val shorts: Boolean, val lists: List<Kind>, val posts: Boolean, val videos: Batch<SearchResult>)
 
 class ChannelInfo(
     val text: String?,
@@ -45,7 +45,7 @@ internal const val FOUND =
 internal const val CHANNEL_PAGE_FIELDS =
     "header.pageHeaderRenderer(pageTitle,content.pageHeaderViewModel" +
         "(banner.imageBannerViewModel.image.sources,image.decoratedAvatarViewModel.avatar.avatarViewModel.image.sources,metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content," +
-        "description.descriptionPreviewViewModel(description.content,rendererContext.commandContext.onTap.innertubeCommand.showEngagementPanelEndpoint" +
+        "description.descriptionPreviewViewModel(rendererContext.commandContext.onTap.innertubeCommand.showEngagementPanelEndpoint" +
         ".engagementPanel.engagementPanelSectionListRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents" +
         ".continuationItemRenderer.continuationEndpoint.continuationCommand.token)))," +
         "contents.twoColumnBrowseResultsRenderer.tabs(expandableTabRenderer.content.sectionListRenderer.contents($NEXT,itemSectionRenderer.contents.$FOUND),tabRenderer(title,content.richGridRenderer(contents($NEXT,$VIDEO)," +
@@ -87,7 +87,6 @@ internal fun channelPageIn(response: String): ChannelPage {
         header?.find("decoratedAvatarViewModel")?.image?.let(::avatar),
         header?.find("imageBannerViewModel")?.find("image")?.get("sources")?.let { Thumbnails(json.decodeFromJsonElement(it)).atLeast(1000) },
         header?.all("text")?.mapNotNull { it.text("content") }?.firstOrNull { "subscriber" in it },
-        preview?.find("description")?.text("content")?.trim()?.ifEmpty { null },
         preview?.token,
         orders,
         "Shorts" in tabs,

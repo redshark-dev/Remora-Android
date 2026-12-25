@@ -31,7 +31,7 @@ class Channels(val all: List<SubscribedChannel>) {
 }
 
 /** Loads the new videos of the subscribed channels into the storage. */
-class News(private val youtube: YouTube, private val subscriptions: Subscriptions) : ViewModel() {
+class News(private val youtube: YouTube, private val subscriptions: Subscriptions, private val posts: PostTaps) : ViewModel() {
     var loading by mutableStateOf(false)
         private set
     /** Channels whose videos did not load. */
@@ -80,7 +80,7 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     }
 
     fun open(channel: SubscribedChannel) {
-        this.channel = OpenChannel(youtube, viewModelScope, channel.channel, channel.name, channel.picture)
+        this.channel = OpenChannel(youtube, posts, viewModelScope, channel.channel, channel.name, channel.picture)
     }
 
     fun closeChannel() {
