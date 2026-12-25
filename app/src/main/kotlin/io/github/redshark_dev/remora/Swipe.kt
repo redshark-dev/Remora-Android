@@ -97,6 +97,9 @@ fun Density.fullAt(buttons: Int, width: Int): Float {
     return maxOf(all + minOf(STRETCH.toPx(), (width - all) / 2), width * FULL)
 }
 
+/** What was taken out and can still be brought back. */
+const val FADED = 0.35f
+
 /** Only 1 at a time shows its buttons. */
 private var opened: Swipe? = null
 

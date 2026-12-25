@@ -109,7 +109,7 @@ fun BoxScope.SaveTo(mine: MyLists, asked: Listed, colours: Colours, bottom: Dp, 
     val contents by mine.contents.collectAsState()
     // Adding to a list makes it the last used, but nothing moves under the finger.
     val order = remember(asked) { own.map { it.id } }
-    val lists = own.sortedBy { order.indexOf(it.id) }
+    val lists = own.filterNot { it.gone }.sortedBy { order.indexOf(it.id) }
     val edge = max(bottom, WindowInsets.ime.asPaddingValues().calculateBottomPadding())
     if (scrim) Scrim(sheet)
     SheetFrame(sheet, stringResource(R.string.save_to), modifier, colours, {
@@ -164,7 +164,7 @@ private fun Choice(asked: Listed, id: String, name: String, content: Content?, c
             BasicText(name, style = bodyType.copy(colours.text, fontWeight = titleType.fontWeight), overflow = TextOverflow.Ellipsis, maxLines = 1)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 BasicText("%,d".format(content?.count ?: 0), style = metaType.copy(colours.secondary), maxLines = 1)
-                if (content != null && content.seconds > 0) BasicText(duration(content.seconds), style = metaType.copy(colours.secondary), maxLines = 1)
+                duration(content?.seconds)?.let { BasicText(it, style = metaType.copy(colours.secondary), maxLines = 1) }
             }
         }
         Box(Modifier.size(48.dp), Alignment.Center) { Added(on, hop, colours) }

@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -25,69 +27,77 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.github.redshark_dev.remora.youtube.SearchResult
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
-private val shelves = listOf(
-    Triple(null, R.drawable.ic_new, R.string.new_videos),
-    Triple(Shelf.Saved, R.drawable.ic_save, R.string.saved),
-    Triple(Shelf.Liked, R.drawable.ic_like, R.string.liked),
-    Triple(Shelf.Disliked, R.drawable.ic_dislike, R.string.disliked),
-)
+private val shelves = listOf(R.drawable.ic_new to R.string.new_videos, R.drawable.ic_folder to R.string.lists)
 
 @Composable
 fun LibraryScreen(news: News, colours: Colours, leave: () -> Unit, open: (String) -> Unit) {
-    val library = LocalMyLists.current.library
+    val mine = LocalMyLists.current
     val pager = rememberPagerState { shelves.size }
-    val kept by remember { combine(Shelf.entries.map { library.videos(it.name) }) { it.toList() } }.collectAsState(null)
     val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
     fun close() {
         news.list.requestScrollToItem(0)
         leave()
     }
     val channels by news.channels.collectAsState(null)
+    val new = remember { NewList { mine.create(it) } }
     val sheet = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it) })) { Sheet(scope) }
     val page = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it && news.channel != null, whole = true) })) { Sheet(scope, whole = true) }
-    val lists = shelves.map { (shelf) -> if (shelf == null) news.list else rememberLazyGridState() }
+    val list = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it && news.openList != null) })) { Sheet(scope) }
+    val lists = rememberLazyGridState()
     val safe = WindowInsets.safeDrawing.asPaddingValues()
     BackHandler(onBack = ::close)
     BackHandler(sheet.open, sheet::close)
+    BackHandler(new.naming, new::cancel)
     Screen(
         colours,
-        if (sheet.open) R.drawable.ic_down else R.drawable.ic_back,
-        if (sheet.open) R.string.close else R.string.back,
-        { if (sheet.open) sheet.close() else close() },
+        if (new.naming) R.drawable.ic_check else if (sheet.open) R.drawable.ic_down else R.drawable.ic_back,
+        if (new.naming) R.string.create else if (sheet.open) R.string.close else R.string.back,
+        { if (new.naming) new.done() else if (sheet.open) sheet.close() else close() },
         {
-            Tabs(pager, shelves.map { (_, icon, name) -> icon to name }, colours) { index ->
-                val covered = sheet.open && index == pager.targetPage
-                sheet.close()
-                if (!covered) scope.launch { pager.choose(index, lists[index]) }
+            Naming(new, colours) {
+                Tabs(pager, shelves, colours) { index ->
+                    val covered = sheet.open && index == pager.targetPage
+                    sheet.close()
+                    if (!covered) scope.launch { pager.choose(index, if (index == 0) news.list else lists) }
+                }
             }
         },
-        Modifier.under(page),
+        Modifier.under(page).below(list),
     ) { edges ->
-        val all = kept ?: return@Screen
-        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = false) { page ->
-            val (shelf, icon) = shelves[page]
-            if (shelf == null) {
-                NewVideos(news, channels ?: return@HorizontalPager, colours, edges, sheet::show, open)
-                return@HorizontalPager
-            }
-            val videos = all[shelf.ordinal].arranged(ListOrder.Latest)
-            if (videos.isEmpty()) Empty(icon, R.string.no_videos, colours, Modifier.fillMaxSize())
-            else Videos(lists[page], colours, edges) {
-                items(videos, { it.video }, contentType = { "video" }) {
-                    Result(SearchResult(it.video, it.title, it.channel, null, clock(it.seconds * 1_000), it.thumbnail), colours, open)
-                }
+        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = false) { shelf ->
+            if (shelf == 0) NewVideos(news, channels ?: return@HorizontalPager, colours, edges, sheet::show, open)
+            else LibraryLists(lists, colours, edges, new::start, {
+                focus.clearFocus()
+                news.open(it)
+                list.show()
+            }) {
+                focus.clearFocus()
+                news.open(it)
+                list.show()
             }
         }
         channels?.let { if (sheet.visible) ChannelSheet(news, it, sheet, colours, edges) { channel ->
                 news.open(channel)
                 page.show()
             }
+        }
+    }
+    news.openList?.let {
+        LaunchedEffect(list.visible) {
+            if (list.visible) return@LaunchedEffect
+            mine.write { forgetGone(it.id) }
+            news.closeList()
+        }
+        BackHandler(list.open, list::close)
+        val top = safe.calculateTopPadding() + 8.dp
+        InnerPage(list, colours, top) {
+            Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { ListPage(it, list, colours, top, safe.calculateBottomPadding(), open) }
         }
     }
     val channel = news.channel ?: return

@@ -168,8 +168,13 @@ fun SearchScreen(search: Search, news: () -> News, open: (String) -> Unit) {
     }
 
     var inLibrary by rememberSaveable { mutableStateOf(false) }
+    val lists = LocalMyLists.current
+    fun library(open: Boolean) {
+        lists.write { forgetGone() }
+        inLibrary = open
+    }
     if (inLibrary) {
-        LibraryScreen(news(), colours, { inLibrary = false }, open)
+        LibraryScreen(news(), colours, { library(false) }, open)
         return
     }
     BackHandler(typing) { focus.clearFocus() }
@@ -179,7 +184,7 @@ fun SearchScreen(search: Search, news: () -> News, open: (String) -> Unit) {
         R.string.library,
         {
             focus.clearFocus()
-            inLibrary = true
+            library(true)
         },
         { SearchField(field, colours, { typing = it }, submit = ::submit) },
     ) { edges ->
@@ -373,15 +378,15 @@ private fun Modifier.awake(): Modifier {
 }
 
 @Composable
-fun Videos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp = 8.dp, content: LazyGridScope.() -> Unit) {
+fun Videos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp = 8.dp, width: Dp = 328.dp, gap: Dp = 16.dp, content: LazyGridScope.() -> Unit) {
     ClosesSwipe(list)
     LazyVerticalGrid(
-        GridCells.Adaptive(328.dp),
+        GridCells.Adaptive(width),
         Modifier.fillMaxSize().awake().shade(colours, edges.calculateTopPadding() + 8.dp),
         list,
         PaddingValues(16.dp, edges.calculateTopPadding() + head, 16.dp, edges.calculateBottomPadding()),
         verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(gap),
         cacheWindow = LazyLayoutCacheWindow(1 / 3f, 1 / 3f),
         content = content,
     )

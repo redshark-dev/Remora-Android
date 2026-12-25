@@ -180,7 +180,7 @@ fun ChannelPage(
                             }
                         }
                     }
-                    channel.openList?.let { InnerPage(list, colours) { OneList(it, channel.name, colours, bottom + 16.dp, ::play) } }
+                    channel.openList?.let { InnerPage(list, colours) { ListPage(it, list, colours, UNDER_ROW, bottom, ::play) } }
                     InnerPage(details, colours) { Info(channel, text, colours, bottom + 16.dp) }
                     Head(channel, subscribed, subscribe, scrolled, colours, pull, details::show)
                 }
@@ -204,7 +204,7 @@ private fun innerPage(channel: OpenChannel, inner: Inner): Sheet {
 
 /** Slides in from the right and leaves by a swipe back. */
 @Composable
-private fun InnerPage(page: Sheet, colours: Colours, content: @Composable () -> Unit) {
+fun InnerPage(page: Sheet, colours: Colours, shade: Dp = 8.dp, content: @Composable () -> Unit) {
     if (!page.visible) return
     // In a layer of its own, or the list would be drawn again for every frame.
     Spacer(
@@ -217,14 +217,14 @@ private fun InnerPage(page: Sheet, colours: Colours, content: @Composable () -> 
         Modifier
             .onSizeChanged { page.extent = it.width }
             .graphicsLayer { translationX = page.hidden * size.width }
-            .shade(colours, 8.dp)
+            .shade(colours, shade)
             .ground { colours.background }
             .slides { page },
     ) { content() }
 }
 
 /** Gives way to the left while one of [pages] slides over it. Once covered it takes no touch and is not read out. */
-private fun Modifier.below(vararg pages: Sheet) = layout { measurable, constraints ->
+fun Modifier.below(vararg pages: Sheet) = layout { measurable, constraints ->
     val content = measurable.measure(constraints)
     layout(content.width, content.height) {
         val hidden = pages.minOf { it.hidden }
@@ -349,13 +349,13 @@ fun FeedRows(
 }
 
 @Composable
-fun Rows(list: LazyGridState, end: Dp, width: Dp = 328.dp, gap: Dp = 16.dp, content: LazyGridScope.() -> Unit) {
+fun Rows(list: LazyGridState, end: Dp, width: Dp = 328.dp, gap: Dp = 16.dp, top: Dp = UNDER_ROW, content: LazyGridScope.() -> Unit) {
     ClosesSwipe(list)
     LazyVerticalGrid(
         GridCells.Adaptive(width),
         Modifier.fillMaxSize(),
         list,
-        PaddingValues(16.dp, UNDER_ROW, 16.dp, end),
+        PaddingValues(16.dp, top, 16.dp, end),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalArrangement = Arrangement.spacedBy(gap),
         content = content,
@@ -367,16 +367,25 @@ fun LazyGridScope.wide(type: String, key: Any? = null, content: @Composable Lazy
     item(key, { GridItemSpan(maxLineSpan) }, type, content)
 
 @Composable
-fun CompactVideo(video: SearchResult, author: String, colours: Colours, open: (String) -> Unit) = Swipeable(
-    LocalMyLists.current.actions(video.id) { video.kept(author) },
-    colours,
-    { open(video.id) },
-) {
-    Row(Modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+fun CompactVideo(
+    video: SearchResult,
+    author: String,
+    colours: Colours,
+    open: (String) -> Unit,
+    actions: List<SwipeAction> = LocalMyLists.current.actions(video.id) { video.kept(author) },
+    gone: Boolean = false,
+) = Swipeable(actions, colours, { open(video.id) }) {
+    Row(Modifier.graphicsLayer { alpha = if (gone) FADED else 1f }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Thumbnail(video, 4.dp, colours, Modifier.width(148.dp))
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             BasicText(video.title, style = bodyType.copy(colours.text, fontWeight = FontWeight.SemiBold), overflow = TextOverflow.Ellipsis, maxLines = 2)
-            video.age?.let { BasicText(it, style = metaType.copy(colours.secondary), maxLines = 1) }
+            val style = metaType.copy(colours.secondary)
+            val channel = video.channel
+            if (channel == null) video.age?.let { BasicText(it, style = style, maxLines = 1) }
+            else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BasicText(channel, Modifier.weight(1f), style, overflow = TextOverflow.Ellipsis, maxLines = 1)
+                video.age?.let { BasicText(it.removeSuffix(" ago"), style = style, maxLines = 1) }
+            }
         }
     }
 }

@@ -141,7 +141,7 @@ data class Kept(
     val published: Long? = null,
     /** In "My order". A new one stands behind all that were moved, which count from 0. */
     @ColumnInfo(defaultValue = "0") val position: Long = since,
-    /** Stays until editing ends, so it can be brought back. */
+    /** Stays until its list closes, so it can be brought back. */
     @ColumnInfo(defaultValue = "0") val gone: Boolean = false,
 )
 
@@ -225,14 +225,23 @@ interface Library {
     @Query("SELECT * FROM own_list ORDER BY used DESC")
     fun own(): Flow<List<OwnList>>
 
+    @Query("SELECT * FROM own_list WHERE id = :id")
+    fun own(id: String): OwnList?
+
     @Upsert
     fun put(list: OwnList)
+
+    @Transaction
+    fun edit(id: String, how: OwnList.() -> OwnList) = put((own(id) ?: OwnList(id, "", 0)).how())
 
     @Query("SELECT * FROM kept_playlist ORDER BY since DESC")
     fun playlists(): Flow<List<KeptPlaylist>>
 
     @Upsert
     fun put(playlist: KeptPlaylist)
+
+    @Query("UPDATE kept_playlist SET count = :count, seconds = :seconds WHERE id = :id")
+    fun loaded(id: String, count: String?, seconds: Long?)
 
     @Query("DELETE FROM kept WHERE gone OR list IN (SELECT id FROM own_list WHERE gone)")
     fun forgetVideos()

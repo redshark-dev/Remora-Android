@@ -47,6 +47,6 @@ class StorageTest {
 
     @Test
     fun `words how long a list is`() {
-        for ((seconds, text) in listOf(5L to "1 min", 3_599L to "59 min", 3_600L to "1 h 0 min", 11_400L to "3 h 10 min")) assertEquals(text, duration(seconds))
+        for ((seconds, text) in listOf(0L to null, 5L to "1 min", 3_599L to "59 min", 3_600L to "1 h 0 min", 11_400L to "3 h 10 min")) assertEquals(text, duration(seconds))
     }
 }

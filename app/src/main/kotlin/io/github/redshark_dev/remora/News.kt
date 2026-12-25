@@ -49,6 +49,8 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     /** Kept here so it is still open after a video. */
     var channel by mutableStateOf<OpenChannel?>(null)
         private set
+    var openList by mutableStateOf<OpenList?>(null)
+        private set
     /** What a tap in the open overview changed, ahead of the storage. */
     private val tapped = mutableStateMapOf<String, Boolean>()
 
@@ -79,6 +81,18 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
 
     fun open(channel: SubscribedChannel) {
         this.channel = OpenChannel(youtube, posts, viewModelScope, channel.channel, channel.name, channel.picture)
+    }
+
+    fun open(list: String) {
+        openList = OpenList(list)
+    }
+
+    fun open(playlist: KeptPlaylist) {
+        openList = openPlaylist(youtube, viewModelScope, playlist)
+    }
+
+    fun closeList() {
+        openList = null
     }
 
     fun closeChannel() {

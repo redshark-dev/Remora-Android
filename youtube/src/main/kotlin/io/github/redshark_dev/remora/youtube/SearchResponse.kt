@@ -14,7 +14,7 @@ interface Entry {
 class Batch<out T : Entry>(val items: List<T>, val next: String?)
 
 /** `length` is a word instead of a time for live streams and premieres. */
-class SearchResult(override val id: String, val title: String, val channel: String?, val age: String?, val length: String?, val thumbnail: String?) : Entry
+data class SearchResult(override val id: String, val title: String, val channel: String?, val age: String?, val length: String?, val thumbnail: String?) : Entry
 
 internal fun searchPageIn(response: String): Batch<SearchResult> {
     val answer = json.decodeFromString<SearchResponse>(response)

@@ -42,9 +42,17 @@
     <string name="disliked">Disliked</string>
     <string name="new_videos">New videos</string>
     <string name="no_subscriptions">No subscriptions</string>
+    <plurals name="channels">
+        <item quantity="one">%,d channel</item>
+        <item quantity="other">%,d channels</item>
+    </plurals>
     <string name="unsubscribe_from">Unsubscribe from %1$s</string>
     <string name="subscribe_to">Subscribe to %1$s</string>
     <string name="videos_failed">Videos failed to load</string>
+    <plurals name="channels_failed">
+        <item quantity="one">%2$s failed to load</item>
+        <item quantity="other">%1$d channels failed to load</item>
+    </plurals>
     <string name="videos">Videos</string>
     <string name="shorts">Shorts</string>
     <string name="lists">Lists</string>
@@ -73,4 +81,26 @@
     <string name="new_list">New list</string>
     <string name="name">Name</string>
     <string name="create">Create</string>
+    <string name="my_lists">My lists</string>
+    <string name="from_youtube">From YouTube</string>
+    <string name="keep">Keep the list</string>
+    <string name="edit">Edit</string>
+    <string name="done">Done</string>
+    <string name="delete">Delete</string>
+    <string name="deleted">Deleted</string>
+    <string name="delete_list">Delete list</string>
+    <string name="remove">Remove</string>
+    <string name="removed">Removed</string>
+    <string name="bring_back">Bring back</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="my_order">My order</string>
+    <string name="latest_added">Latest added</string>
+    <string name="oldest_added">Oldest added</string>
+    <string name="title">Title</string>
+    <string name="length">Length</string>
+    <plurals name="count">
+        <item quantity="one">%,d video</item>
+        <item quantity="other">%,d videos</item>
+    </plurals>
 </resources>

@@ -1,0 +1,123 @@
+package io.github.redshark_dev.remora
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+
+/** Every list there is: the shelves, the own ones and those kept from YouTube. */
+@Composable
+fun LibraryLists(state: LazyGridState, colours: Colours, edges: PaddingValues, create: () -> Unit, open: (id: String) -> Unit, openPlaylist: (KeptPlaylist) -> Unit) {
+    val mine = LocalMyLists.current
+    val own = mine.own.collectAsState().value ?: return
+    val playlists = mine.playlists.collectAsState().value ?: return
+    val contents = mine.contents.collectAsState().value ?: return
+    Videos(state, colours, edges, width = TILE, gap = 12.dp) {
+        wide("shelves") {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Shelf.entries.forEach { shelf -> ShelfTile(shelf, contents[shelf.name], colours, Modifier.weight(1f, fill = false).widthIn(max = TILE)) { open(shelf.name) } }
+            }
+        }
+        wide("heading") {
+            Row(Modifier.fillMaxWidth().height(32.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Heading(R.string.my_lists, colours)
+                // Its icon ends where the pictures do.
+                Box(Modifier.offset(x = 12.dp).requiredSize(48.dp).clickable(role = Role.Button, onClick = create), Alignment.Center) { Icon(R.drawable.ic_plus, stringResource(R.string.new_list), colours.text) }
+            }
+        }
+        items(own, { it.id }, contentType = { "list" }) { list ->
+            val content = contents[list.id]
+            val count = content?.count ?: 0
+            Swipeable(
+                if (list.gone) emptyList() else listOf(SwipeAction(R.string.delete, { R.drawable.ic_trash }) { mine.edit(list.id) { copy(gone = true) } }),
+                colours,
+                { if (list.gone) mine.edit(list.id) { copy(gone = false) } else open(list.id) },
+                picture = 16f / 9,
+            ) {
+                Tile(
+                    list.name,
+                    pluralStringResource(R.plurals.count, count, count),
+                    content?.thumbnail,
+                    colours,
+                    it,
+                    listOfNotNull(duration(content?.seconds)),
+                    if (list.gone) stringResource(R.string.deleted) else null,
+                )
+            }
+        }
+        if (playlists.isEmpty()) return@Videos
+        wide("heading") { Heading(R.string.from_youtube, colours) }
+        items(playlists, { it.id }, contentType = { "list" }) { list ->
+            Swipeable(
+                if (list.gone) emptyList() else listOf(SwipeAction(R.string.remove, { R.drawable.ic_save }) { mine.write { put(list.copy(gone = true)) } }),
+                colours,
+                { if (list.gone) mine.write { put(list.copy(gone = false)) } else openPlaylist(list) },
+                picture = 16f / 9,
+            ) {
+                Tile(list.title, list.count, list.thumbnail, colours, it, listOfNotNull(list.channel, duration(list.seconds)), if (list.gone) stringResource(R.string.removed) else null)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Heading(text: Int, colours: Colours) = Box(Modifier.height(32.dp), Alignment.CenterStart) {
+    BasicText(stringResource(text), Modifier.semantics { heading() }, titleType.copy(colours.text))
+}
+
+@Composable
+private fun ShelfTile(shelf: Shelf, content: Content?, colours: Colours, modifier: Modifier, open: () -> Unit) = Column(modifier.clickable(onClick = open), Arrangement.spacedBy(8.dp)) {
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)).ground { colours.fill }, Alignment.Center) {
+        AsyncImage(content?.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = ColorFilter.tint(Color(0x99000000), BlendMode.SrcAtop))
+        Icon(shelf.icon, null, if (content?.thumbnail == null) colours.text else Color.White)
+    }
+    Column {
+        BasicText(stringResource(shelf.label), style = buttonType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
+        val count = content?.count ?: 0
+        BasicText(pluralStringResource(R.plurals.count, count, count), style = metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
+    }
+}
+
+val Shelf.label
+    get() = when (this) {
+        Shelf.Saved -> R.string.saved
+        Shelf.Liked -> R.string.liked
+        Shelf.Disliked -> R.string.disliked
+    }
+
+val Shelf.icon
+    get() = when (this) {
+        Shelf.Saved -> R.drawable.ic_save
+        Shelf.Liked -> R.drawable.ic_like
+        Shelf.Disliked -> R.drawable.ic_dislike
+    }

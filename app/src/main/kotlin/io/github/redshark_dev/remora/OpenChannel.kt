@@ -30,10 +30,6 @@ enum class Inner { Info, List }
 /** The lists of one kind. */
 class Section(val kind: Kind, val lists: Feed<Playlist>)
 
-class OpenList(val playlist: Playlist, val videos: Feed<SearchResult>) {
-    val state = LazyGridState()
-}
-
 /** The page of a channel. Starts with what the place it was opened from already knows. */
 class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, private val scope: CoroutineScope, val id: String, name: String, picture: String?, subscribers: String? = null) {
     var name by mutableStateOf(name)
@@ -149,8 +145,8 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
     }
 
     fun open(playlist: Playlist) {
-        if (openList?.playlist?.id == playlist.id) return
-        openList = OpenList(playlist, Feed(scope, R.string.loading_failed, youtube::moreOfPlaylist).apply { start { youtube.playlist(playlist.id) } })
+        if (openList?.id == playlist.id) return
+        openList = openPlaylist(youtube, scope, KeptPlaylist(playlist.id, playlist.title, name, playlist.count, playlist.thumbnail, 0))
     }
 
     fun show(order: Order) {

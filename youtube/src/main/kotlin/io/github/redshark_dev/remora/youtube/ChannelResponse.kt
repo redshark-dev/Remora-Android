@@ -1,11 +1,11 @@
 package io.github.redshark_dev.remora.youtube
 
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 enum class Sort { Latest, Popular, Oldest, Live }
 
@@ -54,12 +54,12 @@ internal const val CHANNEL_PAGE_FIELDS =
         "(title.content,rendererContext.commandContext.onTap.innertubeCommand.commandExecutorCommand.commands.continuationCommand.token))))))," +
         "onResponseReceivedActions(appendContinuationItemsAction.continuationItems($NEXT,$VIDEO,itemSectionRenderer.contents.$FOUND),reloadContinuationItemsCommand.continuationItems($NEXT,$VIDEO))"
 
-private const val VIDEOS_OF_LIST =
-    "$LOCKUP,continuationItemViewModel.continuationCommand.innertubeCommand.continuationCommand.token"
+private const val MORE_OF_LIST = "continuationItemViewModel.continuationCommand.innertubeCommand.continuationCommand.token"
 
+/** A list of nothing but Shorts is a grid. */
 internal const val PLAYLIST_FIELDS =
-    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents($VIDEOS_OF_LIST)," +
-        "onResponseReceivedActions.appendContinuationItemsAction.continuationItems($VIDEOS_OF_LIST)"
+    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents($MORE_OF_LIST,itemSectionRenderer.contents($LOCKUP,$MORE_OF_LIST,richGridRenderer.contents.$VIDEO))," +
+        "onResponseReceivedActions.appendContinuationItemsAction.continuationItems($LOCKUP,$MORE_OF_LIST,$VIDEO)"
 
 internal const val CHANNEL_INFO_FIELDS =
     "onResponseReceivedEndpoints.appendContinuationItemsAction.continuationItems.aboutChannelRenderer.metadata.aboutChannelViewModel" +
@@ -119,15 +119,19 @@ internal fun channelInfoIn(response: String): ChannelInfo {
 
 internal fun channelVideosIn(response: String) = videosIn(json.parseToJsonElement(response))
 
-private fun videosIn(answer: JsonElement): Batch<SearchResult> {
+internal fun playlistVideosIn(response: String) = videosIn(json.parseToJsonElement(response), named = true)
+
+/** Above the views of a video stands its channel, but not in a course. On the page of a channel it stands there only when several made the video. */
+private fun videosIn(answer: JsonElement, named: Boolean = false): Batch<SearchResult> {
     // The head has a token too, that of the info.
     val list = JsonObject(answer.jsonObject - "header")
     val videos = list.all("lockupViewModel").mapNotNull { video ->
         if (video.all("badgeViewModel").any { it.text("badgeText")?.startsWith("Members") == true }) return@mapNotNull null
+        val rows = (video.find("contentMetadataViewModel")?.get("metadataRows") as? JsonArray).orEmpty().mapNotNull { it.find("text") }
         SearchResult(
             video.text("contentId") ?: return@mapNotNull null,
             video.find("title")?.text("content") ?: return@mapNotNull null,
-            null,
+            if (named) rows.takeIf { it.size > 1 }?.first()?.text("content") else null,
             video.all("text").lastOrNull()?.text("content")?.removePrefix("Streamed "),
             video.find("thumbnailBadgeViewModel")?.text("text"),
             video.image,
