@@ -251,16 +251,25 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     layout(placed.width, placed.height) {
                         val to = picture()
                         // Moved by a layer of Compose, the view is laid out again for each frame, which costs a third of the main thread.
+                        // Moved by itself, it still catches the touches where Compose has put it, so the layer takes over in the bar.
+                        val moved = if (mini.small) Rect(Offset.Zero, full.size) else to
                         fullscreen.surface?.run {
                             pivotX = 0f
                             pivotY = 0f
+                            scaleX = moved.width / full.width
+                            scaleY = moved.height / full.height
+                            translationX = moved.left
+                            translationY = moved.top
+                        }
+                        if (!fullscreen.moving && (mini.large || mini.small)) bounds = to.toAndroidRectF().toRect()
+                        placed.placeWithLayer(0, 0) {
+                            if (!mini.small) return@placeWithLayer
+                            transformOrigin = TransformOrigin(0f, 0f)
                             scaleX = to.width / full.width
                             scaleY = to.height / full.height
                             translationX = to.left
                             translationY = to.top
                         }
-                        if (!fullscreen.moving && (mini.large || mini.small)) bounds = to.toAndroidRectF().toRect()
-                        placed.place(0, 0)
                     }
                 },
             onRelease = player::clearVideoSurfaceView,
