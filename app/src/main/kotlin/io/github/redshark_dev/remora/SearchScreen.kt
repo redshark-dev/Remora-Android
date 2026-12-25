@@ -117,11 +117,14 @@ val CARD_EDGE = 8.dp
 val CARD_GAP = 4.dp
 
 /** How much of the card stands above the bar. */
-private val ABOVE = CARD_EDGE + BAR + CARD_GAP
+val ABOVE = CARD_EDGE + BAR + CARD_GAP
 val CARD_CORNER = BAR / 2
 
 /** Whether the bar shares its card with the mini player. */
 val LocalJoined = compositionLocalOf { false }
+
+/** How far the mini player sank behind the bar, from 0 to 1. */
+val LocalSunk = compositionLocalOf { { 0f } }
 
 /** What a list keeps free below its end. */
 @Composable
@@ -193,7 +196,8 @@ fun Screen(
 @Composable
 fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, leave: (() -> Unit)?, modifier: Modifier, search: (() -> Unit)? = null, pill: (@Composable () -> Unit)?) {
     val way by animateFloatAsState(if (LocalJoined.current) 1f else 0f, spring(stiffness = 700f))
-    val joined = { way }
+    val sunk = LocalSunk.current
+    val joined = { way * (1 - sunk()) }
     Box(
         Modifier
             .align(Alignment.BottomCenter)
@@ -207,11 +211,11 @@ fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int
         Spacer(
             Modifier.matchParentSize()
                 .layout { measurable, constraints ->
-                    val height = constraints.maxHeight + (ABOVE.toPx() * way).roundToInt()
+                    val height = constraints.maxHeight + (ABOVE.toPx() * joined()).roundToInt()
                     val card = measurable.measure(Constraints.fixed(constraints.maxWidth, height))
                     layout(constraints.maxWidth, constraints.maxHeight) {
                         card.placeWithLayer(0, constraints.maxHeight - height) {
-                            alpha = way
+                            alpha = joined()
                             shadowElevation = 8.dp.toPx()
                             shape = RoundedCornerShape(CARD_CORNER)
                             clip = true

@@ -144,6 +144,21 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         }
     }
 
+    /** The window lies on its side already, so nothing has to turn. */
+    fun enter() {
+        begin()
+        on = true
+        turn = 1f
+    }
+
+    private fun begin() {
+        side = if (held == 0) 1 else held
+        activity.window.insetsController?.run {
+            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsets.Type.systemBars())
+        }
+    }
+
     private suspend fun rotate(to: Boolean) {
         on = to
         orient()
@@ -213,12 +228,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
 
     private suspend fun move(to: Boolean) {
         val end = if (to) 1f else 0f
-        val bars = activity.window.insetsController
-        if (to) {
-            side = if (held == 0) 1 else held
-            bars?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            bars?.hide(WindowInsets.Type.systemBars())
-        }
+        if (to) begin()
         suspend fun spin() = animate(turn, end, animationSpec = tween(SPIN, easing = FastOutSlowInEasing)) { value, _ -> turn = value }
         if (turns) {
             still = frame()
@@ -235,7 +245,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
             on = to
             spin()
         }
-        if (!to) bars?.show(WindowInsets.Type.systemBars())
+        if (!to) activity.window.insetsController?.show(WindowInsets.Type.systemBars())
     }
 
     private suspend fun frame(): ImageBitmap? {

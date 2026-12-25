@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,9 +45,14 @@ class MainActivity : ComponentActivity() {
             val large = playing && !playback.mini
             LaunchedEffect(large) { enableEdgeToEdge(bars, bars) }
             val scope = rememberCoroutineScope()
-            val mini = remember(playing) { Mini(playback, scope) }
+            val sunk = remember { mutableFloatStateOf(0f) }
+            // Stays down after a video, so the card does not come up again behind it.
+            val mini = remember(playing) {
+                if (playing) sunk.floatValue = 0f
+                Mini(playback, scope, sunk)
+            }
             val message = remember { mutableStateOf<Message?>(null) }
-            CompositionLocalProvider(LocalIndication provides Press, LocalMessage provides message) {
+            CompositionLocalProvider(LocalIndication provides Press, LocalMessage provides message, LocalSunk provides sunk::floatValue) {
                 Box(Modifier.showWhile { !playing || !mini.large && !inPictureInPicture }) {
                     CompositionLocalProvider(LocalJoined provides playing) {
                         SearchScreen(search, { app.storage.library() }, { news }, playback::open)
