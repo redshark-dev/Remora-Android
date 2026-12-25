@@ -115,7 +115,7 @@ Offer the fix upstream as well, so the copy can go again.
 - YouTube repeats videos across result pages. A lazy list crashes on 2 equal keys, so repeated ones are dropped.
 - After a pause Android runs the app on its slow cores, where a frame takes 3 to 4 times as long. A finger on the screen raises the clocks; swipes from UiAutomator do not, so the benchmark scrolls with a touchscreen of its own (`Finger`).
 - An updated app runs uncompiled until the phone compiles it at night, and misses many more frames. Before measuring, run `adb shell cmd package compile -f -m speed-profile <app>`, for Flow too.
-- 1 late frame puts the rest of its fling 1 frame behind, so a single one lifts P99 above 0 ms. The app cannot avoid these, seen on the A71: the first use of a shader after an install (once, 20 to 40 ms), another process taking the fast cores, and the garbage collector freeing many pictures at once.
+- 1 late frame puts the rest of its fling 1 frame behind, so a single one lifts P99 above 0 ms. The app cannot avoid these, seen on the A71: the first use of a shader after an install (once, 20 to 40 ms), Android giving the fast cores to another process or running late with its own compositor, and the garbage collector freeing many pictures at once.
 - The emulator cannot judge smoothness: even the system settings app misses every frame there.
 - Debug builds are much slower than release builds. Never compare them.
 - Blur costs GPU time on every frame. Keep it to small areas.
