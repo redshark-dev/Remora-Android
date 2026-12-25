@@ -165,7 +165,7 @@ private fun Actions(playback: Playback) = Row {
         )
     }
     val saved = remember { Animatable(0f) }
-    Action(R.string.save, Modifier.shelfButton(Shelf.Saved, playback.shelves, playback::tap) { scope.launch { saved.hop() } }) { SaveIcon(playback, saved) }
+    Action(R.string.save, Modifier.shelfButton(Shelf.Saved, playback.shelves, { playback.listed?.tap(it) }) { scope.launch { saved.hop() } }) { SaveIcon(playback, saved) }
 }
 
 @Composable

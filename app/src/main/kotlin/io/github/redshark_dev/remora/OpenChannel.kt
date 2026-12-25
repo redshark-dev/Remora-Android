@@ -19,7 +19,6 @@ import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.YouTube
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -34,9 +33,6 @@ class Section(val kind: Kind, val lists: Feed<Playlist>)
 class OpenList(val playlist: Playlist, val videos: Feed<SearchResult>) {
     val state = LazyGridState()
 }
-
-// One at a time, so quick taps are stored in their order.
-private val storage = Dispatchers.IO.limitedParallelism(1)
 
 /** The page of a channel. Starts with what the place it was opened from already knows. */
 class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, private val scope: CoroutineScope, val id: String, name: String, picture: String?, subscribers: String? = null) {
@@ -100,17 +96,12 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
 
     /** How much of what is above it each list has folded away. */
     private val folds = mutableStateMapOf<ScrollableState, Float>()
-    private val foundShorts by derivedStateOf { shorts.items.matching { it.title } }
-    val foundLists by derivedStateOf { sections.flatMap { it.lists.items }.distinctBy { it.id }.matching { it.title } }
-    val foundPosts by derivedStateOf { posts.items.matching { post -> post.text.joinToString("") { it.text } } }
+    private val foundShorts by derivedStateOf { shorts.items.matching(query.text) { it.title } }
+    val foundLists by derivedStateOf { sections.flatMap { it.lists.items }.distinctBy { it.id }.matching(query.text) { it.title } }
+    val foundPosts by derivedStateOf { posts.items.matching(query.text) { post -> post.text.joinToString("") { it.text } } }
 
     init {
         videos.start(::load)
-    }
-
-    private fun <T> List<T>.matching(text: (T) -> String): List<T> {
-        val words = query.text.split(' ')
-        return filter { item -> text(item).let { text -> words.all { text.contains(it, ignoreCase = true) } } }
     }
 
     fun category(page: Int) = categories?.getOrNull(page) ?: Category.Videos

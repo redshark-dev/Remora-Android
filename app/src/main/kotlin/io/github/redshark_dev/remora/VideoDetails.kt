@@ -99,7 +99,7 @@ fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, channel
                 Subscribe(playback, video)
             }
             val waiting = playback.about == null && playback.aboutError == null
-            Thumbs(playback.shelves, playback.about?.likes, playback.dislikes, waiting, onSheet, { raised }, playback::tap)
+            Thumbs(playback.shelves, playback.about?.likes, playback.dislikes, waiting, onSheet, { raised }, { playback.listed?.tap(it) })
             Save(playback)
         }
     }
@@ -114,7 +114,7 @@ private fun Save(playback: Playback) {
     val label = stringResource(R.string.save)
     Box(
         Modifier
-            .shelfButton(Shelf.Saved, playback.shelves, playback::tap) { scope.launch { hop.hop() } }
+            .shelfButton(Shelf.Saved, playback.shelves, { playback.listed?.tap(it) }) { scope.launch { hop.hop() } }
             .semantics { contentDescription = label }
             .size(48.dp)
             .drawBehind { drawCircle(raised, 18.dp.toPx()) },

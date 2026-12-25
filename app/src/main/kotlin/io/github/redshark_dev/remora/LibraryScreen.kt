@@ -28,7 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.redshark_dev.remora.youtube.SearchResult
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 private val shelves = listOf(
@@ -41,7 +41,7 @@ private val shelves = listOf(
 @Composable
 fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> Unit, open: (String) -> Unit) {
     val pager = rememberPagerState { shelves.size }
-    val kept by remember { library.videos().map { it.groupBy(Kept::shelf) } }.collectAsState(null)
+    val kept by remember { combine(Shelf.entries.map { library.videos(it.name) }) { it.toList() } }.collectAsState(null)
     val scope = rememberCoroutineScope()
     fun close() {
         news.list.requestScrollToItem(0)
@@ -75,8 +75,8 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
                 NewVideos(news, channels ?: return@HorizontalPager, colours, edges, sheet::show, open)
                 return@HorizontalPager
             }
-            val videos = all[shelf]
-            if (videos == null) Empty(icon, R.string.no_videos, colours, Modifier.fillMaxSize())
+            val videos = all[shelf.ordinal].arranged(ListOrder.Latest)
+            if (videos.isEmpty()) Empty(icon, R.string.no_videos, colours, Modifier.fillMaxSize())
             else Videos(lists[page], colours, edges) {
                 items(videos, { it.video }, contentType = { "video" }) {
                     Result(SearchResult(it.video, it.title, it.channel, null, clock(it.seconds * 1_000), it.thumbnail), colours, open)

@@ -81,9 +81,10 @@ class Playback(private val app: Remora) : Player.Listener {
     var dislikes by mutableStateOf<String?>(null)
         private set
 
-    /** Unknown until storage has answered. */
-    var shelves by mutableStateOf<Set<Shelf>?>(null)
+    /** Unknown until the video has loaded. */
+    var listed by mutableStateOf<Listed?>(null)
         private set
+    val shelves by derivedStateOf { listed?.lists?.shelves() }
     private val subscriptions = mutableStateMapOf<String, Boolean>()
     var channel by mutableStateOf<OpenChannel?>(null)
         private set
@@ -101,8 +102,6 @@ class Playback(private val app: Remora) : Player.Listener {
         }
 
     private val scope = MainScope()
-    // One at a time, so quick taps are stored in their order.
-    private val storage = Dispatchers.IO.limitedParallelism(1)
     private val http = app.http
     private val youtube = app.youtube
     private val httpThreads = Executors.newCachedThreadPool()
@@ -183,7 +182,8 @@ class Playback(private val app: Remora) : Player.Listener {
         about = null
         aboutError = null
         dislikes = null
-        shelves = null
+        listed?.forget()
+        listed = null
         subscriptions.clear()
         channel = null
         error = null
@@ -229,18 +229,6 @@ class Playback(private val app: Remora) : Player.Listener {
         scope.launch { loadSubscription(id) }
     }
 
-    fun tap(shelf: Shelf) {
-        val id = id ?: return
-        val video = video ?: return
-        val now = shelves?.tapped(shelf) ?: return
-        shelves = now
-        scope.launch(storage) {
-            val since = System.currentTimeMillis()
-            app.storage.library().leaveOnly(id, now)
-            app.storage.library().add(now.map { Kept(id, it, video.title, video.author, video.seconds, video.thumbnail, since) })
-        }
-    }
-
     private fun load(id: String) {
         error = null
         if (about == null) loadAbout()
@@ -263,7 +251,10 @@ class Playback(private val app: Remora) : Player.Listener {
                 player.setMediaSource(source(id, loaded).createMediaSource(manifest, item), position)
                 player.prepare()
                 loadSubscription(loaded.channel)
-                if (shelves == null) shelves = withContext(storage) { app.storage.library().shelves(id).toSet() }
+                if (listed == null) listed = Listed(app.storage.library(), scope, id) {
+                    val published = about?.age?.let(::millisOf)?.let { System.currentTimeMillis() - it }
+                    Kept(id, "", loaded.title, loaded.author, loaded.seconds, loaded.thumbnail, 0, published)
+                }
             } catch (e: Unplayable) {
                 offline = false
                 error = Message(e.message!!)
