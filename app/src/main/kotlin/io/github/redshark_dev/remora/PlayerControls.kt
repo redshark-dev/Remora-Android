@@ -157,7 +157,7 @@ class Controls(shown: Boolean) {
 }
 
 @Composable
-fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, loaded: () -> List<LongRange>, covered: () -> Float, beside: Boolean, showChapters: () -> Unit) {
+fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, mini: Mini, loaded: () -> List<LongRange>, covered: () -> Float, beside: Boolean, showChapters: () -> Unit) {
     val player = playback.player
     var fast by remember { mutableStateOf(false) }
     var skipped by remember { mutableIntStateOf(0) }
@@ -268,7 +268,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             }
         }
     }
-    if (failed == null && (controls.shown || !fullscreen.on)) playback.video?.let { Progress(player, it, playback.chapters, playing, controls, fullscreen.on, loaded, covered, beside, showChapters) }
+    if (failed == null && (controls.shown || !fullscreen.on)) playback.video?.let { Progress(player, it, playback.chapters, playing, mini, controls, fullscreen.on, loaded, covered, beside, showChapters) }
 
     if (skipped != 0) {
         val back = skipped < 0
@@ -345,6 +345,7 @@ private fun BoxScope.Progress(
     video: Video,
     chapters: List<Chapter>,
     playing: Boolean,
+    mini: Mini,
     controls: Controls,
     fullscreen: Boolean,
     loaded: () -> List<LongRange>,
@@ -358,12 +359,19 @@ private fun BoxScope.Progress(
     var dragged by remember { mutableFloatStateOf(0f) }
     var finger by remember { mutableFloatStateOf(0f) }
     var magnified by remember { mutableStateOf(false) }
-    LaunchedEffect(player) {
-        while (true) {
+    LaunchedEffect(player, mini) {
+        fun look() {
             position = player.currentPosition
             // Unknown for a moment when a refused stream is loaded again.
             if (player.duration > 0) duration = player.duration
-            delay(250)
+        }
+        snapshotFlow { mini.small }.collectLatest { small ->
+            if (small) return@collectLatest
+            look()
+            while (true) {
+                delay(250)
+                if (mini.large) look()
+            }
         }
     }
     // TalkBack speaks every change, so this one does not follow the playback.

@@ -1,6 +1,7 @@
 package io.github.redshark_dev.remora
 
 import android.app.PictureInPictureParams
+import android.graphics.Paint
 import android.graphics.Rect as WindowRect
 import android.util.Rational
 import android.view.SurfaceView
@@ -29,14 +30,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,28 +53,28 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toAndroidRectF
-import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
-import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.roundToIntSize
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
@@ -123,12 +123,12 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         onDispose { activity.setPictureInPictureParams(params.setAutoEnterEnabled(false).build()) }
     }
 
-    val corners = remember { Path() }
+    val corners = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
     var loaded by remember(playback.id) { mutableStateOf(emptyList<LongRange>()) }
-    LaunchedEffect(playback.id) {
+    LaunchedEffect(playback.id, playback.mini) {
         while (true) {
             if (player.bufferedPosition > player.currentPosition) loaded = loaded.with(player.currentPosition..player.bufferedPosition)
-            delay(250)
+            delay(if (playback.mini) 5_000 else 250)
         }
     }
     val ended = state == Player.STATE_ENDED
@@ -167,7 +167,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         BackHandler(channelSheet.open && !fullscreen.on, channelSheet::close)
     }
     val focus = LocalFocusManager.current
-    LaunchedEffect(playback.mini) {
+    LaunchedEffect(playback.id, playback.mini) {
         mini.follow()
         controls.shown = !playback.mini && !wanted
         if (playback.mini) {
@@ -175,12 +175,12 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             channelSheet.close()
         } else focus.clearFocus()
     }
-    var played by remember(playback.id) { mutableFloatStateOf(0f) }
-    LaunchedEffect(playback.id, playback.mini, playing) {
-        do {
-            played = if (player.duration > 0) player.currentPosition.toFloat() / player.duration else 0f
+    var seconds by remember { mutableIntStateOf(0) }
+    LaunchedEffect(playback.mini, playing) {
+        while (playing && playback.mini) {
+            seconds++
             delay(1_000)
-        } while (playing && playback.mini)
+        }
     }
     LaunchedEffect(sheet, fullscreen.moving) { if (fullscreen.moving && sheet.page == Page.Chapters) sheet.close() }
     LaunchedEffect(playback.id) { fullscreen.bars.snapTo(0f) }
@@ -229,33 +229,40 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         val picture = { if (inPictureInPicture) full else if (mini.large) fullscreen.picture(inline, panel()) else upper() }
 
         Box(
-            Modifier
-                .layout { measurable, constraints ->
-                    val at = frame().roundToIntRect()
-                    val placed = measurable.measure(Constraints.fixed(at.width, at.height))
-                    layout(constraints.maxWidth, constraints.maxHeight) { placed.place(at.topLeft) }
-                }
+            Modifier.fillMaxSize()
                 .graphicsLayer {
-                    if (inPictureInPicture) return@graphicsLayer
-                    shape = RoundedCornerShape(12.dp * mini.way)
-                    clip = true
-                    shadowElevation = 8.dp.toPx() * mini.way
+                    val at = RoundRect(frame(), CornerRadius(12.dp.toPx() * mini.way))
+                    shape = object : Shape {
+                        override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = Outline.Rounded(at)
+                    }
+                    shadowElevation = if (inPictureInPicture) 0f else 8.dp.toPx() * mini.arriving
                 }
-                .ground(colour = ground),
+                .drawBehind {
+                    val at = frame()
+                    drawRoundRect(ground(), at.topLeft, at.size, CornerRadius(12.dp.toPx() * mini.way))
+                },
         )
 
         AndroidView(
             { SurfaceView(it).also { view -> player.setVideoSurfaceView(view); fullscreen.surface = view } },
             with(density) { Modifier.size(full.width.toDp(), full.height.toDp()) }
-                .graphicsLayer {
-                    val to = picture()
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    scaleX = to.width / full.width
-                    scaleY = to.height / full.height
-                    translationX = to.left
-                    translationY = to.top
-                }
-                .onGloballyPositioned { if (!fullscreen.moving && (mini.large || mini.small)) bounds = it.boundsInWindow().toAndroidRectF().toRect() },
+                .layout { measurable, constraints ->
+                    val placed = measurable.measure(constraints)
+                    layout(placed.width, placed.height) {
+                        val to = picture()
+                        // Moved by a layer of Compose, the view is laid out again for each frame, which costs a third of the main thread.
+                        fullscreen.surface?.run {
+                            pivotX = 0f
+                            pivotY = 0f
+                            scaleX = to.width / full.width
+                            scaleY = to.height / full.height
+                            translationX = to.left
+                            translationY = to.top
+                        }
+                        if (!fullscreen.moving && (mini.large || mini.small)) bounds = to.toAndroidRectF().toRect()
+                        placed.place(0, 0)
+                    }
+                },
             onRelease = player::clearVideoSurfaceView,
         ) { it.keepScreenOn = playing }
 
@@ -269,13 +276,12 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                 val at = picture()
                 if (covered) drawRect(Color.Black, at.topLeft, at.size)
                 val height = 2.dp.toPx()
+                seconds
+                val played = if (player.duration > 0) player.currentPosition.toFloat() / player.duration else 0f
                 drawRect(Color.White, Offset(at.left, at.bottom - height), Size(at.width * played, height), alpha = mini.arriving)
-                val corner = CornerRadius(8.dp.toPx() * mini.way)
-                corners.rewind()
-                corners.fillType = PathFillType.EvenOdd
-                corners.addRect(at.inflate(1f))
-                corners.addRoundRect(RoundRect(at, corner))
-                drawPath(corners, ground())
+                val corner = 8.dp.toPx() * mini.way
+                corners.color = ground().toArgb()
+                drawContext.canvas.nativeCanvas.drawDoubleRoundRect(at.inflate(1f).toAndroidRectF(), 0f, 0f, at.toAndroidRectF(), corner, corner, corners)
             },
         )
 
@@ -322,7 +328,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                 },
         ) {
             if (showsBelow) playback.video?.let {
-                VideoDetails(playback, it, { sheet.show(Page.Description) }, { openChannel(it.channel, it.author) }, Modifier.offset { IntOffset(0, upper().bottom.roundToInt()) }.then(below))
+                VideoDetails(playback, it, { sheet.show(Page.Description) }, { openChannel(it.channel, it.author) }, Modifier.graphicsLayer { translationY = upper().bottom.roundToInt().toFloat() }.then(below))
             }
         }
 
@@ -360,7 +366,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                 },
             ) {
                 val beside = fullscreen.on && window.width > window.height
-                PlayerControls(playback, running, loading, ended, controls, fullscreen, { loaded }, { 1 - minOf(if (sheet.beside) 1f else sheet.hidden, channelSheet.hidden).coerceAtLeast(0f) }, beside) {
+                PlayerControls(playback, running, loading, ended, controls, fullscreen, mini, { loaded }, { 1 - minOf(if (sheet.beside) 1f else sheet.hidden, channelSheet.hidden).coerceAtLeast(0f) }, beside) {
                     sheet.show(Page.Chapters, beside)
                 }
             }
@@ -372,9 +378,13 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                 .showWhile { !mini.large }
                 .layout { measurable, constraints ->
                     val placed = measurable.measure(Constraints.fixed(bar().width.roundToInt(), BAR.roundToPx()))
-                    layout(constraints.maxWidth, constraints.maxHeight) { placed.place(frame().topLeft.round()) }
+                    layout(constraints.maxWidth, constraints.maxHeight) { placed.place(0, 0) }
                 }
-                .graphicsLayer { alpha = mini.arriving }
+                .graphicsLayer {
+                    translationX = frame().left
+                    translationY = frame().top
+                    alpha = mini.arriving
+                }
                 .draggable(
                     rememberDraggableState(mini::drag),
                     Orientation.Vertical,

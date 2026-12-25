@@ -157,7 +157,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         var cut = (bars.value * LOOK_ROWS).roundToInt()
         val pixels = IntArray(LOOK_COLUMNS * LOOK_ROWS)
         while (true) {
-            if (ratio > 1 && !moving) copy(LOOK_COLUMNS, LOOK_ROWS)?.let { look ->
+            if (ratio > 1 && !moving && mini.large) copy(LOOK_COLUMNS, LOOK_ROWS)?.let { look ->
                 look.getPixels(pixels, 0, LOOK_COLUMNS, 0, 0, LOOK_COLUMNS, LOOK_ROWS)
                 seen += blackBars(List(LOOK_ROWS) { row ->
                     (0 until LOOK_COLUMNS).maxOf { pixels[row * LOOK_COLUMNS + it].let { maxOf(it.red, it.green, it.blue) } }

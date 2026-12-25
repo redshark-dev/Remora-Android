@@ -16,7 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -67,22 +67,20 @@ class Mini(private val playback: Playback, private val scope: CoroutineScope) {
 
     fun settle(small: Boolean, speed: Float = 0f) {
         aim = small
-        playback.mini = small
         held = false
+        if (sideways) playback.mini = small
         settling?.cancel()
         settling = scope.launch {
             if (!small) withTimeoutOrNull(1_500) { snapshotFlow { sideways }.first { !it } }
             animate(way, if (small) 1f else 0f, speed, spring(stiffness = 400f, visibilityThreshold = 0.0005f)) { value, _ -> way = value.coerceIn(0f, 1f) }
+            // Everything that depends on it is composed again, which would cost a frame in the middle of the way.
+            playback.mini = small
         }
     }
 }
 
-/** While it does not [show], it is neither measured nor drawn, and touches go to what lies below. */
-fun Modifier.showWhile(show: () -> Boolean) = layout { measurable, constraints ->
-    if (!show()) return@layout layout(constraints.maxWidth, constraints.maxHeight) {}
-    val placed = measurable.measure(constraints)
-    layout(placed.width, placed.height) { placed.place(0, 0) }
-}
+/** While it does not [show], it waits outside the window: ready for the next frame, but neither drawn nor touched nor read out. */
+fun Modifier.showWhile(show: () -> Boolean) = graphicsLayer { translationX = if (show()) 0f else 10_000f }
 
 @Composable
 fun MiniDetails(playback: Playback, running: Boolean, colours: Colours, modifier: Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
