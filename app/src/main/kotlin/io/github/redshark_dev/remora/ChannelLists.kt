@@ -73,9 +73,9 @@ private fun Tile(list: Playlist?, colours: Colours, open: (Playlist) -> Unit) = 
 
 /** Fades once it is [gone], which says what happened to it. */
 @Composable
-fun Tile(title: String, count: String?, thumbnail: String?, colours: Colours, picture: Modifier, facts: List<String>? = null, gone: String? = null) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+fun Tile(title: String, count: String?, thumbnail: String?, colours: Colours, modifier: Modifier, facts: List<String>? = null, gone: String? = null) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     val faded = Modifier.graphicsLayer { alpha = if (gone == null) 1f else FADED }
-    Box(picture, Alignment.Center) {
+    Box(modifier, Alignment.Center) {
         Box(faded.fillMaxSize().clip(RoundedCornerShape(12.dp)).ground { colours.fill }) {
             AsyncImage(thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             count?.let { Badge(it, 8.dp) }
