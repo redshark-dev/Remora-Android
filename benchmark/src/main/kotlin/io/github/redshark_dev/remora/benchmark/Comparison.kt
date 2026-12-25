@@ -21,6 +21,7 @@ import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,6 +34,11 @@ private const val TAP = "tap video"
 class Comparison {
     @get:Rule
     val rule = MacrobenchmarkRule()
+
+    private val finger = Finger()
+
+    @After
+    fun lift() = finger.close()
 
     @Test
     fun remoraColdStart() = coldStart(APP)
@@ -70,7 +76,7 @@ class Comparison {
             find(By.desc("Pause"))
         },
     ) {
-        flings()
+        finger.flings()
     }
 
     /** Needs a phone with enough subscriptions to fling through. */
@@ -84,7 +90,7 @@ class Comparison {
             find(By.textEndsWith(" ago"))
         },
     ) {
-        flings()
+        finger.flings()
     }
 
     /** Needs the same phone. */
@@ -100,7 +106,7 @@ class Comparison {
             device.waitForIdle()
         },
     ) {
-        flings()
+        finger.flings()
     }
 
     /** Needs the same phone. */
@@ -117,7 +123,7 @@ class Comparison {
             device.waitForIdle()
         },
     ) {
-        flings()
+        finger.flings()
     }
 
     @Test
@@ -146,7 +152,7 @@ class Comparison {
         SystemClock.sleep(8_000)
     }
 
-    private fun scroll(app: String) = measure(app, FrameTimingMetric(), setup = { search() }) { flings() }
+    private fun scroll(app: String) = measure(app, FrameTimingMetric(), setup = { search() }) { finger.flings() }
 
     private fun coldStart(app: String) = measure(app, StartupTimingMetric(), StartupMode.COLD) { startActivityAndWait() }
 
@@ -184,7 +190,7 @@ private fun MacrobenchmarkScope.search() {
     field.click()
     field.text = "big buck bunny 60fps 4k"
     device.pressEnter()
-    result()
+    find(By.clazz("android.widget.TextView").textStartsWith("Big Buck Bunny"))
     device.waitForIdle()
 }
 
@@ -193,11 +199,6 @@ private fun MacrobenchmarkScope.result() =
 
 private fun MacrobenchmarkScope.find(selector: BySelector): UiObject2 =
     checkNotNull(device.wait(Until.findObject(selector), 15_000)) { "$selector is not on the screen" }
-
-private fun MacrobenchmarkScope.flings() {
-    repeat(4) { swipe(0.75, 0.25, 8) }
-    repeat(4) { swipe(0.25, 0.75, 8) }
-}
 
 private fun MacrobenchmarkScope.swipe(from: Double, to: Double, steps: Int) {
     val x = device.displayWidth * 3 / 4
