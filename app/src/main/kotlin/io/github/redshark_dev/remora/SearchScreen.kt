@@ -174,12 +174,15 @@ fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int
     Modifier
         .align(Alignment.BottomCenter)
         .fillMaxWidth()
-        .background(Brush.verticalGradient(listOf(colours.background.copy(alpha = 0f), colours.background)))
+        .drawWithCache {
+            val brush = Brush.verticalGradient(listOf(colours.background.copy(alpha = 0f), colours.background))
+            onDrawBehind { drawRect(brush) }
+        }
         .then(modifier)
         .padding(16.dp, 24.dp, 16.dp, 8.dp),
     Arrangement.End,
 ) {
-    pill?.let { Box(Modifier.weight(1f).height(BAR).shadow(8.dp, CircleShape).background(colours.fill)) { it() } }
+    pill?.let { Box(Modifier.weight(1f).height(BAR).shadow(8.dp, CircleShape).ground { colours.fill }) { it() } }
     RoundButton(colours, R.drawable.ic_search, R.string.search, search)
     RoundButton(colours, icon, label, leave)
 }
@@ -193,7 +196,7 @@ private fun RowScope.RoundButton(colours: Colours, @DrawableRes icon: Int, @Stri
         exit = shrinkHorizontally(spring(stiffness = 700f), clip = false) + scaleOut(spring(stiffness = 700f)) + fadeOut(spring(stiffness = 1500f)),
     ) {
         Box(
-            Modifier.padding(start = 12.dp).clickable(role = Role.Button) { press?.invoke() }.size(BAR).shadow(8.dp, CircleShape).background(colours.fill),
+            Modifier.padding(start = 12.dp).clickable(role = Role.Button) { press?.invoke() }.size(BAR).shadow(8.dp, CircleShape).ground { colours.fill },
             Alignment.Center,
         ) { Icon(icon, stringResource(label), colours.text) }
     }
@@ -300,7 +303,7 @@ fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit) {
 
 @Composable
 fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifier, shape: Float = 16f / 9) =
-    Box(modifier.aspectRatio(shape).clip(RoundedCornerShape(12.dp)).background(colours.fill)) {
+    Box(modifier.aspectRatio(shape).clip(RoundedCornerShape(12.dp)).ground { colours.fill }) {
         AsyncImage(video.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         video.length?.let { Badge(it, edge) }
     }

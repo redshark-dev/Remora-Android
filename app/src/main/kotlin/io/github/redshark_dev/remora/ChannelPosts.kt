@@ -1,6 +1,5 @@
 package io.github.redshark_dev.remora
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,7 +61,7 @@ fun Posts(channel: OpenChannel, colours: Colours, end: Dp, open: (String) -> Uni
 
 @Composable
 private fun Card(post: Post, tapped: PostTap, colours: Colours, tap: (PostTap) -> Unit, open: (String) -> Unit) = Column(
-    Modifier.fillMaxWidth().background(colours.fill, RoundedCornerShape(12.dp)).padding(16.dp, 12.dp, 16.dp, 8.dp),
+    Modifier.fillMaxWidth().ground(RoundedCornerShape(12.dp)) { colours.fill }.padding(16.dp, 12.dp, 16.dp, 8.dp),
     Arrangement.spacedBy(8.dp),
 ) {
     if (post.text.isNotEmpty()) Words(post.text, colours, open)
@@ -70,7 +69,7 @@ private fun Card(post: Post, tapped: PostTap, colours: Colours, tap: (PostTap) -
     post.video?.let { CompactVideo(it, colours, open) }
     if (post.choices.isNotEmpty()) Choices(post, tapped.choice, colours, open) { tap(tapped.copy(choice = it)) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Thumbs(setOfNotNull(tapped.thumb), post.likes, null, false, colours, colours.inset) { tap(tapped.copy(thumb = it.takeIf { it != tapped.thumb })) }
+        Thumbs(setOfNotNull(tapped.thumb), post.likes, null, false, colours, { colours.inset }) { tap(tapped.copy(thumb = it.takeIf { it != tapped.thumb })) }
         BasicText(post.age.orEmpty(), Modifier.weight(1f), metaType.copy(colours.secondary, textAlign = TextAlign.End), maxLines = 1)
     }
 }
@@ -128,7 +127,7 @@ private fun Images(images: List<String>, colours: Colours) {
         Arrangement.spacedBy(4.dp),
     ) {
         for (row in images.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (image in row) AsyncImage(image, null, Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(8.dp)).background(colours.chosen), contentScale = ContentScale.Crop)
+            for (image in row) AsyncImage(image, null, Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(8.dp)).ground { colours.chosen }, contentScale = ContentScale.Crop)
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
@@ -139,11 +138,11 @@ private fun Images(images: List<String>, colours: Colours) {
 private fun Choices(post: Post, chosen: Int?, colours: Colours, open: (String) -> Unit, choose: (Int?) -> Unit) {
     val solved = chosen != null && post.choices.any { it.right }
     val haptics = LocalHapticFeedback.current
-    Column(Modifier.background(colours.inset, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp)) {
+    Column(Modifier.ground(RoundedCornerShape(12.dp)) { colours.inset }.padding(horizontal = 12.dp)) {
         post.choices.forEachIndexed { index, choice ->
             val own = index == chosen
             val strong = if (solved) choice.right else own
-            if (index > 0) Spacer(Modifier.fillMaxWidth().height(1.dp).background(colours.chosen))
+            if (index > 0) Spacer(Modifier.fillMaxWidth().height(1.dp).ground { colours.chosen })
             Row(
                 Modifier.selectable(own, enabled = !solved || own, role = Role.RadioButton) {
                     haptics.performHapticFeedback(if (own) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
@@ -153,8 +152,8 @@ private fun Choices(post: Post, chosen: Int?, colours: Colours, open: (String) -
                 Alignment.CenterVertically,
             ) {
                 val words = if (strong || own || chosen == null) colours.text else colours.secondary
-                Box(Modifier.size(28.dp).background(if (strong) colours.text else colours.chosen, RoundedCornerShape(8.dp)), Alignment.Center) {
-                    BasicText("${index + 1}", style = buttonType.copy(if (strong) colours.background else words))
+                Box(Modifier.size(28.dp).ground(RoundedCornerShape(8.dp)) { if (strong) colours.text else colours.chosen }, Alignment.Center) {
+                    BasicText("${index + 1}", style = buttonType, color = { if (strong) colours.background else words })
                 }
                 BasicText(choice.text, Modifier.weight(1f), textType.copy(words))
                 // Always there, so an answer moves nothing.

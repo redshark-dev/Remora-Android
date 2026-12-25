@@ -1,7 +1,6 @@
 package io.github.redshark_dev.remora
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,7 +83,7 @@ private fun Tile(list: Playlist?, colours: Colours, open: (Playlist) -> Unit) = 
     if (list == null) Modifier else Modifier.clickable { open(list) },
     Arrangement.spacedBy(8.dp),
 ) {
-    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)).background(colours.fill)) {
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)).ground { colours.fill }) {
         AsyncImage(list?.thumbnail, null, Modifier.fillMaxSize())
         list?.count?.let { Badge(it, 8.dp) }
     }

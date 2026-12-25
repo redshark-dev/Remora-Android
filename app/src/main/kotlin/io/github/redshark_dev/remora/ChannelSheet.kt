@@ -72,7 +72,7 @@ fun Floating(scrolled: Boolean, colours: Colours, modifier: Modifier, content: @
                 shadowElevation = 8.dp.toPx() * floating
                 shape = CircleShape
                 clip = true
-            }.background(colours.fill),
+            }.ground { colours.fill },
         )
         Row(verticalAlignment = Alignment.CenterVertically) { content { floating } }
     }
@@ -114,7 +114,7 @@ private val RING = 2.dp
 
 @Composable
 fun Picture(name: String, link: String?, size: Dp, colours: Colours, modifier: Modifier = Modifier) =
-    Box(modifier.size(size).clip(CircleShape).background(colours.fill), Alignment.Center) {
+    Box(modifier.size(size).clip(CircleShape).ground { colours.fill }, Alignment.Center) {
         if (link == null) BasicText(name.take(1).uppercase(), style = buttonType.copy(colours.secondary), modifier = Modifier.clearAndSetSemantics {})
         else AsyncImage(link, null, Modifier.fillMaxSize())
     }

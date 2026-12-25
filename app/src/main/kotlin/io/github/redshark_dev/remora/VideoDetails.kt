@@ -95,17 +95,17 @@ fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, channel
                     AsyncImage(playback.about?.avatar, null, Modifier.size(28.dp).clip(CircleShape).background(hairline))
                     BasicText(video.author, style = buttonStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
                 }
-                Divider(hairline)
+                Divider { hairline }
                 Subscribe(playback, video)
             }
             val waiting = playback.about == null && playback.aboutError == null
-            Thumbs(playback.shelves, playback.about?.likes, playback.dislikes, waiting, onSheet, raised, playback::tap)
+            Thumbs(playback.shelves, playback.about?.likes, playback.dislikes, waiting, onSheet, { raised }, playback::tap)
             Save(playback)
         }
     }
 
 @Composable
-private fun Divider(colour: Color) = Box(Modifier.size(1.dp, 18.dp).background(colour))
+private fun Divider(colour: () -> Color) = Box(Modifier.size(1.dp, 18.dp).ground(colour = colour))
 
 @Composable
 private fun Save(playback: Playback) {
@@ -169,10 +169,10 @@ fun Modifier.shelfButton(shelf: Shelf, chosen: Set<Shelf>?, tap: (Shelf) -> Unit
 
 /** Nothing can be chosen while [chosen] is unknown. [waiting] holds a place for the numbers, so little moves once they arrive. */
 @Composable
-fun Thumbs(chosen: Set<Shelf>?, likes: String?, dislikes: String?, waiting: Boolean, colours: Colours, fill: Color, tap: (Shelf) -> Unit) =
-    Row(Modifier.pill { fill }, verticalAlignment = Alignment.CenterVertically) {
+fun Thumbs(chosen: Set<Shelf>?, likes: String?, dislikes: String?, waiting: Boolean, colours: Colours, fill: () -> Color, tap: (Shelf) -> Unit) =
+    Row(Modifier.pill(fill), verticalAlignment = Alignment.CenterVertically) {
         Thumb(Shelf.Liked, chosen, tap, R.drawable.ic_like, R.string.like, likes, waiting, colours, 12.dp, 8.dp)
-        Divider(colours.chosen)
+        Divider { colours.chosen }
         Thumb(Shelf.Disliked, chosen, tap, R.drawable.ic_dislike, R.string.dislike, dislikes, waiting, colours, 8.dp, 12.dp)
     }
 

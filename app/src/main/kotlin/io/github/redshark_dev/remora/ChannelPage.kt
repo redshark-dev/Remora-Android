@@ -211,14 +211,14 @@ private fun InnerPage(page: Sheet, colours: Colours, content: @Composable () -> 
         Modifier.fillMaxSize().graphicsLayer {
             alpha = 0.6f * (1 - page.hidden)
             compositingStrategy = CompositingStrategy.ModulateAlpha
-        }.background(colours.background),
+        }.ground { colours.background },
     )
     Box(
         Modifier
             .onSizeChanged { page.extent = it.width }
             .graphicsLayer { translationX = page.hidden * size.width }
             .shade(colours, 8.dp)
-            .background(colours.background)
+            .ground { colours.background }
             .slides { page },
     ) { content() }
 }
@@ -244,7 +244,7 @@ private fun Banner(channel: OpenChannel, sheet: Sheet, fold: Fold, colours: Colo
             fold.banner = placed.height * there.value
             val height = (fold.banner * sheet.full - fold.folded).roundToInt().coerceAtLeast(0)
             layout(placed.width, height) { placed.placeWithLayer(0, height - placed.height) { alpha = height.toFloat() / placed.height } }
-        }.padding(16.dp, 8.dp, 16.dp, 0.dp).fillMaxWidth().aspectRatio(6f).clip(RoundedCornerShape(12.dp)).background(colours.fill),
+        }.padding(16.dp, 8.dp, 16.dp, 0.dp).fillMaxWidth().aspectRatio(6f).clip(RoundedCornerShape(12.dp)).ground { colours.fill },
         contentScale = ContentScale.Crop,
     )
 }
@@ -382,7 +382,14 @@ private fun Short(short: SearchResult, colours: Colours, open: (String) -> Unit)
 
 /** The heading of the list is the button that changes its order. */
 @Composable
-private fun Orders(channel: OpenChannel, colours: Colours) = Box {
+private fun Orders(channel: OpenChannel, colours: Colours) = Box(
+    // Its touch area is taller than its word and may lie in the space above.
+    Modifier.layout { measurable, constraints ->
+        val placed = measurable.measure(constraints)
+        val up = 8.dp.roundToPx()
+        layout(placed.width, placed.height - up) { placed.place(0, -up) }
+    },
+) {
     val menu = remember { MutableTransitionState(false) }
     Row(
         Modifier.clickable(onClickLabel = stringResource(R.string.order), role = Role.DropdownList) { menu.targetState = true }.height(48.dp),

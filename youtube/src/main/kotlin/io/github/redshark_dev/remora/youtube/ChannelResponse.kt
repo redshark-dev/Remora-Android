@@ -100,7 +100,7 @@ internal fun channelPageIn(response: String): ChannelPage {
 internal fun channelInfoIn(response: String): ChannelInfo {
     val info = json.parseToJsonElement(response).find("aboutChannelViewModel") ?: throw SerializationException("The answer holds no channel")
     return ChannelInfo(
-        info.text("description"),
+        info.text("description")?.trim()?.ifEmpty { null },
         info.text("videoCountText"),
         info.text("viewCountText"),
         info.find("joinedDateText")?.text("content"),

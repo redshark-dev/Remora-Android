@@ -285,7 +285,7 @@ fun PlayerScreen(playback: Playback, inPictureInPicture: Boolean) {
         if (channelSheet.visible && showsBelow) playback.channel?.let {
             val above = with(density) { upright.height.toDp() } - height
             val subscribe = { on: Boolean -> playback.subscribe(it.id, it.name, on) }
-            Box(standing) { ChannelPage(it, playback.subscribed(it.id), subscribe, channelSheet, onSheet, edge, low.then(below), above, with(density) { top.toDp() }, playback::open) }
+            Box(standing) { ChannelPage(it, playback.subscribed(it.id), subscribe, channelSheet, remember { Between(onSheet, dark, channelSheet::full) }, edge, low.then(below), above, with(density) { top.toDp() }, playback::open) }
         }
     }
 }
