@@ -39,7 +39,8 @@ private val shelves = listOf(
 )
 
 @Composable
-fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> Unit, open: (String) -> Unit) {
+fun LibraryScreen(news: News, colours: Colours, leave: () -> Unit, open: (String) -> Unit) {
+    val library = LocalMyLists.current.library
     val pager = rememberPagerState { shelves.size }
     val kept by remember { combine(Shelf.entries.map { library.videos(it.name) }) { it.toList() } }.collectAsState(null)
     val scope = rememberCoroutineScope()
@@ -69,7 +70,7 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
         Modifier.under(page),
     ) { edges ->
         val all = kept ?: return@Screen
-        HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = false) { page ->
             val (shelf, icon) = shelves[page]
             if (shelf == null) {
                 NewVideos(news, channels ?: return@HorizontalPager, colours, edges, sheet::show, open)

@@ -20,6 +20,7 @@ class Remora : Application(), SingletonImageLoader.Factory {
     }
     val youtube by lazy { YouTube(::connect) }
     val storage by lazy { Room.databaseBuilder(this, Storage::class.java, "remora.db").build() }
+    val lists by lazy { MyLists { storage.library() } }
     val playback by lazy { Playback(this) }
 
     @OptIn(ExperimentalCoilApi::class)

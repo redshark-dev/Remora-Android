@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +51,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -114,7 +116,7 @@ private fun Save(playback: Playback) {
     val label = stringResource(R.string.save)
     Box(
         Modifier
-            .shelfButton(Shelf.Saved, playback.shelves, { playback.listed?.tap(it) }) { scope.launch { hop.hop() } }
+            .saves(playback) { scope.launch { hop.hop() } }
             .semantics { contentDescription = label }
             .size(48.dp)
             .drawBehind { drawCircle(raised, 18.dp.toPx()) },
@@ -131,6 +133,9 @@ fun SaveIcon(playback: Playback, hop: Animatable<Float, AnimationVector1D>) = Bo
 
 /** Swings out once and comes back to rest. */
 suspend fun Animatable<Float, AnimationVector1D>.hop() = animateTo(0f, spring(0.4f, 150f), 20f)
+
+@Composable
+fun Added(on: Boolean, hop: Animatable<Float, AnimationVector1D>, colours: Colours) = Sign(on, hop, Offset(12f, 12f), 7f, adding, colours.text, colours.secondary)
 
 private val adding = listOf(Offset(5f, 12.5f), Offset(9.5f, 17f), Offset(19f, 7.5f))
 private val saving = listOf(Offset(9f, 10f), Offset(11.2f, 12.2f), Offset(15f, 7.8f))
@@ -164,6 +169,30 @@ fun Modifier.shelfButton(shelf: Shelf, chosen: Set<Shelf>?, tap: (Shelf) -> Unit
         haptics.performHapticFeedback(if (on) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
         tap(shelf)
         if (!on) onChosen()
+    }
+}
+
+/** The first tap saves at once. From then on it opens the lists, as holding does from the start. */
+@Composable
+fun Modifier.saves(playback: Playback, onSaved: () -> Unit): Modifier {
+    val mine = LocalMyLists.current
+    val haptics = LocalHapticFeedback.current
+    val on = Shelf.Saved in playback.shelves.orEmpty()
+    val lists = stringResource(R.string.save_to)
+    fun ask() {
+        playback.listed?.run { mine.ask(id, video) }
+    }
+    return semantics { selected = on }.combinedClickable(
+        enabled = playback.shelves != null,
+        onClickLabel = lists.takeIf { on },
+        role = Role.Button,
+        onLongClickLabel = lists,
+        onLongClick = ::ask,
+    ) {
+        if (on) return@combinedClickable ask()
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        playback.listed?.tap(Shelf.Saved)
+        onSaved()
     }
 }
 
@@ -231,7 +260,7 @@ fun SubscribeButton(on: Boolean, label: String, colours: Colours, pill: (() -> C
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         Alignment.CenterVertically,
     ) {
-        Sign(on, hop, Offset(12f, 12f), 7f, adding, colours.text, colours.secondary)
+        Added(on, hop, colours)
         // Both words are laid out, so the button keeps its size.
         if (pill != null) Box(Modifier.clearAndSetSemantics {}) {
             val done by animateFloatAsState(if (on) 1f else 0f)

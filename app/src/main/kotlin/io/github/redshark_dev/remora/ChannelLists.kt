@@ -61,7 +61,7 @@ fun Lists(channel: OpenChannel, colours: Colours, end: Dp, open: (Playlist) -> U
 }
 
 @Composable
-fun OneList(list: OpenList, colours: Colours, end: Dp, open: (String) -> Unit) {
+fun OneList(list: OpenList, author: String, colours: Colours, end: Dp, open: (String) -> Unit) {
     LoadAhead(list.videos, list.state)
     val heading = @Composable {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -70,7 +70,7 @@ fun OneList(list: OpenList, colours: Colours, end: Dp, open: (String) -> Unit) {
         }
     }
     FeedRows(list.videos, list.state, colours, end, Missing.Videos, heading = heading) {
-        items(list.videos.items, { it.id }, contentType = { "video" }) { CompactVideo(it, colours, open) }
+        items(list.videos.items, { it.id }, contentType = { "video" }) { CompactVideo(it, author, colours, open) }
     }
 }
 

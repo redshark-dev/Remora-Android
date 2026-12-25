@@ -16,8 +16,10 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -52,6 +54,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -111,6 +114,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -149,7 +153,7 @@ val LocalSunk = compositionLocalOf { { 0f } }
 fun underBar() = BAR + 24.dp + if (LocalJoined.current) ABOVE else 0.dp
 
 @Composable
-fun SearchScreen(search: Search, library: () -> Library, news: () -> News, open: (String) -> Unit) {
+fun SearchScreen(search: Search, news: () -> News, open: (String) -> Unit) {
     val colours = systemColours()
     val field = rememberTextFieldState()
     val list = rememberLazyGridState()
@@ -165,7 +169,7 @@ fun SearchScreen(search: Search, library: () -> Library, news: () -> News, open:
 
     var inLibrary by rememberSaveable { mutableStateOf(false) }
     if (inLibrary) {
-        LibraryScreen(library(), news(), colours, { inLibrary = false }, open)
+        LibraryScreen(news(), colours, { inLibrary = false }, open)
         return
     }
     BackHandler(typing) { focus.clearFocus() }
@@ -278,10 +282,10 @@ private fun RowScope.RoundButton(colours: Colours, @DrawableRes icon: Int, @Stri
         ) { Icon(icon, stringResource(label), colours.text) }
     }
 
-/** The content of a pill that switches between the pages of [pager]. */
+/** The content of a pill that switches between the pages of [pager]. They change by a swipe on it, for on the pages a swipe belongs to a video. */
 @Composable
 fun Tabs(pager: PagerState, tabs: List<Pair<Int, Int>>, colours: Colours, choose: (Int) -> Unit) = Row(
-    Modifier.fillMaxSize().padding(4.dp).selectableGroup().drawBehind {
+    Modifier.fillMaxSize().scrollable(pager, Orientation.Horizontal, reverseDirection = true, flingBehavior = PagerDefaults.flingBehavior(pager)).padding(4.dp).selectableGroup().drawBehind {
         val chosen = Size(size.width / tabs.size, size.height)
         val at = pager.currentPage + pager.currentPageOffsetFraction
         drawRoundRect(colours.chosen, Offset(at * chosen.width, 0f), chosen, CornerRadius(chosen.height / 2))
@@ -369,21 +373,29 @@ private fun Modifier.awake(): Modifier {
 }
 
 @Composable
-fun Videos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp = 8.dp, content: LazyGridScope.() -> Unit) = LazyVerticalGrid(
-    GridCells.Adaptive(328.dp),
-    Modifier.fillMaxSize().awake().shade(colours, edges.calculateTopPadding() + 8.dp),
-    list,
-    PaddingValues(16.dp, edges.calculateTopPadding() + head, 16.dp, edges.calculateBottomPadding()),
-    verticalArrangement = Arrangement.spacedBy(16.dp),
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
-    cacheWindow = LazyLayoutCacheWindow(1 / 3f, 1 / 3f),
-    content = content,
-)
+fun Videos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp = 8.dp, content: LazyGridScope.() -> Unit) {
+    ClosesSwipe(list)
+    LazyVerticalGrid(
+        GridCells.Adaptive(328.dp),
+        Modifier.fillMaxSize().awake().shade(colours, edges.calculateTopPadding() + 8.dp),
+        list,
+        PaddingValues(16.dp, edges.calculateTopPadding() + head, 16.dp, edges.calculateBottomPadding()),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        cacheWindow = LazyLayoutCacheWindow(1 / 3f, 1 / 3f),
+        content = content,
+    )
+}
 
 @Composable
-fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit) {
-    Column(Modifier.clickable { open(video.id) }) {
-        Thumbnail(video, 8.dp, colours, Modifier.fillMaxWidth())
+fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit) = Swipeable(
+    LocalMyLists.current.actions(video.id) { video.kept(null) },
+    colours,
+    { open(video.id) },
+    picture = 16f / 9,
+) { picture ->
+    Column {
+        Thumbnail(video, 8.dp, colours, picture)
         BasicText(video.title, Modifier.padding(top = 8.dp, bottom = 4.dp), titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
             val style = metaType.copy(colours.secondary)
@@ -467,7 +479,7 @@ fun Rest(feed: Feed<*>, missing: Missing, colours: Colours, modifier: Modifier, 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> Unit, start: Boolean = false, submit: () -> Unit) {
+fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> Unit, start: Boolean = false, name: Boolean = false, submit: () -> Unit) {
     val style = bodyType.copy(colours.text)
     val focus = remember { FocusRequester() }
     val keyboard = WindowInsets.isImeVisible
@@ -478,7 +490,7 @@ fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> 
         field,
         Modifier.focusRequester(focus).onFocusChanged { onTyping(it.isFocused) },
         textStyle = style,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardOptions = if (name) KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done) else KeyboardOptions(imeAction = ImeAction.Search),
         onKeyboardAction = { submit() },
         lineLimits = TextFieldLineLimits.SingleLine,
         cursorBrush = SolidColor(colours.text),
@@ -488,12 +500,12 @@ fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> 
                 Arrangement.spacedBy(12.dp),
                 Alignment.CenterVertically,
             ) {
-                Icon(R.drawable.ic_search, null, colours.secondary)
+                if (!name) Icon(R.drawable.ic_search, null, colours.secondary)
                 Box(Modifier.weight(1f)) {
-                    if (field.text.isEmpty()) BasicText(stringResource(R.string.search), style = style.copy(colours.secondary))
+                    if (field.text.isEmpty()) BasicText(stringResource(if (name) R.string.name else R.string.search), style = style.copy(colours.secondary))
                     input()
                 }
-                if (field.text.isNotEmpty()) {
+                if (field.text.isNotEmpty() && !name) {
                     Box(
                         Modifier.size(48.dp).clickable {
                             field.clearText()

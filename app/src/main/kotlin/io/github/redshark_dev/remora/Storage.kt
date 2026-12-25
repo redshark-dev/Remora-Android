@@ -204,6 +204,15 @@ interface Library {
         use(on, now)
     }
 
+    @Query("SELECT EXISTS(SELECT 1 FROM kept WHERE video = :video AND list = :list AND NOT gone)")
+    fun contains(video: String, list: String): Boolean
+
+    @Transaction
+    fun toggle(video: Kept, list: String, now: Long) {
+        val lists = setOf(list)
+        if (contains(video.video, list)) change(video, emptySet(), lists, now) else change(video, lists, emptySet(), now)
+    }
+
     @Query("UPDATE kept SET gone = :gone WHERE list = :list AND video = :video")
     fun mark(list: String, video: String, gone: Boolean)
 

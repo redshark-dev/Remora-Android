@@ -137,7 +137,7 @@ fun ChannelPage(
                 Banner(channel, sheet, fold, colours, pull)
                 Box(Modifier.nestedScroll(fold)) {
                     Box(Modifier.shade(colours, 8.dp).below(details, list)) {
-                        HorizontalPager(channel.pager, Modifier.fillMaxSize().offset { IntOffset(0, fold.lineShown.roundToInt()) }, userScrollEnabled = !channel.searching) { page ->
+                        HorizontalPager(channel.pager, Modifier.fillMaxSize().offset { IntOffset(0, fold.lineShown.roundToInt()) }, userScrollEnabled = false) { page ->
                             val end = edge + underBar()
                             when (val category = channel.category(page)) {
                                 Category.Videos, Category.Shorts -> Videos(channel, category, colours, end, ::play)
@@ -180,7 +180,7 @@ fun ChannelPage(
                             }
                         }
                     }
-                    channel.openList?.let { InnerPage(list, colours) { OneList(it, colours, bottom + 16.dp, ::play) } }
+                    channel.openList?.let { InnerPage(list, colours) { OneList(it, channel.name, colours, bottom + 16.dp, ::play) } }
                     InnerPage(details, colours) { Info(channel, text, colours, bottom + 16.dp) }
                     Head(channel, subscribed, subscribe, scrolled, colours, pull, details::show)
                 }
@@ -320,7 +320,7 @@ private fun Videos(channel: OpenChannel, category: Category, colours: Colours, e
         if (shorts) 104.dp else 328.dp,
         if (shorts) 8.dp else 16.dp,
     ) {
-        items(videos, { it.id }, contentType = { "video" }) { if (shorts) Short(it, colours, open) else CompactVideo(it, colours, open) }
+        items(videos, { it.id }, contentType = { "video" }) { if (shorts) Short(it, channel.name, colours, open) else CompactVideo(it, channel.name, colours, open) }
     }
 }
 
@@ -349,36 +349,50 @@ fun FeedRows(
 }
 
 @Composable
-fun Rows(list: LazyGridState, end: Dp, width: Dp = 328.dp, gap: Dp = 16.dp, content: LazyGridScope.() -> Unit) = LazyVerticalGrid(
-    GridCells.Adaptive(width),
-    Modifier.fillMaxSize(),
-    list,
-    PaddingValues(16.dp, UNDER_ROW, 16.dp, end),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
-    horizontalArrangement = Arrangement.spacedBy(gap),
-    content = content,
-)
+fun Rows(list: LazyGridState, end: Dp, width: Dp = 328.dp, gap: Dp = 16.dp, content: LazyGridScope.() -> Unit) {
+    ClosesSwipe(list)
+    LazyVerticalGrid(
+        GridCells.Adaptive(width),
+        Modifier.fillMaxSize(),
+        list,
+        PaddingValues(16.dp, UNDER_ROW, 16.dp, end),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(gap),
+        content = content,
+    )
+}
 
 /** Takes the whole width, also where the rows lie next to each other. */
 fun LazyGridScope.wide(type: String, key: Any? = null, content: @Composable LazyGridItemScope.() -> Unit) =
     item(key, { GridItemSpan(maxLineSpan) }, type, content)
 
 @Composable
-fun CompactVideo(video: SearchResult, colours: Colours, open: (String) -> Unit) =
-    Row(Modifier.clickable { open(video.id) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+fun CompactVideo(video: SearchResult, author: String, colours: Colours, open: (String) -> Unit) = Swipeable(
+    LocalMyLists.current.actions(video.id) { video.kept(author) },
+    colours,
+    { open(video.id) },
+) {
+    Row(Modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Thumbnail(video, 4.dp, colours, Modifier.width(148.dp))
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             BasicText(video.title, style = bodyType.copy(colours.text, fontWeight = FontWeight.SemiBold), overflow = TextOverflow.Ellipsis, maxLines = 2)
             video.age?.let { BasicText(it, style = metaType.copy(colours.secondary), maxLines = 1) }
         }
     }
+}
 
 @Composable
-private fun Short(short: SearchResult, colours: Colours, open: (String) -> Unit) =
-    Column(Modifier.clickable { open(short.id) }, Arrangement.spacedBy(4.dp)) {
-        Thumbnail(short, 4.dp, colours, Modifier.fillMaxWidth(), 9f / 16)
+private fun Short(short: SearchResult, author: String, colours: Colours, open: (String) -> Unit) = Swipeable(
+    LocalMyLists.current.actions(short.id) { short.kept(author) },
+    colours,
+    { open(short.id) },
+    picture = 9f / 16,
+) { picture ->
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Thumbnail(short, 4.dp, colours, picture, 9f / 16)
         BasicText(short.title, style = metaType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 2)
     }
+}
 
 /** The heading of the list is the button that changes its order. */
 @Composable

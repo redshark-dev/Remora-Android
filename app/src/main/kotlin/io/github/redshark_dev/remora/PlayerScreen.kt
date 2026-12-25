@@ -418,7 +418,9 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                 .padding(start = 4.dp + with(density) { thumb.width.toDp() } + 12.dp),
         )
 
-        if (!sheet.visible && !channelSheet.visible) return@BoxWithConstraints
+        val lists = LocalMyLists.current
+        val asked = lists.asked
+        if (!sheet.visible && !channelSheet.visible && asked == null) return@BoxWithConstraints
         // A tall video leaves too little room to read, so the sheet covers a part of it.
         val height = with(density) { (upright.height - minOf(inline.bottom + 5.dp.toPx(), upright.height * 0.4f)).toDp() }
         val low = Modifier.align(Alignment.BottomCenter).height(height)
@@ -435,5 +437,6 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             val subscribe = { on: Boolean -> playback.subscribe(it.id, it.name, on) }
             Box(standing) { ChannelPage(it, playback.subscribed(it.id), subscribe, channelSheet, remember { Between(onSheet, dark, channelSheet::full) }, edge, low.then(below), above, with(density) { top.toDp() }, playback::open) }
         }
+        if (asked != null && showsBelow && !playback.mini) Box(standing) { SaveTo(lists, asked, onSheet, edge, sheet.visible || channelSheet.visible, low.then(below)) }
     }
 }

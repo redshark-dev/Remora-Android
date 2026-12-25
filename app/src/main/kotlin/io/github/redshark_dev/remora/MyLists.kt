@@ -1,16 +1,76 @@
 package io.github.redshark_dev.remora
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.redshark_dev.remora.youtube.SearchResult
 import java.text.Collator
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+val LocalMyLists = staticCompositionLocalOf<MyLists> { error("No lists") }
+
+/** Everything kept on this device, for every screen. */
+class MyLists(open: () -> Library) {
+    val library by lazy(open)
+    private val scope = MainScope()
+    val contents by lazy { library.contents().map { all -> all.associateBy(Content::list) }.shared() }
+
+    /** The last used first. */
+    val own by lazy { library.own().map { all -> all.filter { it.id != Shelf.Saved.name } }.shared() }
+
+    /** The video the sheet "Save to" is open for. */
+    var asked by mutableStateOf<Listed?>(null)
+        private set
+
+    private fun <T> Flow<T>.shared() = stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun write(change: Library.() -> Unit) {
+        scope.launch(storage) { library.change() }
+    }
+
+    fun ask(id: String, video: () -> Kept) {
+        forgetAsked()
+        asked = Listed(library, scope, id, video)
+    }
+
+    fun forgetAsked() {
+        asked?.forget()
+        asked = null
+    }
+
+    /** With the video of [listed] in it. */
+    fun create(name: String, listed: Listed? = null) {
+        val list = OwnList(UUID.randomUUID().toString(), name, System.currentTimeMillis())
+        write { put(list) }
+        listed?.run { change(lists.orEmpty() + list.id) }
+    }
+
+    /** What a swipe to the left offers on every video. */
+    fun actions(id: String, video: () -> Kept) = listOf(
+        SwipeAction(R.string.saved, {
+            val lists by remember(id) { library.lists(id) }.collectAsState(emptyList())
+            if (Shelf.Saved.name in lists) R.drawable.ic_saved else R.drawable.ic_save
+        }) {
+            val kept = video()
+            write { toggle(kept, Shelf.Saved.name, System.currentTimeMillis()) }
+        },
+        SwipeAction(R.string.list, { R.drawable.ic_folder }) { ask(id, video) },
+    )
+}
+
 /** A video and the lists it is on. They change at the tap and are stored after it. */
-class Listed(private val library: Library, private val scope: CoroutineScope, val id: String, private val video: () -> Kept) {
+class Listed(private val library: Library, private val scope: CoroutineScope, val id: String, val video: () -> Kept) {
     /** Unknown until storage has answered. */
     var lists by mutableStateOf<Set<String>?>(null)
         private set

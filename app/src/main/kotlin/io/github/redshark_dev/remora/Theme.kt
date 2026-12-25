@@ -66,6 +66,7 @@ val textType = type(14, 20)
 val metaType = type(14, 18)
 val buttonType = type(14, 18, FontWeight.SemiBold)
 val timeType = type(13, 18, FontWeight.SemiBold)
+val labelType = type(12, 16)
 
 /** Digits of equal width. Android measures such text without its cache, so it has no place in a list of videos. */
 const val DIGITS = "tnum"

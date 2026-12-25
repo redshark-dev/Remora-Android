@@ -1,0 +1,172 @@
+package io.github.redshark_dev.remora
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/** Turns the pill of a bar into the field for the name of a new list. */
+class NewList(private val create: (name: String) -> Unit) {
+    var naming by mutableStateOf(false)
+        private set
+    val name = TextFieldState()
+
+    fun start() {
+        name.clearText()
+        naming = true
+    }
+
+    fun cancel() {
+        naming = false
+    }
+
+    fun done() {
+        val name = name.text.trim().toString()
+        if (name.isNotEmpty()) create(name)
+        naming = false
+    }
+}
+
+/** Shows [pill] unless a list is being named. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Naming(new: NewList, colours: Colours, pill: @Composable () -> Unit) {
+    val keyboard = WindowInsets.isImeVisible
+    var typed by remember { mutableStateOf(false) }
+    // Back closes the keyboard and never arrives here.
+    LaunchedEffect(new.naming, keyboard) {
+        if (typed && !keyboard) new.cancel()
+        typed = new.naming && keyboard
+    }
+    Crossfade(new.naming, animationSpec = tween(150)) { naming ->
+        if (naming) SearchField(new.name, colours, {}, start = true, name = true, submit = new::done) else pill()
+    }
+}
+
+/** Adds a video to lists and takes it out again. The bar makes a new one. */
+@Composable
+fun BoxScope.SaveTo(mine: MyLists, asked: Listed, colours: Colours, bottom: Dp, scrim: Boolean, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
+    val sheet = remember(asked) { Sheet(scope) }
+    val new = remember(asked) { NewList { mine.create(it, asked) } }
+    LaunchedEffect(sheet) {
+        sheet.show()
+        snapshotFlow { sheet.visible }.first { !it }
+        mine.forgetAsked()
+    }
+    BackHandler(sheet.open, sheet::close)
+    BackHandler(new.naming, new::cancel)
+    val own = mine.own.collectAsState().value ?: return
+    val contents by mine.contents.collectAsState()
+    // Adding to a list makes it the last used, but nothing moves under the finger.
+    val order = remember(asked) { own.map { it.id } }
+    val lists = own.sortedBy { order.indexOf(it.id) }
+    val edge = max(bottom, WindowInsets.ime.asPaddingValues().calculateBottomPadding())
+    if (scrim) Scrim(sheet)
+    SheetFrame(sheet, stringResource(R.string.save_to), modifier, colours, {
+        Bar(
+            colours,
+            if (new.naming) R.drawable.ic_check else R.drawable.ic_down,
+            if (new.naming) R.string.create else R.string.close,
+            { if (new.naming) new.done() else sheet.close() },
+            Modifier.padding(bottom = edge),
+        ) {
+            Naming(new, colours) {
+                Row(
+                    Modifier.clickable(role = Role.Button, onClick = new::start).fillMaxSize(),
+                    Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    Alignment.CenterVertically,
+                ) {
+                    Icon(R.drawable.ic_plus, null, colours.text)
+                    BasicText(stringResource(R.string.new_list), style = bodyType.copy(colours.text, fontWeight = titleType.fontWeight))
+                }
+            }
+        }
+    }) {
+        BasicText(stringResource(R.string.save_to), Modifier.padding(16.dp, 12.dp), titleType.copy(colours.text))
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = edge + underBar())) {
+            item { Choice(asked, Shelf.Saved.name, stringResource(R.string.saved), contents?.get(Shelf.Saved.name), colours, R.drawable.ic_save) }
+            items(lists, { it.id }) { Choice(asked, it.id, it.name, contents?.get(it.id), colours) }
+        }
+    }
+}
+
+@Composable
+private fun Choice(asked: Listed, id: String, name: String, content: Content?, colours: Colours, icon: Int? = null) {
+    val on = id in asked.lists.orEmpty()
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val hop = remember { Animatable(0f) }
+    Row(
+        Modifier.selectable(on, enabled = asked.lists != null, role = Role.Checkbox) {
+            haptics.performHapticFeedback(if (on) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
+            val lists = asked.lists.orEmpty()
+            asked.change(if (on) lists - id else lists + id)
+            if (!on) scope.launch { hop.hop() }
+        }.fillMaxWidth().padding(16.dp, 8.dp, 4.dp, 8.dp),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(100.dp).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)).ground { colours.fill }, Alignment.Center) {
+            if (icon != null) Icon(icon, null, colours.text)
+            else AsyncImage(content?.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Column(Modifier.weight(1f)) {
+            BasicText(name, style = bodyType.copy(colours.text, fontWeight = titleType.fontWeight), overflow = TextOverflow.Ellipsis, maxLines = 1)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BasicText("%,d".format(content?.count ?: 0), style = metaType.copy(colours.secondary), maxLines = 1)
+                if (content != null && content.seconds > 0) BasicText(duration(content.seconds), style = metaType.copy(colours.secondary), maxLines = 1)
+            }
+        }
+        Box(Modifier.size(48.dp), Alignment.Center) { Added(on, hop, colours) }
+    }
+}
