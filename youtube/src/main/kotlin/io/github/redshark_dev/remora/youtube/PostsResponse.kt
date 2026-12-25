@@ -57,7 +57,7 @@ internal fun postsIn(response: String): Batch<Post> {
     return Batch(posts.toList(), answer.next)
 }
 
-private fun passagesIn(text: JsonElement?) = (text?.get("runs") as? JsonArray).orEmpty().map { run ->
+private fun passagesIn(text: JsonElement?) = ((text as? JsonObject)?.get("runs") as? JsonArray).orEmpty().map { run ->
     Passage(
         run.text("text").orEmpty(),
         run.find("urlEndpoint")?.text("url")?.let(::withoutRedirect),
