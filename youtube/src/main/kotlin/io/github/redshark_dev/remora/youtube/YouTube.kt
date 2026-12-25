@@ -15,7 +15,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
-class Unplayable(reason: String) : Exception(reason)
+open class Unplayable(reason: String) : Exception(reason)
+
+/** Besides videos that need an account, a bot check that comes at random and is gone on the next request. */
+internal class SignInRequired(reason: String) : Unplayable(reason)
 
 /** Reached, but without the answer asked for. */
 class Refused(reason: String) : IOException(reason)
@@ -53,7 +56,13 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
         visitor = null
     }
 
-    fun video(id: String) = videoIn(
+    fun video(id: String) = try {
+        askForVideo(id)
+    } catch (_: SignInRequired) {
+        askForVideo(id)
+    }
+
+    private fun askForVideo(id: String) = videoIn(
         post("player", visitor()) {
             put("videoId", id)
             put("contentCheckOk", true)

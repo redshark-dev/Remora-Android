@@ -109,6 +109,7 @@ Offer the fix upstream as well, so the copy can go again.
 - When YouTube closes the visionOS client, the way out is SABR with BotGuard tokens and signatures, as Flow does it.
 - Stream URLs are bound to the IP address that asked for them. Player and API requests have to leave through the same network.
 - YouTube can answer 403 in the middle of a video. About 1 in 4 new visitor IDs (12 of 44 in December 2026) gets only the beginning of every stream, for new URLs too and also later. So only another visitor ID helps, and that one can be refused as well.
+- YouTube can answer the first request for a video after a cold start with "Sign in to confirm you’re not a bot" (7 of 18 on the emulator, 0 of 18 on a Galaxy A71, December 2026). This does not stick to the visitor ID: the next request with the same one was always served, also 0.1 s later. A new ID would only risk the 403 above.
 - The assigned stream server is sometimes unreachable. All servers of a video are asked at once and the first to answer takes its place, because waiting for the dead one costs 3 s per start. The player prepares meanwhile; only its first request waits for the answer.
 - Android raises the CPU clock while an activity launches, but not for a tap inside the app. The same code takes about twice as long from the search results as from a link, so measure both.
 - YouTube repeats videos across result pages. A lazy list crashes on 2 equal keys, so repeated ones are dropped.
