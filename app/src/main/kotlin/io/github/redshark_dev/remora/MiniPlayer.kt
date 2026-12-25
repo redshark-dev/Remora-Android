@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -19,7 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,22 +96,19 @@ class Mini(private val playback: Playback, private val scope: CoroutineScope, pr
 fun Modifier.showWhile(show: () -> Boolean) = graphicsLayer { translationX = if (show()) 0f else 10_000f }
 
 @Composable
-fun MiniDetails(playback: Playback, running: Boolean, colours: Colours, modifier: Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) {
-        val title = textType.copy(colours.text, fontWeight = FontWeight.SemiBold)
-        BasicText(playback.video?.title.orEmpty(), style = title, overflow = TextOverflow.Ellipsis, maxLines = 1)
-        BasicText(playback.video?.author.orEmpty(), style = timeType.copy(colours.secondary, fontWeight = FontWeight.Normal), overflow = TextOverflow.Ellipsis, maxLines = 1)
+fun MiniDetails(playback: Playback, running: Boolean, colours: Colours, modifier: Modifier) {
+    val close = CustomAccessibilityAction(stringResource(R.string.close)) { playback.close(); true }
+    Row(modifier.semantics { customActions = listOf(close) }, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            val title = textType.copy(colours.text, fontWeight = FontWeight.SemiBold)
+            BasicText(playback.video?.title.orEmpty(), style = title, overflow = TextOverflow.Ellipsis, maxLines = 1)
+            BasicText(playback.video?.author.orEmpty(), style = timeType.copy(colours.secondary, fontWeight = FontWeight.Normal), overflow = TextOverflow.Ellipsis, maxLines = 1)
+        }
+        val (icon, label, press) = when {
+            playback.error != null -> Triple(R.drawable.ic_retry_small, R.string.try_again, playback::retry)
+            running -> Triple(R.drawable.ic_pause_small, R.string.pause, playback::toggle)
+            else -> Triple(R.drawable.ic_play_small, R.string.play, playback::toggle)
+        }
+        Box(Modifier.clickable(role = Role.Button) { press() }.size(48.dp), Alignment.Center) { Icon(icon, stringResource(label), colours.text) }
     }
-    @Composable
-    fun Button(icon: Int, label: Int, press: () -> Unit, modifier: Modifier = Modifier) = Box(modifier.clickable(role = Role.Button, onClick = press).size(48.dp), Alignment.Center) {
-        Icon(icon, stringResource(label), colours.text)
-    }
-    // Above the cross of the search field.
-    val apart = Modifier.padding(end = 16.dp)
-    when {
-        playback.error != null -> Button(R.drawable.ic_retry_small, R.string.try_again, playback::retry, apart)
-        running -> Button(R.drawable.ic_pause_small, R.string.pause, playback::toggle, apart)
-        else -> Button(R.drawable.ic_play_small, R.string.play, playback::toggle, apart)
-    }
-    Button(R.drawable.ic_close, R.string.close, playback::close)
 }
