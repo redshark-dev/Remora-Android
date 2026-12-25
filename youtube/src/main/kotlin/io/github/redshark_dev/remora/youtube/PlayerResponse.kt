@@ -22,7 +22,8 @@ internal fun videoIn(response: String, firstToAnswer: (List<String>) -> Future<S
     val player = json.decodeFromString<PlayerResponse>(response)
     val details = player.videoDetails
     if (player.playabilityStatus.status != "OK" || details == null) {
-        throw Unplayable(player.playabilityStatus.reason ?: "This video is unavailable")
+        val reason = player.playabilityStatus.reason ?: "This video is unavailable"
+        throw if (player.playabilityStatus.status == "LOGIN_REQUIRED") SignInRequired(reason) else Unplayable(reason)
     }
     if (details.isLive) throw Unplayable("Live streams do not play yet")
     val formats = player.streamingData?.adaptiveFormats.orEmpty().filter {
