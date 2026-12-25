@@ -59,6 +59,16 @@ class QueueTest {
     }
 
     @Test
+    fun `a video that only stands ready waits on when another one is started`() {
+        val ready = list.stored().queue(0)
+        assertEquals("a b cd", ready.shown())
+        assertEquals("a x bcd", ready.playOne(videos("x").single(), 0).shown())
+        assertEquals("a d bc", ready.jump(ready.key("d"), 0).shown())
+        val byHand = Queue().last(videos("abc"), 0).stored().queue(0)
+        assertEquals("a x bc", byHand.play(videos("x"), 0).shown())
+    }
+
+    @Test
     fun `moves a waiting video`() {
         assertEquals(" a dbc", list.move(list.key("d"), list.key("b")).shown())
         assertEquals(" a cdb", list.move(list.key("b"), list.key("d")).shown())

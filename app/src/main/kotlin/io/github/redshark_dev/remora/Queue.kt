@@ -62,13 +62,13 @@ data class Queue(
     /** What was left of the list before leaves, what was queued by hand goes below the new one. */
     fun play(list: List<Kept>, now: Long): Queue {
         val new = entries(list, now, false)
-        val (byHand, rest) = coming.partition(Queued::byHand)
-        val left = leave(now)
+        val left = close(now)
+        val (byHand, rest) = left.coming.partition(Queued::byHand)
         val earlier = left.earlier + rest.map { it.copy(since = now) }
         return left.copy(earlier = earlier.map { it.copy(round = false) }, gone = emptySet()).start(new.first(), new.drop(1) + byHand)
     }
 
-    fun playOne(video: Kept, now: Long) = leave(now).start(entries(listOf(video), now, true).single(), waiting)
+    fun playOne(video: Kept, now: Long) = with(close(now)) { start(entries(listOf(video), now, true).single(), waiting) }
 
     /** More of the list that plays, as it loads. */
     fun append(videos: List<Kept>, now: Long): Queue {
@@ -94,7 +94,7 @@ data class Queue(
 
     fun jump(key: Long, now: Long): Queue? {
         val to = (waiting + earlier).find { it.key == key } ?: return null
-        return copy(earlier = earlier - to).leave(now).start(to, waiting - to)
+        return with(copy(earlier = earlier - to).close(now)) { start(to, waiting - to) }
     }
 
     fun move(key: Long, to: Long): Queue {
@@ -123,7 +123,7 @@ data class Queue(
                 waiting = waiting.filter { it.since > now - TimeUnit.DAYS.toMillis(7) },
             )
         }
-        return kept.copy(current = kept.waiting.firstOrNull(), waiting = kept.waiting.drop(1))
+        return kept.copy(current = kept.waiting.firstOrNull()?.copy(played = false), waiting = kept.waiting.drop(1))
     }
 
     fun stored() = (earlier.map { it.copy(earlier = true) } + listOfNotNull(current?.copy(earlier = current.played)) + coming.map { it.copy(earlier = false) })

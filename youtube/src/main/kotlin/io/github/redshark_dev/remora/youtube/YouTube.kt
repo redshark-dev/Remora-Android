@@ -15,7 +15,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
-class Unplayable(reason: String) : Exception(reason)
+/** [passing] if it says nothing about the video, so another one would fare no better. */
+class Unplayable(reason: String, val passing: Boolean = false) : Exception(reason)
 
 /** Reached, but without the answer asked for. */
 class Refused(reason: String) : IOException(reason)

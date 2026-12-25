@@ -174,7 +174,7 @@ class Playback(private val app: Remora) : Player.Listener {
         scope.launch(Dispatchers.Main.immediate) {
             val stored = withContext(storage) { app.storage.queue().all() }.queue(now())
             val opened = queue.current
-            change(if (opened == null) stored else stored.close(now()).playOne(opened.kept(), now()))
+            change(if (opened == null) stored else stored.playOne(opened.kept(), now()))
             if (opened == null && stored.current != null) {
                 mini = true
                 standing = true
@@ -417,9 +417,9 @@ class Playback(private val app: Remora) : Player.Listener {
                 show(id, loaded)
                 prepareNext()
             } catch (e: Unplayable) {
-                skip(Message(e.message!!))
+                if (e.passing) fail(Message(e.message!!)) else skip(Message(e.message!!))
             } catch (_: Refused) {
-                skip(Message(app.getString(R.string.playback_failed)))
+                fail(Message(app.getString(R.string.playback_failed)))
             } catch (_: IOException) {
                 offline = true
                 error = Message(app.getString(R.string.no_connection))
@@ -453,14 +453,16 @@ class Playback(private val app: Remora) : Player.Listener {
 
     /** Goes on after a video that cannot play. The second in a row stays with its [reason]. */
     private fun skip(reason: Message) {
-        offline = false
         val next = if (skipped) null else queue.advance(now(), played = false)
-        if (next == null || next.current?.video == id) {
-            error = reason
-            return
-        }
+        if (next == null || next.current?.video == id) return fail(reason)
+        offline = false
         message.value = Message(app.getString(R.string.passed_over, reason.text))
         play(next, skipping = true)
+    }
+
+    private fun fail(reason: Message) {
+        offline = false
+        error = reason
     }
 
     /** Puts the start of the next video into the player shortly before the end of this one. */
@@ -482,6 +484,7 @@ class Playback(private val app: Remora) : Player.Listener {
                 player.addMediaSource(source)
             } catch (_: IOException) {
                 // Its turn asks again and reports the error.
+            } catch (_: Unplayable) {
             }
         }
     }
