@@ -254,8 +254,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                             translationY = moved.top
                         }
                         if (!fullscreen.moving && (mini.large || mini.small)) bounds = to.toAndroidRectF().toRect()
-                        placed.placeWithLayer(0, 0) {
-                            if (!mini.small) return@placeWithLayer
+                        if (!mini.small) placed.place(0, 0) else placed.placeWithLayer(0, 0) {
                             transformOrigin = TransformOrigin(0f, 0f)
                             scaleX = to.width / full.width
                             scaleY = to.height / full.height
