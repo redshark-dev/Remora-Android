@@ -157,8 +157,11 @@ fun ChannelPage(
                                     }
                                 } else if (categories != null) {
                                     Tabs(channel.pager, categories.map { it.tab }, colours) {
-                                        if (it == channel.pager.targetPage) scope.launch { fold.open() }
-                                        scope.launch { channel.pager.choose(it, channel.list(channel.category(it))) }
+                                        val choose = suspend { channel.pager.choose(it, channel.list(channel.category(it))) }
+                                        if (it == channel.pager.targetPage) {
+                                            scope.launch { fold.open() }
+                                            scope.launch { choose() }
+                                        } else scope.launch { fold.turn(it, choose) }
                                     }
                                 }
                             }

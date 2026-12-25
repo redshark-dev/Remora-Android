@@ -1,14 +1,19 @@
 package io.github.redshark_dev.remora
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource.Companion.UserInput
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -39,6 +44,30 @@ class FoldTest {
         assertEquals(140f, fold.folded)
         assertEquals(30f, fold.drag(30f))
         assertEquals(110f, fold.folded)
+    }
+
+    @Test
+    fun `a chosen page folds and unfolds without the pages in between`() = runBlocking {
+        val fold = fold(Sheet(TestScope(), opened = true, whole = true))
+        fold.drag(-140f)
+        val clock = BroadcastFrameClock()
+        val seen = mutableListOf(fold.folded)
+        val slid = Job()
+        val turning = launch(clock + Dispatchers.Unconfined) {
+            fold.turn(1) {
+                channel.pager.requestScrollToPage(1)
+                seen += fold.folded
+                slid.join()
+            }
+        }
+        for (frame in 0..120) {
+            clock.sendFrame(frame * 16_000_000L)
+            seen += fold.folded
+        }
+        slid.complete()
+        turning.join()
+        assertEquals(listOf(140f, 140f, 0f), listOf(seen[0], seen[1], fold.folded))
+        assertTrue(seen.zipWithNext().all { (a, b) -> a - b < 40 }, "$seen")
     }
 
     @Test

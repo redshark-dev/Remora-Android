@@ -1,22 +1,32 @@
 package io.github.redshark_dev.remora
 
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.util.lerp
 import kotlin.math.floor
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /** Folds the banner and then the line away before the rows scroll, and out again once they are back at the start. Every list has its own state. */
 class Fold(private val channel: OpenChannel, private val sheet: Sheet, private val list: Sheet, private val info: Sheet, private val text: ScrollState) : NestedScrollConnection {
     var banner = 0f
     var line by mutableFloatStateOf(0f)
     private val most get() = banner * sheet.full + line
+
+    private var turn by mutableStateOf<Turn?>(null)
+
+    private class Turn(val from: Float, val to: Int) {
+        var share by mutableFloatStateOf(0f)
+    }
 
     /** What a finger scrolls. */
     val front: ScrollableState
@@ -27,7 +37,8 @@ class Fold(private val channel: OpenChannel, private val sheet: Sheet, private v
         get() {
             val place = channel.pager.currentPage + channel.pager.currentPageOffsetFraction
             val page = floor(place)
-            val pages = lerp(at(page(page.toInt())) ?: 0f, at(page(page.toInt() + 1)) ?: 0f, place - page)
+            val pages = turn?.run { lerp(from, at(page(to)) ?: 0f, share) }
+                ?: lerp(at(page(page.toInt())) ?: 0f, at(page(page.toInt() + 1)) ?: 0f, place - page)
             val lists = lerp(channel.openList?.let { at(it.state) } ?: pages, pages, list.hidden.coerceAtLeast(0f))
             return lerp(at(text) ?: lists, lists, info.hidden.coerceAtLeast(0f))
         }
@@ -41,6 +52,20 @@ class Fold(private val channel: OpenChannel, private val sheet: Sheet, private v
     suspend fun open() {
         val list = front
         animate(folded, 0f) { it, _ -> channel.fold(list, it) }
+    }
+
+    /** Goes straight over to a chosen page while [slide] brings it in: the pager leaves out pages in between, and they may be folded otherwise. */
+    suspend fun turn(page: Int, slide: suspend () -> Unit) {
+        val mine = Turn(folded, page)
+        turn = mine
+        try {
+            coroutineScope {
+                launch { animate(0f, 1f, animationSpec = spring(stiffness = 500f)) { it, _ -> mine.share = it } }
+                slide()
+            }
+        } finally {
+            if (turn === mine) turn = null
+        }
     }
 
     private fun move(by: Float): Offset {
