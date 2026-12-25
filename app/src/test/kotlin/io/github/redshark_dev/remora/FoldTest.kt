@@ -94,4 +94,16 @@ class FoldTest {
         sheet.drag(-50f)
         assertEquals(140f, fold.folded)
     }
+
+    @Test
+    fun `a sheet on its way takes the whole drag, so nothing folds`() {
+        val sheet = Sheet(TestScope(), opened = true).apply { extent = 1691 }
+        val fold = fold(sheet)
+        sheet.drag(300f)
+        repeat(20) {
+            val drag = Offset(0f, -7.3f)
+            fold.onPreScroll(drag - sheet.onPreScroll(drag, UserInput), UserInput)
+        }
+        assertEquals(40f, fold.lineShown)
+    }
 }

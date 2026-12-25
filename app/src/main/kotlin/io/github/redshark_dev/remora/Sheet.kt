@@ -108,8 +108,10 @@ class Sheet(private val scope: CoroutineScope, opened: Boolean = false, whole: B
     fun drag(by: Float): Float {
         settling?.cancel()
         val before = hidden
-        hidden = (before + by / extent).coerceIn(top, 1f)
-        return (hidden - before) * extent
+        val after = before + by / extent
+        hidden = after.coerceIn(top, 1f)
+        // Worked out from the places, it would be off by a rounding error, and what lies inside would move by that.
+        return if (hidden == after) by else (hidden - before) * extent
     }
 
     fun release(velocity: Float) {
