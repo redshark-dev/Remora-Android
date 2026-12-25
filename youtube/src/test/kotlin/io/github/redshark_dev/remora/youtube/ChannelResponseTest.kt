@@ -24,7 +24,7 @@ class ChannelResponseTest {
             "image":{"decoratedAvatarViewModel":{"avatar":{"avatarViewModel":{"image":{"sources":[{"url":"https://yt3/x=s72-c","width":72}]}}}}},
             "metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"@name"}}]},
             {"metadataParts":[{"text":{"content":"17.3M subscribers"}},{"text":{"content":"1.7K videos"}}]}]}},
-            "description":{"descriptionPreviewViewModel":{"rendererContext":{"commandContext":{"onTap":{"innertubeCommand":${more("info")}}}}}}}}}},
+            "description":{"descriptionPreviewViewModel":{"description":{"content":"The start of the text "},"rendererContext":{"commandContext":{"onTap":{"innertubeCommand":${more("info")}}}}}}}}}},
             "contents":{"twoColumnBrowseResultsRenderer":{"tabs":[${tabs.joinToString("") { """{"tabRenderer":{"title":"$it"}},""" }}
             {"tabRenderer":{"title":"Home","content":{"richGridRenderer":{"header":{"chipBarViewModel":{"chips":[$chips]}},
             "contents":[${video("a", "13:47", "83K views", "8 days ago")},${video("b", "1:00", "1 day ago", members = true)},${more("next")}]}}}},{}]}}}""",
@@ -36,7 +36,7 @@ class ChannelResponseTest {
         assertEquals("https://yt3/x=s176-c", page.picture)
         assertEquals("https://yt3/b=w1060", page.banner)
         assertEquals("17.3M subscribers", page.subscribers)
-        assertEquals("info", page.info)
+        assertEquals(listOf("The start of the text", "info"), listOf(page.line, page.info))
         val video = page.videos.items.single()
         assertEquals(listOf("a", "Title a", "8 days ago", "13:47", "small"), listOf(video.id, video.title, video.age, video.length, video.thumbnail))
         assertEquals("next", page.videos.next)

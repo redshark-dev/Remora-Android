@@ -1,11 +1,13 @@
 package io.github.redshark_dev.remora
 
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.redshark_dev.remora.youtube.Batch
@@ -50,6 +52,8 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
         private set
     var infoFailure by mutableStateOf<Int?>(null)
         private set
+    var line by mutableStateOf<String?>(null)
+        private set
     private val shown = mutableSetOf<Inner>()
     private var token by mutableStateOf<String?>(null)
     val hasInfo get() = token != null
@@ -58,6 +62,9 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
     /** Only those the channel has, `null` until that is known. */
     var categories by mutableStateOf<List<Category>?>(null)
         private set
+
+    /** Asked for the first time, or again after an error. */
+    val waiting get() = categories == null && videos.rest !is Feed.Rest.Failed
     val pager = PagerState { categories.orEmpty().size.coerceAtLeast(1) }
     var orders by mutableStateOf(emptyList<Order>())
         private set
@@ -90,6 +97,9 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
     val query = TextFieldState()
     private var found by mutableStateOf<Feed<SearchResult>?>(null)
     private val foundList = LazyGridState()
+
+    /** How much of what is above it each list has folded away. */
+    private val folds = mutableStateMapOf<ScrollableState, Float>()
     private val foundShorts by derivedStateOf { shorts.items.matching { it.title } }
     val foundLists by derivedStateOf { sections.flatMap { it.lists.items }.distinctBy { it.id }.matching { it.title } }
     val foundPosts by derivedStateOf { posts.items.matching { post -> post.text.joinToString("") { it.text } } }
@@ -111,12 +121,20 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
 
     fun shown(category: Category) = if (category == Category.Shorts) foundShorts else feed(category).items
 
-    fun list(category: Category) = when {
-        searched(category) -> foundList
-        category == Category.Videos -> videoList
-        category == Category.Shorts -> shortList
-        category == Category.Lists -> sectionList
-        else -> postList
+    fun list(category: Category) = if (searched(category)) foundList else ownList(category)
+
+    /** `null` for one that was never scrolled. The results of a search take over what the list had. */
+    fun folded(list: ScrollableState): Float? = folds[list] ?: if (list === foundList) folds[ownList(category(pager.currentPage))] else null
+
+    fun fold(list: ScrollableState, by: Float) {
+        folds[list] = by
+    }
+
+    private fun ownList(category: Category) = when (category) {
+        Category.Videos -> videoList
+        Category.Shorts -> shortList
+        Category.Lists -> sectionList
+        Category.Posts -> postList
     }
 
     fun loadShorts() {
@@ -173,6 +191,7 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
         searching = false
         query.clearText()
         found = null
+        folds -= foundList
     }
 
     fun shows(inner: Inner) = inner in shown
@@ -211,6 +230,7 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
         banner = page.banner
         subscribers = page.subscribers ?: subscribers
         token = page.info
+        line = page.line.takeIf { token != null }
         orders = page.orders
         order = page.orders.firstOrNull()
         sections = page.lists.map { Section(it, Feed(scope, R.string.loading_failed, youtube::moreLists)) }

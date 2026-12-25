@@ -5,7 +5,6 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -18,8 +17,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -51,7 +49,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -61,13 +58,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -111,15 +105,9 @@ fun ChannelPage(
     val details = innerPage(channel, Inner.Info)
     val list = innerPage(channel, Inner.List)
     val text = rememberScrollState()
-    val fold = remember(channel) { Fold(sheet) }
+    val fold = remember(channel) { Fold(channel, sheet, list, details, text) }
     val scrolled by remember(channel) {
-        derivedStateOf {
-            when {
-                details.open -> text.value > 0
-                list.open -> channel.openList?.state?.scrolled == true
-                else -> channel.list(channel.category(channel.pager.currentPage)).scrolled
-            }
-        }
+        derivedStateOf { fold.front.canScrollBackward || !(list.open || details.open) && fold.line > 0 && fold.lineShown < fold.line }
     }
     LaunchedEffect(channel) { snapshotFlow { channel.query.text.toString() }.drop(1).collect { channel.typed() } }
     SheetFrame(sheet, channel.name, modifier, colours, above = above, status = status) {
@@ -128,8 +116,8 @@ fun ChannelPage(
             channel.endSearch()
         }
         BackHandler(sheet.open && (channel.searching || channel.query.text.isNotEmpty()), ::endSearch)
-        BackHandler(sheet.open && details.open, details::close)
         BackHandler(sheet.open && list.open, list::close)
+        BackHandler(sheet.open && details.open, details::close)
         fun play(video: String) {
             focus.clearFocus()
             open(video)
@@ -139,7 +127,7 @@ fun ChannelPage(
             list.show()
         }
         Box(Modifier.fillMaxSize()) {
-            fun inner() = listOf(list, details).find { it.open }
+            fun inner() = listOf(details, list).find { it.open }
             // The list stays built, or the way back to it would stutter.
             // A swipe too many would count as a tap on a video, so it is taken here and at most leads back.
             Column(
@@ -149,7 +137,8 @@ fun ChannelPage(
                 Banner(channel, sheet, fold, colours, pull)
                 Box(Modifier.nestedScroll(fold)) {
                     Box(Modifier.shade(colours, 8.dp).below(details, list)) {
-                        HorizontalPager(channel.pager, Modifier.fillMaxSize(), userScrollEnabled = !channel.searching) { page ->
+                        Line(channel, fold, colours, pull, details::show)
+                        HorizontalPager(channel.pager, Modifier.fillMaxSize().offset { IntOffset(0, fold.lineShown.roundToInt()) }, userScrollEnabled = !channel.searching) { page ->
                             val end = edge + UNDER_BAR
                             when (val category = channel.category(page)) {
                                 Category.Videos, Category.Shorts -> Videos(channel, category, colours, end, ::play)
@@ -174,18 +163,22 @@ fun ChannelPage(
                                 }
                             }
                         }
-                        Bar(
-                            colours,
-                            R.drawable.ic_close,
-                            R.string.close,
-                            ::endSearch.takeIf { channel.searching },
-                            Modifier.padding(bottom = edge),
-                            channel::startSearch.takeUnless { field || categories?.isEmpty() == true },
-                            pill.takeUnless { categories?.isEmpty() == true },
-                        )
+                        androidx.compose.animation.AnimatedVisibility(!categories.isNullOrEmpty(), Modifier.align(Alignment.BottomCenter), fadeIn(tween(150)), fadeOut(tween(150))) {
+                            Box {
+                                Bar(
+                                    colours,
+                                    R.drawable.ic_close,
+                                    R.string.close,
+                                    ::endSearch.takeIf { channel.searching },
+                                    Modifier.padding(bottom = edge),
+                                    channel::startSearch.takeUnless { field },
+                                    pill,
+                                )
+                            }
+                        }
                     }
-                    InnerPage(details, colours) { Info(channel, text, colours, bottom + 16.dp) }
                     channel.openList?.let { InnerPage(list, colours) { OneList(it, colours, bottom + 16.dp, ::play) } }
+                    InnerPage(details, colours) { Info(channel, text, colours, bottom + 16.dp) }
                     Head(channel, subscribed, subscribe, scrolled, colours, pull, details::show)
                 }
             }
@@ -236,37 +229,17 @@ private fun Modifier.below(vararg pages: Sheet) = layout { measurable, constrain
     }
 }
 
-/** Folds the banner away before the rows scroll, and out again once they are back at the start. */
-private class Fold(private val sheet: Sheet) : NestedScrollConnection {
-    var folded by mutableFloatStateOf(0f)
-        private set
-    var height = 0f
-
-    suspend fun open() = animate(folded, 0f) { it, _ -> folded = it }
-
-    private fun move(by: Float): Offset {
-        if (sheet.full < 1) return Offset.Zero
-        val before = folded
-        folded = (before - by).coerceIn(0f, height)
-        return Offset(0f, before - folded)
-    }
-
-    override fun onPreScroll(available: Offset, source: NestedScrollSource) = if (available.y < 0) move(available.y) else Offset.Zero
-
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = if (available.y > 0) move(available.y) else Offset.Zero
-}
-
 /** Grows with the sheet, only the full page shows all of it. Its place is held until it is known whether there is one. */
 @Composable
 private fun Banner(channel: OpenChannel, sheet: Sheet, fold: Fold, colours: Colours, modifier: Modifier) {
-    val there = animateFloatAsState(if (channel.banner == null && channel.categories != null) 0f else 1f, spring(stiffness = 400f))
+    val there = animateFloatAsState(if (channel.banner == null && !channel.waiting) 0f else 1f, spring(stiffness = 400f))
     AsyncImage(
         channel.banner,
         null,
         modifier.clipToBounds().layout { measurable, constraints ->
             val placed = measurable.measure(constraints)
-            fold.height = placed.height * there.value
-            val height = (fold.height * sheet.full - fold.folded).roundToInt().coerceAtLeast(0)
+            fold.banner = placed.height * there.value
+            val height = (fold.banner * sheet.full - fold.folded).roundToInt().coerceAtLeast(0)
             layout(placed.width, height) { placed.placeWithLayer(0, height - placed.height) { alpha = height.toFloat() / placed.height } }
         }.padding(16.dp, 8.dp, 16.dp, 0.dp).fillMaxWidth().aspectRatio(6f).clip(RoundedCornerShape(12.dp)).background(colours.fill),
         contentScale = ContentScale.Crop,
@@ -288,7 +261,7 @@ private fun Head(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean
             Picture(channel.name, channel.picture, 52.dp, colours)
             Column {
                 BasicText(channel.name, style = titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
-                BasicText(channel.subscribers.orEmpty(), style = metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
+                if (channel.subscribers != null || channel.waiting) BasicText(channel.subscribers.orEmpty(), style = metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
             }
         }
         if (subscribed != null) {
@@ -298,6 +271,30 @@ private fun Head(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean
             }
         }
     }
+
+/** The start of the text of the channel. Folds away behind the head. */
+@Composable
+private fun Line(channel: OpenChannel, fold: Fold, colours: Colours, modifier: Modifier, details: () -> Unit) = Box(
+    modifier.layout { measurable, constraints ->
+        val placed = measurable.measure(constraints)
+        fold.line = placed.height.toFloat()
+        layout(placed.width, placed.height) {
+            val shown = fold.lineShown
+            if (shown > 0) placed.placeWithLayer(0, (UNDER_ROW - 8.dp).roundToPx() - placed.height + shown.roundToInt()) { alpha = shown / placed.height }
+        }
+    },
+) {
+    if (channel.waiting) Spacer(Modifier.height(40.dp))
+    val line = channel.line ?: return@Box
+    Row(
+        Modifier.clickable(role = Role.Button, onClick = details).fillMaxWidth().height(40.dp).padding(horizontal = 16.dp),
+        Arrangement.spacedBy(8.dp),
+        Alignment.CenterVertically,
+    ) {
+        BasicText(line, Modifier.weight(1f), metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
+        Icon(R.drawable.ic_forward, null, colours.secondary)
+    }
+}
 
 @Composable
 private fun Videos(channel: OpenChannel, category: Category, colours: Colours, end: Dp, open: (String) -> Unit) {

@@ -178,12 +178,12 @@ class OpenChannelTest {
         val youtube = youtube { request ->
             if ("continuation" in request) info.also { asked++ }
             else """{"contents":[{"tabRenderer":{"title":"Videos"}}],"header":{"pageHeaderViewModel":{"description":{"descriptionPreviewViewModel":
-                {"continuationCommand":{"token":"info"}}}}}}"""
+                {"description":{"content":"Start"},"continuationCommand":{"token":"info"}}}}}}"""
         }
         fun settle() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }
         val channel = OpenChannel(youtube, taps, scope, "id", "Name", null)
         settle()
-        assertEquals(listOf(true, 0), listOf(channel.hasInfo, asked))
+        assertEquals(listOf("Start", 0), listOf(channel.line, asked))
         channel.show(Inner.Info, true)
         settle()
         assertEquals(R.string.loading_failed, channel.infoFailure)

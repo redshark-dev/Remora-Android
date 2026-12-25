@@ -156,17 +156,25 @@ private fun Choices(post: Post, chosen: Int?, colours: Colours, open: (String) -
                 Box(Modifier.size(28.dp).background(if (strong) colours.text else colours.chosen, RoundedCornerShape(8.dp)), Alignment.Center) {
                     BasicText("${index + 1}", style = buttonType.copy(if (strong) colours.background else words))
                 }
-                BasicText(choice.text, Modifier.weight(1f), (if (strong) buttonType else textType).copy(words))
-                if (strong) Icon(R.drawable.ic_check, if (solved) stringResource(R.string.right) else null, colours.text)
-                else if (own) Icon(R.drawable.ic_close, stringResource(R.string.wrong), colours.text)
+                BasicText(choice.text, Modifier.weight(1f), textType.copy(words))
+                // Always there, so an answer moves nothing.
+                Box(Modifier.size(24.dp), Alignment.Center) {
+                    if (strong) Icon(R.drawable.ic_check, if (solved) stringResource(R.string.right) else null, colours.text)
+                    else if (own) Icon(R.drawable.ic_close, stringResource(R.string.wrong), colours.text)
+                }
             }
         }
     }
-    post.votes?.let {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(R.drawable.ic_people, null, colours.secondary)
-            BasicText(it, style = metaType.copy(colours.secondary))
-        }
+    var why by rememberSaveable { mutableStateOf(false) }
+    val explained = solved && post.explanation.isNotEmpty()
+    Row(
+        (if (explained) Modifier.clickable { why = !why } else Modifier).fillMaxWidth().height(24.dp),
+        Arrangement.spacedBy(8.dp),
+        Alignment.CenterVertically,
+    ) {
+        Icon(R.drawable.ic_people, null, colours.secondary)
+        BasicText(post.votes.orEmpty(), Modifier.weight(1f), metaType.copy(colours.secondary), maxLines = 1)
+        if (explained) BasicText(stringResource(if (why) R.string.less else R.string.why), style = buttonType.copy(colours.text))
     }
-    if (solved && post.explanation.isNotEmpty()) Words(post.explanation, colours, open)
+    if (explained && why) Words(post.explanation, colours, open)
 }
