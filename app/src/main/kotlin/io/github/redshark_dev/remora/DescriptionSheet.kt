@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora
 
 import android.content.ComponentName
 import android.content.Intent
+import android.icu.text.CompactDecimalFormat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -67,6 +68,7 @@ import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.About
 import io.github.redshark_dev.remora.youtube.Video
 import io.github.redshark_dev.remora.youtube.mayLeadToChannel
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 private val noteStyle = textType.copy(dark.secondary)
@@ -91,7 +93,18 @@ fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, openChannel
         val lines = remember(about) { about?.let { lines(playback, video, it, openChannel, openAddress) }.orEmpty() }
         val logos = remember(about) { about?.description.orEmpty().mapNotNull { it.logo }.distinct().associateWith(::logo) }
         LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, end)) {
-            item { Numbers(about, playback.dislikes) }
+            item {
+                Numbers(
+                    listOfNotNull(
+                        about?.likes?.let { it to stringResource(R.string.likes) },
+                        playback.dislikes?.let { it to stringResource(R.string.dislikes) },
+                        about?.views?.let { it.substringBefore(' ') to it.substringAfter(' ') },
+                        about?.age?.let { it.substringBeforeLast(' ') to it.substringAfterLast(' ') },
+                    ),
+                    onSheet,
+                    Modifier.padding(bottom = 16.dp),
+                )
+            }
             val error = playback.aboutError
             if (about == null && error != null) item {
                 ShowAtTop(error)
@@ -115,23 +128,17 @@ fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, openChannel
         }
     }
 
+fun compact(count: Long): String = CompactDecimalFormat.getInstance(Locale.ENGLISH, CompactDecimalFormat.CompactStyle.SHORT).format(count)
+
 private val apart = object : Arrangement.Horizontal by Arrangement.SpaceBetween {
     override val spacing = 16.dp
 }
 
 @Composable
-private fun Numbers(about: About?, dislikes: String?) = FlowRow(Modifier.fillMaxWidth().padding(bottom = 16.dp), apart, Arrangement.spacedBy(8.dp)) {
-    val likes = stringResource(R.string.likes)
-    val disliked = stringResource(R.string.dislikes)
-    val numbers = listOfNotNull(
-        about?.likes?.let { it to likes },
-        dislikes?.let { it to disliked },
-        about?.views?.let { it.substringBefore(' ') to it.substringAfter(' ') },
-        about?.age?.let { it.substringBeforeLast(' ') to it.substringAfterLast(' ') },
-    )
+fun Numbers(numbers: List<Pair<String, String>>, colours: Colours, modifier: Modifier) = FlowRow(modifier.fillMaxWidth(), apart, Arrangement.spacedBy(8.dp)) {
     for ((number, unit) in numbers) Column(Modifier.semantics(mergeDescendants = true) {}) {
-        BasicText(number, style = buttonStyle)
-        BasicText(unit, style = noteStyle)
+        BasicText(number, style = buttonType.copy(colours.text))
+        BasicText(unit, style = metaType.copy(colours.secondary))
     }
 }
 

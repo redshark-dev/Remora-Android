@@ -16,6 +16,8 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -123,29 +125,25 @@ fun ChannelPage(
             open(video)
         }
         fun show(playlist: Playlist) {
-            focus.clearFocus()
             channel.open(playlist)
             list.show()
         }
         Box(Modifier.fillMaxSize()) {
+            fun inner() = listOf(list, section, details).find { it.open }
             // The list stays built, or the way back to it would stutter.
-            // A swipe too many would count as a tap on a video, so it is taken here and at most leads back from the info.
+            // A swipe too many would count as a tap on a video, so it is taken here and at most leads back.
             Column(
-                Modifier.below(section, list).draggable(
-                    rememberDraggableState { if (details.open) details.drag(it) },
-                    Orientation.Horizontal,
-                    onDragStopped = { if (details.open) details.release(it) },
-                ),
+                Modifier.onSizeChanged { details.extent = it.width }.slides { inner() },
             ) {
-                Banner(channel, sheet, fold, colours)
-                Head(channel, subscribed, subscribe, colours)
+                val pull = Modifier.slides { inner() ?: details.takeIf { channel.line != null } }
+                Column(pull) {
+                    Banner(channel, sheet, fold, colours)
+                    Head(channel, subscribed, subscribe, colours)
+                }
                 Box(Modifier.nestedScroll(fold)) {
-                    Box(Modifier.below(details)) {
+                    Box(Modifier.below(details, section, list)) {
                         Column {
-                            Line(channel, colours) {
-                                focus.clearFocus()
-                                details.show()
-                            }
+                            Line(channel, colours, pull, details::show)
                             HorizontalPager(channel.pager, Modifier.fillMaxSize(), userScrollEnabled = !channel.searching) { page ->
                                 val end = edge + UNDER_BAR
                                 when (val category = channel.category(page)) {
@@ -159,9 +157,7 @@ fun ChannelPage(
                             }
                         }
                         val categories = channel.categories
-                        // Posts have no titles to search.
-                        val searchable by remember(channel) { derivedStateOf { channel.category(channel.pager.currentPage) != Category.Posts } }
-                        val field = channel.searching || categories?.size == 1 && searchable
+                        val field = channel.searching || categories?.size == 1
                         val pill = @Composable {
                             Crossfade(field, animationSpec = tween(150)) { field ->
                                 if (field) {
@@ -183,15 +179,15 @@ fun ChannelPage(
                             R.string.close,
                             ::endSearch.takeIf { channel.searching },
                             Modifier.padding(bottom = edge),
-                            channel::startSearch.takeUnless { field || !searchable || categories?.isEmpty() == true },
+                            channel::startSearch.takeUnless { field || categories?.isEmpty() == true },
                             pill.takeUnless { categories?.isEmpty() == true },
                         )
                     }
                     InnerPage(details, colours) { Info(channel, colours, bottom + 16.dp) }
+                    channel.section?.let { InnerPage(section, colours, Modifier.below(list)) { AllLists(it, colours, bottom + 16.dp, ::show) } }
+                    channel.openList?.let { InnerPage(list, colours) { OneList(it, colours, bottom + 16.dp, ::play) } }
                 }
             }
-            channel.section?.let { InnerPage(section, colours, Modifier.below(list)) { AllLists(it, colours, bottom + 16.dp, ::show) } }
-            channel.openList?.let { InnerPage(list, colours) { OneList(it, colours, bottom + 16.dp, ::play) } }
         }
     }
 }
@@ -201,7 +197,11 @@ fun ChannelPage(
 private fun innerPage(channel: OpenChannel, inner: Inner): Sheet {
     val scope = rememberCoroutineScope()
     val page = remember(channel) { Sheet(scope, channel.shows(inner)) }
-    LaunchedEffect(page.open) { channel.show(inner, page.open) }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(page.visible) {
+        channel.show(inner, page.visible)
+        if (page.visible) focus.clearFocus()
+    }
     return page
 }
 
@@ -221,7 +221,7 @@ private fun InnerPage(page: Sheet, colours: Colours, modifier: Modifier = Modifi
             .onSizeChanged { page.extent = it.width }
             .graphicsLayer { translationX = page.hidden * size.width }
             .background(colours.background)
-            .draggable(rememberDraggableState { page.drag(it) }, Orientation.Horizontal, onDragStopped = { page.release(it) }),
+            .slides { page },
     ) { content() }
 }
 
@@ -286,10 +286,10 @@ private fun Head(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean
     }
 
 @Composable
-private fun Line(channel: OpenChannel, colours: Colours, details: () -> Unit) {
+private fun Line(channel: OpenChannel, colours: Colours, modifier: Modifier, details: () -> Unit) {
     val line = channel.line ?: return
     Row(
-        Modifier.clickable(role = Role.Button, onClick = details).fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
+        modifier.clickable(role = Role.Button, onClick = details).fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
         Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
     ) {
@@ -307,10 +307,43 @@ private fun Videos(channel: OpenChannel, category: Category, colours: Colours, e
     val videos = channel.shown(category)
     val searched = channel.searched(category)
     LoadAhead(feed, list) { channel.shown(category).size }
-    Rows(list, end, if (shorts) 104.dp else 328.dp, if (shorts) 8.dp else 16.dp) {
-        if (!shorts && channel.orders.size > 1 && !searched) wide("orders") { Orders(channel, colours) }
+    val orders = @Composable { Orders(channel, colours) }
+    FeedRows(
+        feed,
+        list,
+        colours,
+        end,
+        Missing.Videos.unless(searched),
+        videos.isEmpty(),
+        orders.takeIf { !shorts && channel.orders.size > 1 && !searched },
+        if (shorts) 104.dp else 328.dp,
+        if (shorts) 8.dp else 16.dp,
+    ) {
         items(videos, { it.id }, contentType = { "video" }) { if (shorts) Short(it, colours, open) else CompactVideo(it, colours, open) }
-        wide("rest") { Rest(feed, if (searched) R.string.no_results else R.string.no_videos, colours, Modifier.fillMaxWidth(), videos.isEmpty()) }
+    }
+}
+
+/** What is said when there is [none] stands in the middle of the free space, unless there is a [heading]. */
+@Composable
+fun FeedRows(
+    feed: Feed<*>,
+    list: LazyGridState,
+    colours: Colours,
+    end: Dp,
+    missing: Missing,
+    none: Boolean = feed.items.isEmpty(),
+    heading: (@Composable () -> Unit)? = null,
+    width: Dp = 328.dp,
+    gap: Dp = 16.dp,
+    content: LazyGridScope.() -> Unit,
+) = if (none && heading == null) {
+    // Scrolls without rows too, to unfold the banner and to pull the sheet.
+    Rest(feed, missing, colours, Modifier.fillMaxSize().scrollable(rememberScrollableState { 0f }, Orientation.Vertical).padding(bottom = end), true)
+} else {
+    Rows(list, end, width, gap) {
+        heading?.let { wide("heading") { it() } }
+        content()
+        wide("rest") { Rest(feed, missing, colours, Modifier.fillMaxWidth(), none) }
     }
 }
 

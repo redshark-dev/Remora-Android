@@ -257,10 +257,10 @@ fun LoadAhead(feed: Feed<*>, list: LazyGridState, ahead: Int = 10, shown: () -> 
 @Composable
 private fun Results(results: Feed<SearchResult>, list: LazyGridState, colours: Colours, edges: PaddingValues, open: (String) -> Unit) {
     LoadAhead(results, list)
-    if (results.items.isEmpty()) Rest(results, R.string.no_results, colours, Modifier.fillMaxSize().padding(edges))
+    if (results.items.isEmpty()) Rest(results, Missing.Results, colours, Modifier.fillMaxSize().padding(edges))
     else Videos(list, colours, edges) {
         items(results.items, { it.id }, contentType = { "video" }) { Result(it, colours, open) }
-        item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(results, R.string.no_results, colours, Modifier.fillMaxWidth()) }
+        item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(results, Missing.Results, colours, Modifier.fillMaxWidth()) }
     }
 }
 
@@ -308,8 +308,18 @@ fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifie
         }
     }
 
+enum class Missing(@param:DrawableRes val icon: Int, @param:StringRes val text: Int) {
+    Results(R.drawable.ic_search, R.string.no_results),
+    Videos(R.drawable.ic_new, R.string.no_videos),
+    Lists(R.drawable.ic_lists, R.string.no_lists),
+    Posts(R.drawable.ic_posts, R.string.no_posts),
+    ;
+
+    fun unless(searched: Boolean) = if (searched) Results else this
+}
+
 @Composable
-fun Rest(feed: Feed<*>, @StringRes empty: Int, colours: Colours, modifier: Modifier, none: Boolean = feed.items.isEmpty()) {
+fun Rest(feed: Feed<*>, missing: Missing, colours: Colours, modifier: Modifier, none: Boolean = feed.items.isEmpty()) {
     val rest = feed.rest
     val style = bodyType.copy(colours.secondary)
     Box(modifier, Alignment.Center) {
@@ -320,7 +330,7 @@ fun Rest(feed: Feed<*>, @StringRes empty: Int, colours: Colours, modifier: Modif
                 Retry(style, rest.retry)
             }
             rest == Feed.Rest.Loading -> BasicText(stringResource(R.string.loading), Modifier.padding(16.dp), style)
-            rest == Feed.Rest.End && none -> BasicText(stringResource(empty), Modifier.padding(16.dp), style)
+            rest == Feed.Rest.End && none -> Empty(missing.icon, missing.text, colours, Modifier.padding(16.dp))
         }
     }
 }

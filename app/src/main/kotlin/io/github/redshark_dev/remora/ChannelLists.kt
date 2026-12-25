@@ -47,14 +47,13 @@ fun Lists(channel: OpenChannel, colours: Colours, end: Dp, open: (Playlist) -> U
         val found = channel.foundLists
         val feeds = sections.map { it.lists }
         val rest = feeds.find { it.rest is Feed.Rest.Failed } ?: feeds.find { it.rest != Feed.Rest.End } ?: feeds.first()
-        Rows(state, end) {
+        FeedRows(rest, state, colours, end, Missing.Results, found.isEmpty()) {
             items(found, { it.id }, contentType = { "list" }) { Row(it, colours, open) }
-            wide("rest") { Rest(rest, R.string.no_results, colours, Modifier.fillMaxWidth(), found.isEmpty()) }
         }
         return
     }
     sections.singleOrNull()?.let { return All(it.lists, state, colours, end, open) }
-    // Nothing shows below a section that still loads, or it would jump once that one is there.
+    // Missing shows below a section that still loads, or it would jump once that one is there.
     val loading = sections.indexOfFirst { it.lists.items.isEmpty() && (it.lists.rest == null || it.lists.rest == Feed.Rest.Loading) }
     Rows(state, end) {
         for (section in if (loading < 0) sections else sections.take(loading + 1)) {
@@ -63,7 +62,7 @@ fun Lists(channel: OpenChannel, colours: Colours, end: Dp, open: (Playlist) -> U
             val more = lists.items.size > PREVIEWED || lists.items.isNotEmpty() && lists.rest != Feed.Rest.End
             wide("heading", section.kind) { Heading(section.kind, colours, { all(section) }.takeIf { more }) }
             if (lists.items.isNotEmpty()) items(lists.items.take(PREVIEWED), { "${section.kind}${it.id}" }, contentType = { "list" }) { Row(it, colours, open) }
-            else if (lists.rest is Feed.Rest.Failed) wide("rest", "${section.kind}rest") { Rest(lists, R.string.no_lists, colours, Modifier.fillMaxWidth()) }
+            else if (lists.rest is Feed.Rest.Failed) wide("rest", "${section.kind}rest") { Rest(lists, Missing.Lists, colours, Modifier.fillMaxWidth()) }
             else items(PREVIEWED, contentType = { "list" }) { Row(null, colours, open) }
         }
     }
@@ -79,9 +78,8 @@ fun AllLists(section: Section, colours: Colours, end: Dp, open: (Playlist) -> Un
 @Composable
 private fun All(lists: Feed<Playlist>, state: LazyGridState, colours: Colours, end: Dp, open: (Playlist) -> Unit) {
     LoadAhead(lists, state)
-    Rows(state, end) {
+    FeedRows(lists, state, colours, end, Missing.Lists) {
         items(lists.items, { it.id }, contentType = { "list" }) { Row(it, colours, open) }
-        wide("rest") { Rest(lists, R.string.no_lists, colours, Modifier.fillMaxWidth()) }
     }
 }
 
@@ -92,9 +90,8 @@ fun OneList(list: OpenList, colours: Colours, end: Dp, open: (String) -> Unit) =
         BasicText(list.playlist.title, style = titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 2)
         list.playlist.count?.let { BasicText(it, style = metaType.copy(colours.secondary), maxLines = 1) }
     }
-    Rows(list.state, end) {
+    FeedRows(list.videos, list.state, colours, end, Missing.Videos) {
         items(list.videos.items, { it.id }, contentType = { "video" }) { CompactVideo(it, colours, open) }
-        wide("rest") { Rest(list.videos, R.string.no_videos, colours, Modifier.fillMaxWidth()) }
     }
 }
 

@@ -8,7 +8,6 @@ import android.content.ServiceConnection
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.icu.text.CompactDecimalFormat
 import android.net.Uri
 import android.os.Handler
 import android.os.IBinder
@@ -50,7 +49,6 @@ import io.github.redshark_dev.remora.youtube.Video
 import io.github.redshark_dev.remora.youtube.YouTube
 import java.io.File
 import java.io.IOException
-import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -266,7 +264,7 @@ class Playback(private val app: Remora) : Player.Listener {
             launch {
                 try {
                     val count = withContext(Dispatchers.IO) { youtube.dislikes(id) }
-                    dislikes = CompactDecimalFormat.getInstance(Locale.ENGLISH, CompactDecimalFormat.CompactStyle.SHORT).format(count)
+                    dislikes = compact(count)
                 } catch (_: IOException) {
                     // The button works without a number.
                 } catch (_: SerializationException) {

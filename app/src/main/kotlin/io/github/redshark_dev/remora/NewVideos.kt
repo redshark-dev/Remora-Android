@@ -78,9 +78,9 @@ fun NewVideos(news: News, channels: Channels, colours: Colours, edges: PaddingVa
             }
             else {
                 if (news.loading) Waiting(colours)
-                else if (channels.subscribed == 0) Empty(R.drawable.ic_new, R.string.no_subscriptions, colours)
+                else if (channels.subscribed == 0) Empty(R.drawable.ic_new, R.string.no_subscriptions, colours, Modifier.fillMaxSize())
                 else if (news.failed.isNotEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Retry(bodyType.copy(colours.secondary), news::retry) }
-                else Empty(R.drawable.ic_new, R.string.no_videos, colours)
+                else Empty(R.drawable.ic_new, R.string.no_videos, colours, Modifier.fillMaxSize())
             }
             val scrolled by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 } }
             if (row) ChannelsRow(channels, colours, scrolled && shown.isNotEmpty(), Modifier.padding(top = edges.calculateTopPadding()), overview)

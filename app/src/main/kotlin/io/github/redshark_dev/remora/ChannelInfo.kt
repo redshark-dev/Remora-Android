@@ -29,17 +29,23 @@ import io.github.redshark_dev.remora.youtube.ChannelInfo
 @Composable
 fun Info(channel: OpenChannel, colours: Colours, end: Dp) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = end)) {
     val info = channel.info
-    val note = metaType.copy(colours.secondary)
-    if (info == null) return@Column Missing(channel, colours)
+    if (info == null) return@Column Waiting(channel, colours)
+    Numbers(
+        listOfNotNull(
+            info.videos?.let { it.substringBefore(' ') to it.substringAfter(' ') },
+            info.views?.let { compact(it.filter(Char::isDigit).toLong()) to it.substringAfter(' ') },
+            info.joined?.let { it.removePrefix("Joined ") to stringResource(R.string.joined) },
+            info.country?.let { it to stringResource(R.string.country) },
+        ),
+        colours,
+        Modifier.padding(16.dp, 0.dp, 16.dp, 12.dp),
+    )
     info.text?.let { BasicText(it, Modifier.padding(horizontal = 16.dp), textType.copy(colours.text)) }
     if (info.links.isNotEmpty()) Column(Modifier.padding(top = 12.dp)) { info.links.forEach { Link(it, colours) } }
-    Column(Modifier.padding(16.dp, 16.dp, 16.dp, 0.dp), Arrangement.spacedBy(4.dp)) {
-        for (fact in listOfNotNull(info.videos, info.views, info.joined, info.country)) BasicText(fact, style = note)
-    }
 }
 
 @Composable
-private fun Missing(channel: OpenChannel, colours: Colours) = Box(Modifier.fillMaxWidth(), Alignment.Center) {
+private fun Waiting(channel: OpenChannel, colours: Colours) = Box(Modifier.fillMaxWidth(), Alignment.Center) {
     val style = bodyType.copy(colours.secondary)
     val failure = channel.infoFailure ?: return@Box BasicText(stringResource(R.string.loading), Modifier.padding(16.dp), style)
     val reason = stringResource(failure)

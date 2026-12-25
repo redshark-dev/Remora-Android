@@ -45,10 +45,10 @@ private const val LINES = 6
 fun Posts(channel: OpenChannel, colours: Colours, end: Dp, open: (String) -> Unit) {
     LaunchedEffect(channel) { channel.loadPosts() }
     val list = channel.list(Category.Posts)
-    LoadAhead(channel.posts, list, ahead = 3)
-    Rows(list, end) {
-        items(channel.posts.items, { it.id }, contentType = { "post" }) { Card(it, colours, open) }
-        wide("rest") { Rest(channel.posts, R.string.no_posts, colours, Modifier.fillMaxWidth()) }
+    val posts = channel.foundPosts
+    LoadAhead(channel.posts, list, ahead = 3) { channel.foundPosts.size }
+    FeedRows(channel.posts, list, colours, end, Missing.Posts.unless(channel.searched(Category.Posts)), posts.isEmpty()) {
+        items(posts, { it.id }, contentType = { "post" }) { Card(it, colours, open) }
     }
 }
 

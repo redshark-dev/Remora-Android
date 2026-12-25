@@ -84,6 +84,9 @@ class Sheet(private val scope: CoroutineScope, opened: Boolean = false, whole: B
     val full by derivedStateOf { if (whole) 1f else if (above == 0) 0f else (hidden / top).coerceIn(0f, 1f) }
     private var settling: Job? = null
 
+    /** Whoever scrolls back to the start and goes too far does not mean to close the sheet. */
+    private var scrolled = false
+
     fun show(page: Page = this.page, beside: Boolean = false) {
         this.page = page
         this.beside = beside
@@ -118,15 +121,23 @@ class Sheet(private val scope: CoroutineScope, opened: Boolean = false, whole: B
     override fun onPreScroll(available: Offset, source: NestedScrollSource) =
         if (source == NestedScrollSource.UserInput && hidden != 0f && hidden != top) Offset(0f, drag(available.y)) else Offset.Zero
 
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
-        if (source == NestedScrollSource.UserInput) Offset(0f, drag(available.y)) else Offset.Zero
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        if (consumed.y != 0f) scrolled = true
+        return if (scrolled) Offset.Zero else Offset(0f, drag(available.y))
+    }
 
     override suspend fun onPreFling(available: Velocity): Velocity {
+        scrolled = false
         if (hidden == 0f || hidden == top) return Velocity.Zero
         release(available.y)
         return available
     }
 }
+
+/** Moves [page] to the side with the finger. */
+@Composable
+fun Modifier.slides(page: () -> Sheet?) = draggable(rememberDraggableState { page()?.drag(it) }, Orientation.Horizontal, onDragStopped = { page()?.release(it) })
 
 /** With a bar of its own at the bottom. */
 @Composable
@@ -141,7 +152,7 @@ fun SheetFrame(sheet: Sheet, name: String, modifier: Modifier, colours: Colours,
             .graphicsLayer { translationX = sheet.hidden * size.width }
             .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
             .background(colours.background)
-            .draggable(rememberDraggableState { sheet.drag(it) }, Orientation.Horizontal, onDragStopped = { sheet.release(it) })
+            .slides { sheet }
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Right))
     } else {
         Modifier

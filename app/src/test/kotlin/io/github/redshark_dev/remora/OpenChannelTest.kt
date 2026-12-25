@@ -83,6 +83,26 @@ class OpenChannelTest {
         assertEquals(2, asked)
     }
 
+    @Test
+    fun `a search goes through the text of the posts`() {
+        val scope = CoroutineScope(UnconfinedTestDispatcher())
+        fun post(id: String, text: String) = """{"backstagePostRenderer":{"postId":"$id","contentText":{"runs":[$text]}}}"""
+        val youtube = youtube { request ->
+            requests += request
+            if (requests.size == 1) """{"contents":[{"tabRenderer":{"title":"Posts"}}]}"""
+            else """{"contents":[${post("a", """{"text":"New sea"},{"text":"son tomorrow"}""")},${post("b", """{"text":"Tomorrow"}""")}]}"""
+        }
+        val channel = OpenChannel(youtube, scope, "id", "Name", null)
+        fun settle() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }
+        settle()
+        channel.loadPosts()
+        settle()
+        assertEquals(listOf("a", "b"), channel.foundPosts.map { it.id })
+        channel.query.setTextAndPlaceCursorAtEnd("season tom")
+        assertEquals(listOf("a"), channel.foundPosts.map { it.id })
+        assertEquals(2, requests.size)
+    }
+
     /** The first answer is there before the call that asked for it returns. */
     private class AnswersFirst : CoroutineDispatcher() {
         private val asked = AtomicBoolean()

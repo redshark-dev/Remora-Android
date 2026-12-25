@@ -76,7 +76,7 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
                 return@HorizontalPager
             }
             val videos = all[shelf]
-            if (videos == null) Empty(icon, R.string.no_videos, colours)
+            if (videos == null) Empty(icon, R.string.no_videos, colours, Modifier.fillMaxSize())
             else Videos(lists[page], colours, edges) {
                 items(videos, { it.video }, contentType = { "video" }) {
                     Result(SearchResult(it.video, it.title, it.channel, null, clock(it.seconds * 1_000), it.thumbnail), colours, open)
@@ -110,8 +110,8 @@ fun LibraryScreen(library: Library, news: News, colours: Colours, leave: () -> U
 }
 
 @Composable
-fun Empty(@DrawableRes icon: Int, @StringRes text: Int, colours: Colours) =
-    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+fun Empty(@DrawableRes icon: Int, @StringRes text: Int, colours: Colours, modifier: Modifier) =
+    Column(modifier, Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Icon(icon, null, colours.secondary)
         BasicText(stringResource(text), style = bodyType.copy(colours.secondary))
     }

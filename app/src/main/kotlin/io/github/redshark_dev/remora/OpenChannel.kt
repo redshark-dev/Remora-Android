@@ -81,16 +81,17 @@ class OpenChannel(private val youtube: YouTube, private val scope: CoroutineScop
     val query = TextFieldState()
     private var found by mutableStateOf<Feed<SearchResult>?>(null)
     private val foundList = LazyGridState()
-    private val foundShorts by derivedStateOf { shorts.items.titled { it.title } }
-    val foundLists by derivedStateOf { sections.flatMap { it.lists.items }.distinctBy { it.id }.titled { it.title } }
+    private val foundShorts by derivedStateOf { shorts.items.matching { it.title } }
+    val foundLists by derivedStateOf { sections.flatMap { it.lists.items }.distinctBy { it.id }.matching { it.title } }
+    val foundPosts by derivedStateOf { posts.items.matching { post -> post.text.joinToString("") { it.text } } }
 
     init {
         videos.start(::load)
     }
 
-    private fun <T> List<T>.titled(title: (T) -> String): List<T> {
+    private fun <T> List<T>.matching(text: (T) -> String): List<T> {
         val words = query.text.split(' ')
-        return filter { item -> words.all { title(item).contains(it, ignoreCase = true) } }
+        return filter { item -> text(item).let { text -> words.all { text.contains(it, ignoreCase = true) } } }
     }
 
     fun category(page: Int) = categories?.getOrNull(page) ?: Category.Videos
@@ -141,7 +142,7 @@ class OpenChannel(private val youtube: YouTube, private val scope: CoroutineScop
         searching = true
     }
 
-    /** YouTube searches the videos on Enter, titles are filtered while typing. */
+    /** YouTube searches the videos on Enter, everything else is filtered while typing. */
     fun typed() {
         if (query.text.isEmpty()) found = null
         if (category(pager.currentPage) != Category.Videos) foundList.requestScrollToItem(0)

@@ -143,7 +143,8 @@ fun BoxScope.ChannelSheet(news: News, channels: Channels, sheet: Sheet, colours:
         if (searchable) Box(Modifier.padding(16.dp, 0.dp, 16.dp, 4.dp).height(48.dp).background(colours.fill, CircleShape)) {
             SearchField(field, colours, {}, submit = focus::clearFocus)
         }
-        LazyColumn(state = list, contentPadding = PaddingValues(top = 8.dp, bottom = edges.calculateBottomPadding())) {
+        if (found.isEmpty() && searchable) Empty(R.drawable.ic_search, R.string.no_results, colours, Modifier.fillMaxSize().padding(bottom = edges.calculateBottomPadding()))
+        else LazyColumn(state = list, contentPadding = PaddingValues(top = 8.dp, bottom = edges.calculateBottomPadding())) {
             items(found, { it.channel }) {
                 Channel(it, news, colours) {
                     focus.clearFocus()
