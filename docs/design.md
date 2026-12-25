@@ -12,7 +12,7 @@ The team picked these values and layouts from drafts in #8.
 - **Colour:** black, white and neutral greys. The accent is the text colour itself and marks 1 thing at a time, such as the progress or the text cursor. Red only for errors.
 - **Type:** the system font, few sizes with clear steps, 2 weights. Digits of equal width only where numbers run, never in a list of videos: Android measures such text without its cache, and scrolling stutters.
 - **Shape:** grey fills without borders, small radii. Only the floating bar and the grey buttons in the player are fully round. Inner radius = outer radius minus padding.
-- **Icons:** 1 set in 1 stroke style; play and pause are filled with soft corners. Never unicode symbols as icons, and no dot between 2 texts: a gap separates them.
+- **Icons:** 1 set in 1 stroke style; only play and pause over the video are filled, with soft corners. Never unicode symbols as icons, and no dot between 2 texts: a gap separates them.
 - **Press:** whatever is pressed shrinks a little and springs back. A switch changes at the tap and never waits for storage.
 - **Feedback:** at the place it concerns. Only what went wrong is told at the top. Undo instead of "Are you sure?".
 - **Motion:** what a finger moves follows it exactly and keeps its speed on release. Everything else is short. Respect the system setting that turns animations off.
@@ -54,8 +54,8 @@ Size / line height in sp. Weights are 400 and 600.
 ## Space and shape
 
 - Spacing comes from 4, 8, 12, 16, 24 dp. The screen edge is 16 dp. `DesignTest` checks spacing, radii and that type sizes come from `Theme.kt`.
-- Radius: 16 dp the edge of the sheet, 12 dp images in the list, mini player and cards, 10 dp fields and buttons, 4 dp the duration and the video inside the mini player.
-- Icons are 24 dp, 20 dp in fields, suggestions and grey buttons, 32 dp for the retry arrow and 40 dp for play and pause in the player.
+- Radius: 16 dp the edge of the sheet, 12 dp images in the list and cards, 10 dp fields and buttons, 4 dp the duration. The card with the mini player has 28 dp like the bar, the mini player on it 20 dp and its video 16 dp.
+- Icons are 24 dp, 20 dp in fields, suggestions and grey buttons, 32 dp for the retry arrow and 40 dp for play and pause over the video, 20 dp in the mini player.
 - Every line is 1.75 dp on the screen with round ends, whatever the size of the icon: icons, chevrons, the loading arc. An icon drawn at another size than its viewport needs its stroke scaled back.
 
 ## Screens
@@ -80,4 +80,4 @@ What a thumb needs sits at the bottom, so search and mini player never move to t
 - **Loading:** nothing for the first second, then a turning quarter arc, without a track, around the place of the play icon. It never replaces a control.
 - **Errors:** every message comes in at the top of the screen, never at the bottom, and leaves after 3 s. The ring around its exclamation mark runs down meanwhile; swiping it up sends it away sooner. There is 1 at a time, a newer one takes its place. What is missing on the screen keeps a circular arrow with "Try again" in its place: over the dimmed video, in the list, in the description. Once the network is back, playback goes on by itself.
 - **Fullscreen:** pulling up zooms the video until it touches the upper edge; title and lower edge stay where they are. Only on release does it turn into landscape, as on an iPhone. On the way back the picture follows the finger down, by at most a quarter of the height, and also turns only on release. A swipe from the upper edge belongs to the status bar and moves nothing. Dimming and play icon turn with the picture. Tall videos and large screens grow without turning. Black bars inside a video, as in many trailers, leave the screen, so the picture reaches the edge.
-- **Mini player:** a bar above the search row with video, title, channel, pause and close. It does not float, so it never covers a video in the list.
+- **Mini player:** it shares 1 card with the bar at the bottom, the same on every screen: the video lies as a lighter shape 56 dp high in the upper half, the bar without its own shapes in the lower. Without a video the bar is a pill and a button again. A page that covers the bar leaves the upper half standing. Video, title, channel and pause are always visible, at the price of a second row. Pause stands at the right edge, where every bar below has an icon, too. Pulling the player down shrinks it into the card and pulling it up brings it back, always under the finger; back and a tap do the same. Pulling the card further down sinks it behind the bar and closes the video; it has no cross, which would stand above the one of the library, so TalkBack offers closing as an action. On a phone held sideways the video grows into fullscreen, without turning upright first. Lists end above the card.

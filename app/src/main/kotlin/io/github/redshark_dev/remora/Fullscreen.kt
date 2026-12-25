@@ -74,7 +74,7 @@ fun flips(pull: Float, velocity: Float) = velocity > FLICK || pull > 0.5f && vel
 private const val FLICK = 480
 
 /** Where the picture lies: `turn` runs from the player (0) to fullscreen (1), `pull` is how far a finger zoomed the player, up to 1 where it touches the upper edge, `drop` how far it moved fullscreen down, up to 1 at `room`. */
-class Fullscreen(private val activity: Activity, private val scope: CoroutineScope) {
+class Fullscreen(private val activity: Activity, private val scope: CoroutineScope, private val mini: Mini) {
     var on by mutableStateOf(false)
         private set
     var moving by mutableStateOf(false)
@@ -108,7 +108,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
             if (now == held || moving) return
             held = now
             val free = Settings.System.getInt(activity.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
-            if (!free || !turns) return
+            if (!free || !turns || !mini.large) return
             if (on && now != 0) {
                 side = now
                 orient()
@@ -134,13 +134,28 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         activity.window.insetsController?.show(WindowInsets.Type.systemBars())
     }
 
-    fun orient() {
+    fun orient(small: Boolean = false) {
         if (activity.isInPictureInPictureMode) return
         activity.requestedOrientation = when {
-            !turns -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            !turns || small -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             !on -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             side == 1 -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             else -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+        }
+    }
+
+    /** The window lies on its side already, so nothing has to turn. */
+    fun enter() {
+        begin()
+        on = true
+        turn = 1f
+    }
+
+    private fun begin() {
+        side = if (held == 0) 1 else held
+        activity.window.insetsController?.run {
+            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsets.Type.systemBars())
         }
     }
 
@@ -157,7 +172,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         var cut = (bars.value * LOOK_ROWS).roundToInt()
         val pixels = IntArray(LOOK_COLUMNS * LOOK_ROWS)
         while (true) {
-            if (ratio > 1 && !moving) copy(LOOK_COLUMNS, LOOK_ROWS)?.let { look ->
+            if (ratio > 1 && !moving && mini.large) copy(LOOK_COLUMNS, LOOK_ROWS)?.let { look ->
                 look.getPixels(pixels, 0, LOOK_COLUMNS, 0, 0, LOOK_COLUMNS, LOOK_ROWS)
                 seen += blackBars(List(LOOK_ROWS) { row ->
                     (0 until LOOK_COLUMNS).maxOf { pixels[row * LOOK_COLUMNS + it].let { maxOf(it.red, it.green, it.blue) } }
@@ -213,12 +228,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
 
     private suspend fun move(to: Boolean) {
         val end = if (to) 1f else 0f
-        val bars = activity.window.insetsController
-        if (to) {
-            side = if (held == 0) 1 else held
-            bars?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            bars?.hide(WindowInsets.Type.systemBars())
-        }
+        if (to) begin()
         suspend fun spin() = animate(turn, end, animationSpec = tween(SPIN, easing = FastOutSlowInEasing)) { value, _ -> turn = value }
         if (turns) {
             still = frame()
@@ -235,7 +245,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
             on = to
             spin()
         }
-        if (!to) bars?.show(WindowInsets.Type.systemBars())
+        if (!to) activity.window.insetsController?.show(WindowInsets.Type.systemBars())
     }
 
     private suspend fun frame(): ImageBitmap? {

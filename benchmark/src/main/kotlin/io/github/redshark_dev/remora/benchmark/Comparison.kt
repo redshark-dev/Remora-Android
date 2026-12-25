@@ -58,6 +58,21 @@ class Comparison {
     @Test
     fun flowScroll() = scroll(FLOW)
 
+    @Test
+    fun remoraScrollUnderMini() = measure(
+        APP,
+        FrameTimingMetric(),
+        setup = {
+            search()
+            result().click()
+            SystemClock.sleep(5_000)
+            device.pressBack()
+            find(By.desc("Pause"))
+        },
+    ) {
+        flings()
+    }
+
     /** Needs a phone with enough subscriptions to fling through. */
     @Test
     fun remoraNewVideos() = measure(
@@ -106,8 +121,13 @@ class Comparison {
     }
 
     @Test
-    fun flowMiniPlayer() = measure(
-        FLOW,
+    fun remoraMiniPlayer() = miniPlayer(APP)
+
+    @Test
+    fun flowMiniPlayer() = miniPlayer(FLOW)
+
+    private fun miniPlayer(app: String) = measure(
+        app,
         FrameTimingMetric(),
         setup = {
             search()

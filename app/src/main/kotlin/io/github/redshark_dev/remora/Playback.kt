@@ -91,6 +91,9 @@ class Playback(private val app: Remora) : Player.Listener {
         private set
     private var offline = false
 
+    /** Whether it is the bar above the search instead of the whole screen. */
+    var mini by mutableStateOf(false)
+
     var visible = false
         set(value) {
             field = value
@@ -161,6 +164,11 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     fun open(id: String) {
+        mini = false
+        if (id == this.id && error == null && player.playbackState != Player.STATE_ENDED) {
+            player.playWhenReady = true
+            return
+        }
         close()
         this.id = id
         player.playWhenReady = true
@@ -182,6 +190,12 @@ class Playback(private val app: Remora) : Player.Listener {
         refusedAt = -1
         player.stop()
         player.clearMediaItems()
+    }
+
+    fun toggle() {
+        val ended = player.playbackState == Player.STATE_ENDED
+        if (ended) player.seekTo(0)
+        player.playWhenReady = ended || !player.playWhenReady
     }
 
     fun retry() {
