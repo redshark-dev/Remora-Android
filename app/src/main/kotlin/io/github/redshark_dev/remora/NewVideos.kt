@@ -22,6 +22,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -85,8 +86,7 @@ fun NewVideos(news: News, channels: Channels, colours: Colours, edges: PaddingVa
                 else if (news.failed.isNotEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Retry(bodyType.copy(colours.secondary), news::retry) }
                 else Empty(R.drawable.ic_new, R.string.no_videos, colours, Modifier.fillMaxSize())
             }
-            val scrolled by remember(list) { derivedStateOf { list.scrolled } }
-            if (row) ChannelsRow(channels, colours, scrolled && shown.isNotEmpty(), Modifier.padding(top = edges.calculateTopPadding()), overview)
+            if (row) ChannelsRow(channels, colours, if (shown.isEmpty()) null else list, Modifier.padding(top = edges.calculateTopPadding()), overview)
         }
     }
 }
@@ -98,6 +98,7 @@ private fun Arc(pull: Pull, colours: Colours, modifier: Modifier) {
         modifier.fillMaxWidth().graphicsLayer {
             translationY = (pull.at - size.height) / 2
             alpha = (pull.at / pull.enough).coerceAtMost(1f)
+            compositingStrategy = CompositingStrategy.ModulateAlpha
         },
         Alignment.Center,
     ) { Spinner(24.dp, colours.text) }

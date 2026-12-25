@@ -1,5 +1,6 @@
 package io.github.redshark_dev.remora
 
+import android.graphics.Matrix
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -15,6 +16,8 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -48,6 +51,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -65,11 +69,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,8 +90,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
@@ -102,10 +116,14 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter.State
+import coil3.toBitmap
 import io.github.redshark_dev.remora.youtube.SearchResult
 import kotlin.math.roundToInt
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 
 /** As high as the mini player above it. */
 val BAR = 56.dp
@@ -336,14 +354,29 @@ fun Modifier.shade(colours: Colours, height: Dp) = drawWithCache {
     }
 }
 
+/** Draws from the moment a finger lands. Otherwise Android still runs the app on its slow cores when the list starts to move, and that frame is late. */
+@Composable
+private fun Modifier.awake(): Modifier {
+    var frame by remember { mutableLongStateOf(0) }
+    return pointerInput(Unit) {
+        coroutineScope {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
+                this@coroutineScope.launch { repeat(20) { withFrameNanos { frame = it } } }
+            }
+        }
+    }.drawBehind { frame }
+}
+
 @Composable
 fun Videos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp = 8.dp, content: LazyGridScope.() -> Unit) = LazyVerticalGrid(
     GridCells.Adaptive(328.dp),
-    Modifier.fillMaxSize().shade(colours, edges.calculateTopPadding() + 8.dp),
+    Modifier.fillMaxSize().awake().shade(colours, edges.calculateTopPadding() + 8.dp),
     list,
     PaddingValues(16.dp, edges.calculateTopPadding() + head, 16.dp, edges.calculateBottomPadding()),
     verticalArrangement = Arrangement.spacedBy(16.dp),
     horizontalArrangement = Arrangement.spacedBy(16.dp),
+    cacheWindow = LazyLayoutCacheWindow(1 / 3f, 1 / 3f),
     content = content,
 )
 
@@ -362,10 +395,41 @@ fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit) {
 
 @Composable
 fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifier, shape: Float = 16f / 9) =
-    Box(modifier.aspectRatio(shape).clip(RoundedCornerShape(12.dp)).ground { colours.fill }) {
-        AsyncImage(video.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    Box(modifier.aspectRatio(shape)) {
+        AsyncImage(
+            video.thumbnail,
+            null,
+            Modifier.fillMaxSize(),
+            transform = {
+                when (it) {
+                    is State.Success -> it.copy(Rounded(Cropped(it.result.image.toBitmap().asImageBitmap())))
+                    is State.Loading -> it.copy(Rounded(SolidColor(colours.fill)))
+                    is State.Error -> it.copy(Rounded(SolidColor(colours.fill)))
+                    State.Empty -> it
+                }
+            },
+            contentScale = ContentScale.Crop,
+        )
         video.length?.let { Badge(it, edge) }
     }
+
+/** Clipping a picture instead costs the GPU more than drawing it. */
+private class Rounded(private val brush: Brush) : Painter() {
+    override val intrinsicSize = Size.Unspecified
+    override fun DrawScope.onDraw() = drawRoundRect(brush, cornerRadius = CornerRadius(12.dp.toPx()))
+}
+
+private class Cropped(private val image: ImageBitmap) : ShaderBrush() {
+    override fun createShader(size: Size) = ImageShader(image).apply {
+        val scale = maxOf(size.width / image.width, size.height / image.height)
+        setLocalMatrix(
+            Matrix().apply {
+                setScale(scale, scale)
+                postTranslate((size.width - image.width * scale) / 2, (size.height - image.height * scale) / 2)
+            },
+        )
+    }
+}
 
 @Composable
 fun BoxScope.Badge(text: String, edge: Dp) = BasicText(
