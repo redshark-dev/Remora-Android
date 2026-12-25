@@ -138,7 +138,7 @@ fun BoxScope.ChannelSheet(news: News, channels: Channels, sheet: Sheet, colours:
     SheetFrame(
         sheet,
         name,
-        Modifier.align(Alignment.BottomCenter).padding(top = edges.calculateTopPadding() + 8.dp).then(if (searchable) Modifier.fillMaxHeight() else Modifier),
+        Modifier.align(Alignment.BottomCenter).padding(top = edges.calculateTopPadding() + UNDER_ROW).then(if (searchable) Modifier.fillMaxHeight() else Modifier),
         colours,
     ) {
         BasicText(name, Modifier.padding(16.dp, 12.dp), titleType.copy(colours.text))
