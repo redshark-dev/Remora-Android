@@ -18,12 +18,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
@@ -41,10 +43,12 @@ import androidx.media3.exoplayer.ScrubbingModeParameters
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
 import io.github.redshark_dev.remora.youtube.About
 import io.github.redshark_dev.remora.youtube.Refused
+import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.Unplayable
 import io.github.redshark_dev.remora.youtube.Video
 import io.github.redshark_dev.remora.youtube.YouTube
@@ -54,6 +58,8 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -91,9 +97,28 @@ class Playback(private val app: Remora) : Player.Listener {
     var error by mutableStateOf<Message?>(null)
         private set
     private var offline = false
+    val message = mutableStateOf<Message?>(null)
+
+    var queue by mutableStateOf(Queue())
+        private set
+
+    /** Whether more of the list that plays is still loading. */
+    var filling by mutableStateOf<Job?>(null)
+        private set
+
+    /** Whether the video only stands there, with nothing loaded yet. */
+    var standing by mutableStateOf(false)
+        private set
+
+    private var small by mutableStateOf(false)
 
     /** Whether it is the bar above the search instead of the whole screen. */
-    var mini by mutableStateOf(false)
+    var mini
+        get() = small
+        set(value) {
+            small = value
+            if (standing && !value) load()
+        }
 
     var visible = false
         set(value) {
@@ -132,8 +157,23 @@ class Playback(private val app: Remora) : Player.Listener {
     private var loadingAbout: Job? = null
     private var refusedAt = -1L
 
+    /** The start of the next video, already in the player behind the current one. */
+    private var upcoming: Upcoming? = null
+    private var preparing: Job? = null
+    private var skipped = false
+
     init {
         player.addListener(this)
+        scope.launch(Dispatchers.Main.immediate) {
+            val stored = withContext(storage) { app.storage.queue().all() }.queue(now())
+            val opened = queue.current
+            change(if (opened == null) stored else stored.close(now()).playOne(opened.kept(), now()))
+            if (opened == null && stored.current != null) {
+                mini = true
+                standing = true
+                id = stored.current.video
+            }
+        }
         val back = object : ConnectivityManager.NetworkCallback() {
             private var online = false
 
@@ -162,22 +202,133 @@ class Playback(private val app: Remora) : Player.Listener {
         }
     }
 
+    /** Plays 1 video, the queue goes on after it. */
     fun open(id: String) {
         mini = false
-        if (id == this.id && error == null && player.playbackState != Player.STATE_ENDED) {
-            player.playWhenReady = true
-            return
-        }
-        close()
-        this.id = id
+        if (id != this.id) return play(queue.playOne(Kept(id, "", "", "", 0, null, 0), now()))
+        if (error != null) return retry()
+        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
         player.playWhenReady = true
-        load(id)
+    }
+
+    /** Plays a list from its first video. What [rest] still has to load is added as it comes. */
+    fun play(list: List<Kept>, rest: Feed<SearchResult>? = null) {
+        if (list.isEmpty()) return
+        filling?.cancel()
+        mini = false
+        play(queue.play(list, now()))
+        if (rest == null || rest.rest == Feed.Rest.End) return
+        val known = rest.items.size
+        filling = scope.launch {
+            try {
+                rest.follow(known) { more -> change(queue.append(more.map { it.kept(null) }, now())) }
+            } catch (_: IOException) {
+                message.value = Message(app.getString(R.string.loading_failed))
+            } catch (_: IllegalArgumentException) {
+                message.value = Message(app.getString(R.string.loading_failed))
+            } finally {
+                if (filling == coroutineContext[Job]) filling = null
+            }
+        }
+    }
+
+    fun queueNext(videos: List<Kept>) = enqueue(videos) { next(it, now()) }
+
+    fun queueLast(videos: List<Kept>) = enqueue(videos) { last(it, now()) }
+
+    private fun enqueue(videos: List<Kept>, add: Queue.(List<Kept>) -> Queue) {
+        if (videos.isEmpty()) return
+        val now = queue.add(videos)
+        if (id == null) {
+            mini = true
+            play(now)
+        } else {
+            change(now)
+            if (player.playbackState == Player.STATE_ENDED) goOn()
+        }
+    }
+
+    /** With every video of the [list], also those that have yet to load. */
+    fun withAll(videos: List<Kept>, rest: Feed<SearchResult>, use: (List<Kept>) -> Unit) {
+        scope.launch {
+            try {
+                val all = videos.toMutableList()
+                rest.follow(rest.items.size) { more -> all += more.map { it.kept(null) } }
+                use(all)
+            } catch (_: IOException) {
+                message.value = Message(app.getString(R.string.loading_failed))
+            } catch (_: IllegalArgumentException) {
+                message.value = Message(app.getString(R.string.loading_failed))
+            }
+        }
+    }
+
+    private suspend fun Feed<SearchResult>.follow(known: Int, each: (List<SearchResult>) -> Unit) {
+        val state = snapshotFlow { rest }.first { it != Feed.Rest.Loading }
+        each(items.drop(known))
+        if (state is Feed.Rest.Failed) throw IOException()
+        var token = (state as? Feed.Rest.More)?.token
+        while (token != null) {
+            val batch = scope.request { youtube.moreOfPlaylist(token!!) }
+            each(batch.items)
+            token = batch.next
+        }
+    }
+
+    fun jump(key: Long) = queue.jump(key, now())?.let(::play)
+
+    fun next() {
+        if (upcoming == null) return goOn()
+        player.seekToNextMediaItem()
+        player.playWhenReady = true
+    }
+
+    /** Within its first seconds the video before, else the start of this one. */
+    fun previous() {
+        val before = if (player.currentPosition <= player.maxSeekToPreviousPosition) queue.back() else null
+        if (before != null) return play(before)
+        player.seekTo(0)
+        player.playWhenReady = true
+    }
+
+    /** Changes what waits, but not what plays. */
+    fun change(now: Queue) {
+        if (now == queue) return
+        val rows = now.stored()
+        if (rows != queue.stored()) scope.launch(storage) { app.storage.queue().replace(rows) }
+        queue = now
+        prepareNext()
+    }
+
+    private fun goOn() {
+        queue.advance(now())?.let(::play)
+    }
+
+    private fun play(now: Queue, skipping: Boolean = false) {
+        skipped = skipping
+        reset()
+        player.stop()
+        player.clearMediaItems()
+        change(now)
+        id = now.current?.video
+        player.playWhenReady = true
+        load()
     }
 
     fun close() {
+        reset()
+        id = null
+        player.stop()
+        player.clearMediaItems()
+        change(queue.close(now()).tidy())
+    }
+
+    private fun reset() {
         loading?.cancel()
         loadingAbout?.cancel()
-        id = null
+        preparing?.cancel()
+        upcoming = null
+        standing = false
         video = null
         about = null
         aboutError = null
@@ -188,19 +339,16 @@ class Playback(private val app: Remora) : Player.Listener {
         channel = null
         error = null
         refusedAt = -1
-        player.stop()
-        player.clearMediaItems()
     }
 
     fun toggle() {
+        if (standing) load()
         val ended = player.playbackState == Player.STATE_ENDED
         if (ended) player.seekTo(0)
         player.playWhenReady = ended || !player.playWhenReady
     }
 
-    fun retry() {
-        id?.let(::load)
-    }
+    fun retry() = load()
 
     fun subscribed(channel: String) = subscriptions[channel]
 
@@ -229,44 +377,117 @@ class Playback(private val app: Remora) : Player.Listener {
         scope.launch { loadSubscription(id) }
     }
 
-    private fun load(id: String) {
+    private fun load() {
+        val id = id ?: return
         error = null
+        standing = false
         if (about == null) loadAbout()
         loading?.cancel()
         loading = scope.launch(Dispatchers.Main.immediate) {
             try {
-                val (loaded, manifest) = withContext(Dispatchers.IO) {
-                    val loaded = youtube.video(id)
-                    loaded to DashManifestParser().parse(Uri.EMPTY, loaded.dash.byteInputStream())
-                }
-                video = loaded
-                val metadata = MediaMetadata.Builder()
-                    .setTitle(loaded.title)
-                    .setArtist(loaded.author)
-                    .setArtworkUri(loaded.thumbnail?.let(Uri::parse))
-                    .build()
-                val item = MediaItem.Builder().setMediaId(id).setMediaMetadata(metadata).build()
+                val (loaded, source) = streams(id)
                 // Read only now: the finger may have moved on since the last stream was refused.
                 val position = if (player.mediaItemCount == 0) 0 else player.currentPosition
-                player.setMediaSource(source(id, loaded).createMediaSource(manifest, item), position)
+                upcoming = null
+                player.setMediaSource(source, position)
                 player.prepare()
-                loadSubscription(loaded.channel)
-                if (listed == null) listed = Listed(app.storage.library(), scope, id) {
-                    val published = about?.age?.let(::millisOf)?.let { System.currentTimeMillis() - it }
-                    Kept(id, "", loaded.title, loaded.author, loaded.seconds, loaded.thumbnail, 0, published)
-                }
+                show(id, loaded)
+                prepareNext()
             } catch (e: Unplayable) {
-                offline = false
-                error = Message(e.message!!)
+                skip(Message(e.message!!))
             } catch (_: Refused) {
-                offline = false
-                error = Message(app.getString(R.string.playback_failed))
+                skip(Message(app.getString(R.string.playback_failed)))
             } catch (_: IOException) {
                 offline = true
                 error = Message(app.getString(R.string.no_connection))
             }
         }
     }
+
+    private suspend fun streams(id: String): Pair<Video, MediaSource> {
+        val (loaded, manifest) = withContext(Dispatchers.IO) {
+            val loaded = youtube.video(id)
+            loaded to DashManifestParser().parse(Uri.EMPTY, loaded.dash.byteInputStream())
+        }
+        val metadata = MediaMetadata.Builder()
+            .setTitle(loaded.title)
+            .setArtist(loaded.author)
+            .setArtworkUri(loaded.thumbnail?.let(Uri::parse))
+            .build()
+        val item = MediaItem.Builder().setMediaId(id).setMediaMetadata(metadata).build()
+        return loaded to source(id, loaded).createMediaSource(manifest, item)
+    }
+
+    private fun show(id: String, loaded: Video) {
+        video = loaded
+        change(queue.copy(current = queue.current?.copy(title = loaded.title, channel = loaded.author, seconds = loaded.seconds, thumbnail = loaded.thumbnail)))
+        scope.launch(Dispatchers.Main.immediate) { loadSubscription(loaded.channel) }
+        if (listed == null) listed = Listed(app.storage.library(), scope, id) {
+            val published = about?.age?.let(::millisOf)?.let { System.currentTimeMillis() - it }
+            Kept(id, "", loaded.title, loaded.author, loaded.seconds, loaded.thumbnail, 0, published)
+        }
+    }
+
+    /** Goes on after a video that cannot play. The second in a row stays with its [reason]. */
+    private fun skip(reason: Message) {
+        offline = false
+        val next = if (skipped) null else queue.advance(now(), played = false)
+        if (next == null || next.current?.video == id) {
+            error = reason
+            return
+        }
+        message.value = Message(app.getString(R.string.passed_over, reason.text))
+        play(next, skipping = true)
+    }
+
+    /** Puts the start of the next video into the player shortly before the end of this one. */
+    private fun prepareNext() {
+        val next = if (queue.repeat == Repeat.One) null else queue.next
+        player.repeatMode = if (queue.repeat == Repeat.One) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        if (upcoming != null && upcoming?.key != next?.key) {
+            upcoming = null
+            if (player.mediaItemCount > 1) player.removeMediaItem(1)
+        }
+        preparing?.cancel()
+        if (next == null || upcoming != null || !player.isPlaying || player.duration == C.TIME_UNSET || player.isCurrentMediaItemLive) return
+        val left = (player.duration - player.currentPosition - PREPARE_MS) / player.playbackParameters.speed
+        preparing = scope.launch {
+            delay(left.toLong())
+            try {
+                val (loaded, source) = streams(next.video)
+                upcoming = Upcoming(next.key, next.video, loaded)
+                player.addMediaSource(source)
+            } catch (_: IOException) {
+                // Its turn asks again and reports the error.
+            }
+        }
+    }
+
+    override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+        val arrived = upcoming ?: return
+        if (player.currentMediaItemIndex != 1) return
+        val now = queue.advance(now()) ?: return
+        reset()
+        change(now)
+        id = arrived.id
+        player.removeMediaItem(0)
+        show(arrived.id, arrived.video)
+        loadAbout()
+    }
+
+    override fun onPlaybackStateChanged(state: Int) {
+        if (state == Player.STATE_ENDED) goOn()
+    }
+
+    override fun onPositionDiscontinuity(before: Player.PositionInfo, after: Player.PositionInfo, reason: Int) {
+        if (reason == Player.DISCONTINUITY_REASON_SEEK) prepareNext()
+    }
+
+    override fun onPlaybackParametersChanged(parameters: PlaybackParameters) = prepareNext()
+
+    private fun now() = System.currentTimeMillis()
+
+    private class Upcoming(val key: Long, val id: String, val video: Video)
 
     fun loadAbout() {
         val id = id ?: return
@@ -313,6 +534,11 @@ class Playback(private val app: Remora) : Player.Listener {
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         loadVideoWhileVisible()
+        prepareNext()
+        if (isPlaying) {
+            skipped = false
+            change(queue.copy(current = queue.current?.copy(played = true)))
+        }
         // Bound, not started: a video that finishes loading after the app was left must not start a service.
         // Not earlier: creating the session delays the first picture.
         if (isPlaying) app.bindService(Intent(app, PlaybackService::class.java), service, Context.BIND_AUTO_CREATE)
@@ -326,13 +552,16 @@ class Playback(private val app: Remora) : Player.Listener {
         val position = player.currentPosition
         val refused = generateSequence<Throwable>(error) { it.cause }.any { it is InvalidResponseCodeException && it.responseCode == 403 }
         if (refused) youtube.forgetVisitor()
-        val id = id
-        if (refused && id != null && position != refusedAt) {
-            refusedAt = position
-            load(id)
-        } else {
-            offline = isOffline(error.errorCode)
-            this.error = Message(app.getString(if (offline) R.string.no_connection else R.string.playback_failed))
+        when {
+            refused && position != refusedAt -> {
+                refusedAt = position
+                load()
+            }
+            isOffline(error.errorCode) -> {
+                offline = true
+                this.error = Message(app.getString(R.string.no_connection))
+            }
+            else -> skip(Message(app.getString(R.string.playback_failed)))
         }
     }
 
@@ -350,6 +579,7 @@ class Playback(private val app: Remora) : Player.Listener {
         const val CONNECT_TIMEOUT_MS = 3_000
         const val ADDRESS_TIMEOUT_MS = 3_000L
         const val BACK_BUFFER_MS = 30_000
+        const val PREPARE_MS = 20_000
         const val CACHE_BYTES = 512L * 1024 * 1024
     }
 }

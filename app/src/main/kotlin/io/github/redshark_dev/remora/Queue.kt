@@ -1,0 +1,150 @@
+package io.github.redshark_dev.remora
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import java.util.concurrent.TimeUnit
+
+enum class Repeat {
+    Off, All, One;
+
+    fun next() = entries[(ordinal + 1) % entries.size]
+}
+
+/** A video in the queue. The same one may stand there more than once, so [key] tells its places apart. */
+@Entity(tableName = "queued")
+data class Queued(
+    @PrimaryKey val key: Long,
+    val video: String,
+    val title: String,
+    val channel: String,
+    val seconds: Long,
+    val thumbnail: String?,
+    val published: Long?,
+    /** When it was queued, or when it left. */
+    val since: Long,
+    /** Put there on its own, so it outlasts the start of another list. */
+    val byHand: Boolean,
+    /** False if it left without having played. */
+    val played: Boolean = false,
+    /** Whether it plays again when everything repeats. */
+    val round: Boolean = true,
+    val earlier: Boolean = false,
+    val position: Int = 0,
+) {
+    fun kept() = Kept(video, "", title, channel, seconds, thumbnail, 0, published)
+}
+
+/** What played, plays and comes next. Those in [gone] stay in their place until the queue is closed, but do not play. */
+data class Queue(
+    val earlier: List<Queued> = emptyList(),
+    val current: Queued? = null,
+    val waiting: List<Queued> = emptyList(),
+    val gone: Set<Long> = emptySet(),
+    val repeat: Repeat = Repeat.Off,
+) {
+    val coming get() = if (gone.isEmpty()) waiting else waiting.filter { it.key !in gone }
+
+    val next get() = waiting.firstOrNull { it.key !in gone } ?: if (repeat == Repeat.All) earlier.firstOrNull(Queued::round) ?: current else null
+
+    val before get() = earlier.lastOrNull(Queued::played)
+
+    val isEmpty get() = earlier.isEmpty() && waiting.isEmpty() && repeat == Repeat.Off
+
+    /** Right after the current video, or as the current one if there is none. */
+    fun next(videos: List<Kept>, now: Long) = with(entries(videos, now, true)) {
+        if (current == null) start(first(), drop(1) + waiting) else copy(waiting = this + waiting)
+    }
+
+    fun last(videos: List<Kept>, now: Long) = with(entries(videos, now, true)) {
+        if (current == null) start(first(), waiting + drop(1)) else copy(waiting = waiting + this)
+    }
+
+    /** What was left of the list before leaves, what was queued by hand goes below the new one. */
+    fun play(list: List<Kept>, now: Long): Queue {
+        val new = entries(list, now, false)
+        val (byHand, rest) = coming.partition(Queued::byHand)
+        val left = leave(now)
+        val earlier = left.earlier + rest.map { it.copy(since = now) }
+        return left.copy(earlier = earlier.map { it.copy(round = false) }, gone = emptySet()).start(new.first(), new.drop(1) + byHand)
+    }
+
+    fun playOne(video: Kept, now: Long) = leave(now).start(entries(listOf(video), now, true).single(), waiting)
+
+    /** More of the list that plays, as it loads. */
+    fun append(videos: List<Kept>, now: Long): Queue {
+        val new = entries(videos, now, false)
+        val at = waiting.indexOfLast { !it.byHand } + 1
+        val cleared = waiting.isNotEmpty() && coming.isEmpty()
+        return copy(waiting = waiting.take(at) + new + waiting.drop(at), gone = if (cleared) gone + new.map(Queued::key) else gone)
+    }
+
+    /** Null at the end. A video that could not play counts as not [played]. */
+    fun advance(now: Long, played: Boolean = current?.played == true): Queue? {
+        val left = leave(now, played)
+        coming.firstOrNull()?.let { return left.start(it, waiting - it) }
+        if (repeat != Repeat.All) return null
+        val (round, before) = left.earlier.partition(Queued::round)
+        return left.copy(earlier = before).start(round.firstOrNull() ?: return null, waiting + round.drop(1))
+    }
+
+    fun back(): Queue? {
+        val before = before ?: return null
+        return copy(earlier = earlier - before).start(before, listOfNotNull(current?.copy(played = false)) + waiting)
+    }
+
+    fun jump(key: Long, now: Long): Queue? {
+        val to = (waiting + earlier).find { it.key == key } ?: return null
+        return copy(earlier = earlier - to).leave(now).start(to, waiting - to)
+    }
+
+    fun move(key: Long, to: Long): Queue {
+        val at = waiting.indexOfFirst { it.key == to }
+        val moved = waiting.find { it.key == key } ?: return this
+        return if (at < 0) this else copy(waiting = (waiting - moved).toMutableList().apply { add(at, moved) })
+    }
+
+    fun mark(keys: Collection<Long>, away: Boolean) = copy(gone = if (away) gone + keys else gone - keys.toSet())
+
+    fun raise(keys: Set<Long>) = with(waiting.partition { it.key in keys }) { copy(waiting = first.byHand() + second) }
+
+    fun lower(keys: Set<Long>) = with(waiting.partition { it.key in keys }) { copy(waiting = second + first.byHand()) }
+
+    fun tidy() = copy(waiting = coming, gone = emptySet())
+
+    /** The player is closed. A video that only stood there waits again. */
+    fun close(now: Long) =
+        if (current?.played == false) copy(current = null, waiting = listOf(current) + waiting) else leave(now)
+
+    /** The app starts: the next video stands ready and has not played yet. */
+    fun restored(now: Long): Queue {
+        val kept = close(now).run {
+            copy(
+                earlier = earlier.filter { it.since > now - TimeUnit.DAYS.toMillis(1) },
+                waiting = waiting.filter { it.since > now - TimeUnit.DAYS.toMillis(7) },
+            )
+        }
+        return kept.copy(current = kept.waiting.firstOrNull(), waiting = kept.waiting.drop(1))
+    }
+
+    fun stored() = (earlier.map { it.copy(earlier = true) } + listOfNotNull(current?.copy(earlier = current.played)) + coming.map { it.copy(earlier = false) })
+        .mapIndexed { at, queued -> queued.copy(position = at) }
+
+    private fun start(video: Queued, waiting: List<Queued>) =
+        copy(current = video.copy(played = true, round = true), waiting = waiting, gone = gone - video.key)
+
+    /** A link leads to a video without a title: until it has loaded there is nothing to show of it. */
+    private fun leave(now: Long, played: Boolean = current?.played == true) =
+        copy(earlier = earlier + listOfNotNull(current?.takeIf { it.title.isNotEmpty() }?.copy(since = now, played = played)), current = null)
+
+    private fun List<Queued>.byHand() = map { it.copy(byHand = true) }
+
+    private fun entries(videos: List<Kept>, now: Long, byHand: Boolean): List<Queued> {
+        val last = (earlier + waiting + listOfNotNull(current)).maxOfOrNull(Queued::key) ?: 0
+        return videos.mapIndexed { at, it ->
+            Queued(last + 1 + at, it.video, it.title, it.channel, it.seconds, it.thumbnail, it.published, now, byHand)
+        }
+    }
+}
+
+/** What [Queue.stored] left behind. */
+fun List<Queued>.queue(now: Long) = with(partition(Queued::earlier)) { Queue(first, null, second) }.restored(now)

@@ -75,6 +75,7 @@
     <string name="no_lists">No lists</string>
     <string name="no_posts">No posts</string>
     <string name="loading_failed">Loading failed</string>
+    <string name="passed_over">Skipped a video: %s</string>
     <string name="back">Back</string>
     <string name="save_to">Save to</string>
     <string name="list">List</string>

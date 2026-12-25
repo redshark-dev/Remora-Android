@@ -276,16 +276,42 @@ interface PostTaps {
     fun put(tap: PostTap)
 }
 
+@Dao
+interface StoredQueue {
+    @Query("SELECT * FROM queued ORDER BY position")
+    fun all(): List<Queued>
+
+    @Query("DELETE FROM queued")
+    fun clear()
+
+    @Insert
+    fun add(videos: List<Queued>)
+
+    @Transaction
+    fun replace(videos: List<Queued>) {
+        clear()
+        add(videos)
+    }
+}
+
 @RenameColumn("kept", "shelf", "list")
 class ShelvesAreLists : AutoMigrationSpec
 
 @Database(
-    [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class],
-    version = 6,
-    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6, ShelvesAreLists::class)],
+    [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class],
+    version = 7,
+    autoMigrations = [
+        AutoMigration(1, 2),
+        AutoMigration(2, 3),
+        AutoMigration(3, 4),
+        AutoMigration(4, 5),
+        AutoMigration(5, 6, ShelvesAreLists::class),
+        AutoMigration(6, 7),
+    ],
 )
 abstract class Storage : RoomDatabase() {
     abstract fun subscriptions(): Subscriptions
     abstract fun library(): Library
     abstract fun posts(): PostTaps
+    abstract fun queue(): StoredQueue
 }
