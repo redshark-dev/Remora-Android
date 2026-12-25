@@ -19,10 +19,25 @@ class StorageTest {
         for ((before, tap, after) in cases) assertEquals(after, before.tapped(tap), "$tap on $before")
     }
 
+    private fun kept(id: String, title: String = "", channel: String = "", seconds: Long = 0, since: Long = 0, position: Long = since) =
+        Kept(id, "list", title, channel, seconds, null, since, position = position)
+
+    @Test
+    fun `moves videos while a list is edited`() {
+        val editing = Editing("", listOf(kept("b", since = 2), kept("a", since = 1), kept("d", since = 4), kept("c", since = 3)))
+        fun order() = editing.videos.joinToString("") { it.video }
+        assertEquals("abcd", order())
+        editing.move("a", "c")
+        assertEquals("bcad", order())
+        editing.move("d", "b")
+        assertEquals("dbca", order())
+        // A step goes past the removed ones.
+        editing.mark("b", true)
+        assertEquals(listOf("d", "a", null), listOf(editing.next("c", -1), editing.next("c", 1), editing.next("a", 1)))
+    }
+
     @Test
     fun `sorts a list by its order`() {
-        fun kept(id: String, title: String, channel: String, seconds: Long, since: Long, position: Long = since) =
-            Kept(id, "list", title, channel, seconds, null, since, position = position)
         // Moved to the order b, a, then c was added.
         val videos = listOf(kept("a", "élan", "Zoo", 30, 100, 1), kept("b", "Fall", "alps", 10, 200, 0), kept("c", "dune", "Berg", 20, 300))
         val orders = mapOf(

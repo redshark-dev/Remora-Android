@@ -1,6 +1,8 @@
 package io.github.redshark_dev.remora
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -121,14 +123,7 @@ fun BoxScope.SaveTo(mine: MyLists, asked: Listed, colours: Colours, bottom: Dp, 
             Modifier.padding(bottom = edge),
         ) {
             Naming(new, colours) {
-                Row(
-                    Modifier.clickable(role = Role.Button, onClick = new::start).fillMaxSize(),
-                    Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                    Alignment.CenterVertically,
-                ) {
-                    Icon(R.drawable.ic_plus, null, colours.text)
-                    BasicText(stringResource(R.string.new_list), style = bodyType.copy(colours.text, fontWeight = titleType.fontWeight))
-                }
+                PillButton(R.drawable.ic_plus, R.string.new_list, colours, new::start)
             }
         }
     }) {
@@ -138,6 +133,17 @@ fun BoxScope.SaveTo(mine: MyLists, asked: Listed, colours: Colours, bottom: Dp, 
             items(lists, { it.id }) { Choice(asked, it.id, it.name, contents?.get(it.id), colours) }
         }
     }
+}
+
+/** The whole pill as 1 button. */
+@Composable
+fun PillButton(@DrawableRes icon: Int, @StringRes text: Int, colours: Colours, press: () -> Unit) = Row(
+    Modifier.clickable(role = Role.Button, onClick = press).fillMaxSize(),
+    Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+    Alignment.CenterVertically,
+) {
+    Icon(icon, null, colours.text)
+    BasicText(stringResource(text), style = bodyType.copy(colours.text, fontWeight = titleType.fontWeight))
 }
 
 @Composable

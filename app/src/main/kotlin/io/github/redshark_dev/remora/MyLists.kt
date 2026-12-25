@@ -48,8 +48,10 @@ class MyLists(open: () -> Library) {
     fun edit(list: String, how: OwnList.() -> OwnList) = write { edit(list, how) }
 
     /** In the order of the [list]. */
-    fun videos(list: String) = combine(library.videos(list), library.own().map { all -> all.find { it.id == list }?.order ?: ListOrder.Latest }.distinctUntilChanged()) { videos, order -> videos.arranged(order) }
+    fun videos(list: String) = combine(library.videos(list), order(list)) { videos, order -> videos.arranged(order) }
         .flowOn(Dispatchers.Default)
+
+    fun order(list: String) = library.own().map { all -> all.find { it.id == list }?.order ?: ListOrder.Latest }.distinctUntilChanged()
 
     fun ask(id: String, video: () -> Kept) {
         forgetAsked()

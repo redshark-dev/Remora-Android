@@ -91,6 +91,7 @@ fun LibraryScreen(news: News, colours: Colours, leave: () -> Unit, open: (String
     news.openList?.let {
         LaunchedEffect(list.visible) {
             if (list.visible) return@LaunchedEffect
+            it.endEditing(mine)
             mine.write { forgetGone(it.id) }
             news.closeList()
         }

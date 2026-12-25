@@ -103,9 +103,13 @@ const val FADED = 0.35f
 /** Only 1 at a time shows its buttons. */
 private var opened: Swipe? = null
 
+fun closeSwipe() {
+    opened?.close()
+}
+
 @Composable
 fun ClosesSwipe(list: ScrollableState) = LaunchedEffect(list) {
-    snapshotFlow { list.isScrollInProgress }.collect { if (it) opened?.close() }
+    snapshotFlow { list.isScrollInProgress }.collect { if (it) closeSwipe() }
 }
 
 private class Swipe(private val scope: CoroutineScope, private val density: Density, private val haptics: HapticFeedback) {
@@ -131,7 +135,7 @@ private class Swipe(private val scope: CoroutineScope, private val density: Dens
         settling?.cancel()
         val shown = all(actions(offset))
         restedAt = if (shown > 0 && abs(offset) >= shown * OPENS_FROM) offset else 0f
-        if (opened !== this) opened?.close()
+        if (opened !== this) closeSwipe()
         opened = this
     }
 
@@ -176,6 +180,7 @@ private class Swipe(private val scope: CoroutineScope, private val density: Dens
 
 /**
  * A short swipe uncovers the buttons of [left] or [right], a long one runs the first of them.
+ * [spoken] ones are only offered by a screen reader.
  * With a [picture] of this shape across its whole width they stand at the middle of it, and in several columns it gets narrower instead of sliding.
  */
 @Composable
@@ -185,6 +190,7 @@ fun Swipeable(
     open: () -> Unit,
     right: List<SwipeAction> = emptyList(),
     picture: Float? = null,
+    spoken: List<SwipeAction> = emptyList(),
     content: @Composable (picture: Modifier) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -217,7 +223,7 @@ fun Swipeable(
                     }
                 }
                 .semantics {
-                    customActions = (left + right).map {
+                    customActions = (left + right + spoken).map {
                         CustomAccessibilityAction(resources.getString(it.label)) {
                             it.run()
                             true
