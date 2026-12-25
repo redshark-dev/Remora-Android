@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -90,13 +91,13 @@ fun MiniDetails(playback: Playback, running: Boolean, colours: Colours, modifier
         BasicText(playback.video?.author.orEmpty(), style = timeType.copy(colours.secondary, fontWeight = FontWeight.Normal), overflow = TextOverflow.Ellipsis, maxLines = 1)
     }
     @Composable
-    fun Button(icon: Int, label: Int, press: () -> Unit) = Box(Modifier.clickable(role = Role.Button, onClick = press).size(48.dp), Alignment.Center) {
-        Icon(icon, stringResource(label), colours.text)
+    fun Button(icon: Int, label: Int, size: Dp, press: () -> Unit) = Box(Modifier.clickable(role = Role.Button, onClick = press).size(48.dp), Alignment.Center) {
+        Icon(icon, stringResource(label), colours.text, Modifier.size(size))
     }
     when {
-        playback.error != null -> Button(R.drawable.ic_retry, R.string.try_again, playback::retry)
-        running -> Button(R.drawable.ic_pause, R.string.pause, playback::toggle)
-        else -> Button(R.drawable.ic_play, R.string.play, playback::toggle)
+        playback.error != null -> Button(R.drawable.ic_retry_small, R.string.try_again, 24.dp, playback::retry)
+        running -> Button(R.drawable.ic_pause, R.string.pause, 28.dp, playback::toggle)
+        else -> Button(R.drawable.ic_play, R.string.play, 28.dp, playback::toggle)
     }
-    Button(R.drawable.ic_close, R.string.close, playback::close)
+    Button(R.drawable.ic_close, R.string.close, 20.dp, playback::close)
 }

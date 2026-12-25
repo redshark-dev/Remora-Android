@@ -48,15 +48,13 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -70,9 +68,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.roundToIntSize
@@ -216,31 +212,27 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         val direction = LocalLayoutDirection.current
         val bar = {
             with(density) {
-                val end = window.height - insets.getBottom(this) - (8.dp + BAR + 12.dp).toPx()
-                Rect(insets.getLeft(this, direction) + 16.dp.toPx(), end - BAR.toPx(), window.width - insets.getRight(this, direction) - 16.dp.toPx(), end)
+                val end = window.height - insets.getBottom(this) - (8.dp + BAR + CARD_GAP).toPx()
+                val edge = (16.dp + CARD_EDGE).toPx()
+                Rect(insets.getLeft(this, direction) + edge, end - BAR.toPx(), window.width - insets.getRight(this, direction) - edge, end)
             }
         }
         val thumb = with(density) { fit(Size(86.dp.toPx(), 48.dp.toPx()), ratio) }
         val small = { with(density) { Rect(bar().topLeft + Offset(4.dp.toPx(), 4.dp.toPx() + thumb.top), thumb.size) } }
         SideEffect { mini.reach = { small().center.y - inline.center.y } }
-        val frame = { if (inPictureInPicture) window.toSize().toRect() else lerp(window.toSize().toRect(), bar(), mini.way) }
-        val ground = { if (inPictureInPicture) Color.Black else lerp(Color.Black, colours.fill, mini.way) }
+        val frame = { lerp(window.toSize().toRect(), bar(), mini.way) }
+        // The upper half of the card that the bar below draws whole.
+        val card = { frame().inflate(with(density) { CARD_EDGE.toPx() } * mini.way) }
+        val fill = { lerp(Color.Black, colours.fill, mini.way) }
         val upper = { lerp(fullscreen.zoomed(inline), small(), mini.way) }
         val picture = { if (inPictureInPicture) full else if (mini.large) fullscreen.picture(inline, panel()) else upper() }
 
         Box(
-            Modifier.fillMaxSize()
-                .graphicsLayer {
-                    val at = RoundRect(frame(), CornerRadius(12.dp.toPx() * mini.way))
-                    shape = object : Shape {
-                        override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = Outline.Rounded(at)
-                    }
-                    shadowElevation = if (inPictureInPicture) 0f else 8.dp.toPx() * mini.arriving
-                }
-                .drawBehind {
-                    val at = frame()
-                    drawRoundRect(ground(), at.topLeft, at.size, CornerRadius(12.dp.toPx() * mini.way))
-                },
+            Modifier.fillMaxSize().drawBehind {
+                if (mini.large || inPictureInPicture) return@drawBehind drawRect(Color.Black)
+                val at = card()
+                drawRoundRect(fill(), at.topLeft, at.size, CornerRadius(CARD_CORNER.toPx() * mini.way))
+            },
         )
 
         AndroidView(
@@ -288,9 +280,13 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                 seconds
                 val played = if (player.duration > 0) player.currentPosition.toFloat() / player.duration else 0f
                 drawRect(Color.White, Offset(at.left, at.bottom - height), Size(at.width * played, height), alpha = mini.arriving)
-                val corner = 8.dp.toPx() * mini.way
-                corners.color = ground().toArgb()
-                drawContext.canvas.nativeCanvas.drawDoubleRoundRect(at.inflate(1f).toAndroidRectF(), 0f, 0f, at.toAndroidRectF(), corner, corner, corners)
+                val outer = (CARD_CORNER - CARD_EDGE).toPx() * mini.way
+                val inner = outer - 4.dp.toPx() * mini.way
+                val hole = at.toAndroidRectF()
+                corners.color = fill().toArgb()
+                drawContext.canvas.nativeCanvas.drawDoubleRoundRect(at.inflate(1f).toAndroidRectF(), 0f, 0f, hole, inner, inner, corners)
+                corners.color = lerp(fill(), colours.inset, mini.arriving).toArgb()
+                drawContext.canvas.nativeCanvas.drawDoubleRoundRect(frame().toAndroidRectF(), outer, outer, hole, inner, inner, corners)
             },
         )
 
@@ -394,6 +390,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     translationY = frame().top
                     alpha = mini.arriving
                 }
+                .drawWithContent { clipRect(left = upper().right - frame().left) { this@drawWithContent.drawContent() } }
                 .draggable(
                     rememberDraggableState(mini::drag),
                     Orientation.Vertical,
@@ -401,7 +398,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     onDragStopped = { mini.release(it, density.density) },
                 )
                 .clickable(null, null, onClickLabel = stringResource(R.string.larger)) { mini.settle(false) }
-                .padding(start = 4.dp + with(density) { thumb.width.toDp() } + 12.dp, end = 4.dp),
+                .padding(start = 4.dp + with(density) { thumb.width.toDp() } + 12.dp),
         )
 
         if (!sheet.visible && !channelSheet.visible) return@BoxWithConstraints

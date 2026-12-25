@@ -47,9 +47,8 @@ class MainActivity : ComponentActivity() {
             val mini = remember(playing) { Mini(playback, scope) }
             val message = remember { mutableStateOf<Message?>(null) }
             CompositionLocalProvider(LocalIndication provides Press, LocalMessage provides message) {
-                val under = LocalUnderBar.current + if (playing) BAR + 12.dp else 0.dp
                 Box(Modifier.showWhile { !playing || !mini.large && !inPictureInPicture }) {
-                    CompositionLocalProvider(LocalUnderBar provides under) {
+                    CompositionLocalProvider(LocalJoined provides playing) {
                         SearchScreen(search, { app.storage.library() }, { news }, playback::open)
                     }
                 }

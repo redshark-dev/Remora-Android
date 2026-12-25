@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -73,7 +75,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -84,7 +85,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -95,18 +98,34 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.SearchResult
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 
 /** As high as the mini player above it. */
 val BAR = 56.dp
 
-/** What a list keeps free below its end for the bar, and for the mini player where there is one. */
-val LocalUnderBar = compositionLocalOf { BAR + 24.dp }
+/** From the edge of the card that holds both to the mini player. */
+val CARD_EDGE = 8.dp
+
+/** From the mini player down to the bar. */
+val CARD_GAP = 4.dp
+
+/** How much of the card stands above the bar. */
+private val ABOVE = CARD_EDGE + BAR + CARD_GAP
+val CARD_CORNER = BAR / 2
+
+/** Whether the bar shares its card with the mini player. */
+val LocalJoined = compositionLocalOf { false }
+
+/** What a list keeps free below its end. */
+@Composable
+fun underBar() = BAR + 24.dp + if (LocalJoined.current) ABOVE else 0.dp
 
 @Composable
 fun SearchScreen(search: Search, library: () -> Library, news: () -> News, open: (String) -> Unit) {
@@ -166,31 +185,58 @@ fun Screen(
     val edges = WindowInsets.safeDrawing
     Box(modifier.fillMaxSize().background(colours.background).windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal))) {
         val free = edges.asPaddingValues()
-        list(PaddingValues(top = free.calculateTopPadding(), bottom = free.calculateBottomPadding() + LocalUnderBar.current))
+        list(PaddingValues(top = free.calculateTopPadding(), bottom = free.calculateBottomPadding() + underBar()))
         Bar(colours, icon, label, leave, Modifier.windowInsetsPadding(edges.only(WindowInsetsSides.Bottom)), pill = pill)
     }
 }
 
 @Composable
-fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, leave: (() -> Unit)?, modifier: Modifier, search: (() -> Unit)? = null, pill: (@Composable () -> Unit)?) = Row(
-    Modifier
-        .align(Alignment.BottomCenter)
-        .fillMaxWidth()
-        .drawWithCache {
-            val brush = Brush.verticalGradient(listOf(colours.background.copy(alpha = 0f), colours.background))
-            onDrawBehind { drawRect(brush) }
+fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, leave: (() -> Unit)?, modifier: Modifier, search: (() -> Unit)? = null, pill: (@Composable () -> Unit)?) {
+    val way by animateFloatAsState(if (LocalJoined.current) 1f else 0f, spring(stiffness = 700f))
+    val joined = { way }
+    Box(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .drawWithCache {
+                val brush = Brush.verticalGradient(listOf(colours.background.copy(alpha = 0f), colours.background))
+                onDrawBehind { drawRect(brush) }
+            }
+            .then(modifier)
+            .padding(16.dp, underBar() - BAR, 16.dp, 8.dp),
+    ) {
+        Spacer(
+            Modifier.matchParentSize()
+                .layout { measurable, constraints ->
+                    val height = constraints.maxHeight + (ABOVE.toPx() * way).roundToInt()
+                    val card = measurable.measure(Constraints.fixed(constraints.maxWidth, height))
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        card.placeWithLayer(0, constraints.maxHeight - height) {
+                            alpha = way
+                            shadowElevation = 8.dp.toPx()
+                            shape = RoundedCornerShape(CARD_CORNER)
+                            clip = true
+                        }
+                    }
+                }
+                .ground { colours.fill },
+        )
+        Row(Modifier.fillMaxWidth(), Arrangement.End) {
+            pill?.let { Box(Modifier.weight(1f).height(BAR).floats(joined).ground { colours.fill }) { it() } }
+            RoundButton(colours, R.drawable.ic_search, R.string.search, search, joined)
+            RoundButton(colours, icon, label, leave, joined)
         }
-        .then(modifier)
-        .padding(16.dp, 24.dp, 16.dp, 8.dp),
-    Arrangement.End,
-) {
-    pill?.let { Box(Modifier.weight(1f).height(BAR).shadow(8.dp, CircleShape).ground { colours.fill }) { it() } }
-    RoundButton(colours, R.drawable.ic_search, R.string.search, search)
-    RoundButton(colours, icon, label, leave)
+    }
+}
+
+/** A round part of the bar. On the card it lies flat. */
+private fun Modifier.floats(joined: () -> Float) = graphicsLayer {
+    shadowElevation = 8.dp.toPx() * (1 - joined())
+    shape = CircleShape
+    clip = true
 }
 
 @Composable
-private fun RowScope.RoundButton(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, press: (() -> Unit)?) =
+private fun RowScope.RoundButton(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, press: (() -> Unit)?, joined: () -> Float) =
     // Melts into the pill, which takes its place.
     AnimatedVisibility(
         press != null,
@@ -198,7 +244,14 @@ private fun RowScope.RoundButton(colours: Colours, @DrawableRes icon: Int, @Stri
         exit = shrinkHorizontally(spring(stiffness = 700f), clip = false) + scaleOut(spring(stiffness = 700f)) + fadeOut(spring(stiffness = 1500f)),
     ) {
         Box(
-            Modifier.padding(start = 12.dp).clickable(role = Role.Button) { press?.invoke() }.size(BAR).shadow(8.dp, CircleShape).ground { colours.fill },
+            Modifier
+                .padding(start = 12.dp)
+                // On the card it stands below the cross of the mini player.
+                .graphicsLayer { translationX = -4.dp.toPx() * joined() }
+                .clickable(role = Role.Button) { press?.invoke() }
+                .size(BAR)
+                .floats(joined)
+                .ground { colours.fill },
             Alignment.Center,
         ) { Icon(icon, stringResource(label), colours.text) }
     }
@@ -389,5 +442,5 @@ fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> 
 }
 
 @Composable
-fun Icon(@DrawableRes id: Int, label: String?, colour: Color) =
-    Image(painterResource(id), label, colorFilter = ColorFilter.tint(colour))
+fun Icon(@DrawableRes id: Int, label: String?, colour: Color, modifier: Modifier = Modifier) =
+    Image(painterResource(id), label, modifier, colorFilter = ColorFilter.tint(colour))

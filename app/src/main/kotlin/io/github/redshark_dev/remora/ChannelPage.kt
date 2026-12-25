@@ -138,7 +138,7 @@ fun ChannelPage(
                 Box(Modifier.nestedScroll(fold)) {
                     Box(Modifier.shade(colours, 8.dp).below(details, list)) {
                         HorizontalPager(channel.pager, Modifier.fillMaxSize().offset { IntOffset(0, fold.lineShown.roundToInt()) }, userScrollEnabled = !channel.searching) { page ->
-                            val end = edge + LocalUnderBar.current
+                            val end = edge + underBar()
                             when (val category = channel.category(page)) {
                                 Category.Videos, Category.Shorts -> Videos(channel, category, colours, end, ::play)
                                 Category.Lists -> Lists(channel, colours, end, ::show)
