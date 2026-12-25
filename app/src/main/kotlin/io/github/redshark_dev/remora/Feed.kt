@@ -4,8 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import io.github.redshark_dev.remora.youtube.SearchPage
-import io.github.redshark_dev.remora.youtube.SearchResult
+import io.github.redshark_dev.remora.youtube.Batch
+import io.github.redshark_dev.remora.youtube.Entry
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,43 +14,41 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 
-/** A list of videos that loads page by page. */
-class Feed(private val scope: CoroutineScope, @param:StringRes private val failure: Int, private val next: (token: String) -> SearchPage) {
-    var videos by mutableStateOf(emptyList<SearchResult>())
+/** A list that loads page by page. */
+class Feed<T : Entry>(private val scope: CoroutineScope, @param:StringRes private val failure: Int, private val next: (token: String) -> Batch<T>) {
+    var items by mutableStateOf(emptyList<T>())
         private set
     var rest by mutableStateOf<Rest?>(null)
         private set
     private var loading: Job? = null
 
-    /** What follows the loaded videos. */
+    /** What follows the loaded items. */
     sealed interface Rest {
         data object Loading : Rest
         data object End : Rest
         class More(val token: String) : Rest
-        class Failed(@param:StringRes val reason: Int, val page: () -> SearchPage) : Rest
+        class Failed(@param:StringRes val reason: Int, val retry: () -> Unit) : Rest
     }
 
-    fun start(first: () -> SearchPage) {
-        videos = emptyList()
+    fun start(first: () -> Batch<T>) {
+        items = emptyList()
         load(first)
     }
 
     fun more(more: Rest.More) = load { next(more.token) }
 
-    fun retry(failed: Rest.Failed) = load(failed.page)
-
-    private fun load(page: () -> SearchPage) {
+    private fun load(page: () -> Batch<T>) {
         loading?.cancel()
         rest = Rest.Loading
         loading = scope.launch {
             rest = try {
                 val loaded = scope.request(page)
-                videos = (videos + loaded.videos).distinctBy { it.id }
+                items = (items + loaded.items).distinctBy { it.id }
                 loaded.next?.let { Rest.More(it) } ?: Rest.End
             } catch (_: IOException) {
-                Rest.Failed(R.string.no_connection, page)
+                Rest.Failed(R.string.no_connection) { load(page) }
             } catch (_: IllegalArgumentException) {
-                Rest.Failed(failure, page)
+                Rest.Failed(failure) { load(page) }
             }
         }
     }

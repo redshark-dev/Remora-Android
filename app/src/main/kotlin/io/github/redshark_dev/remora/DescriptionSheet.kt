@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora
 
 import android.content.ComponentName
 import android.content.Intent
+import android.icu.text.CompactDecimalFormat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -41,6 +42,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -65,6 +67,8 @@ import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.About
 import io.github.redshark_dev.remora.youtube.Video
+import io.github.redshark_dev.remora.youtube.mayLeadToChannel
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 private val noteStyle = textType.copy(dark.secondary)
@@ -76,14 +80,31 @@ private val actionStyle = bodyType.copy(dark.text, fontWeight = FontWeight.SemiB
 private val linkStyles = TextLinkStyles(SpanStyle(dark.text, fontWeight = FontWeight.SemiBold))
 
 @Composable
-fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, bottom: Dp, modifier: Modifier) =
+fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, openChannel: (id: String, name: String) -> Unit, bottom: Dp, modifier: Modifier) =
     SheetFrame(sheet, stringResource(R.string.description), bottom, modifier, { Actions(playback) }) { end ->
         BasicText(video.title, Modifier.padding(16.dp, 12.dp), titleStyle)
         val about = playback.about
-        val lines = remember(about) { about?.let { lines(playback, video, it) }.orEmpty() }
+        val scope = rememberCoroutineScope()
+        val browser = LocalUriHandler.current
+        val openAddress = { address: String, name: String ->
+            scope.launch { playback.channelAt(address)?.let { openChannel(it, name) } ?: browser.openUri(address) }
+            Unit
+        }
+        val lines = remember(about) { about?.let { lines(playback, video, it, openChannel, openAddress) }.orEmpty() }
         val logos = remember(about) { about?.description.orEmpty().mapNotNull { it.logo }.distinct().associateWith(::logo) }
         LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, end)) {
-            item { Numbers(about, playback.dislikes) }
+            item {
+                Numbers(
+                    listOfNotNull(
+                        about?.likes?.let { it to stringResource(R.string.likes) },
+                        playback.dislikes?.let { it to stringResource(R.string.dislikes) },
+                        about?.views?.let { it.substringBefore(' ') to it.substringAfter(' ') },
+                        about?.age?.let { it.substringBeforeLast(' ') to it.substringAfterLast(' ') },
+                    ),
+                    onSheet,
+                    Modifier.padding(bottom = 16.dp),
+                )
+            }
             val error = playback.aboutError
             if (about == null && error != null) item {
                 ShowAtTop(error)
@@ -92,37 +113,32 @@ fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, bottom: Dp,
             items(lines) { Line(it, logos) }
             item {
                 Row(
-                    Modifier.padding(top = 16.dp).fillMaxWidth().background(raised, RoundedCornerShape(12.dp)).padding(12.dp),
+                    Modifier.padding(top = 16.dp).clickable(role = Role.Button) { openChannel(video.channel, video.author) }.fillMaxWidth().background(raised, RoundedCornerShape(12.dp)).padding(12.dp),
                     Arrangement.spacedBy(12.dp),
                     Alignment.CenterVertically,
                 ) {
                     AsyncImage(about?.avatar, null, Modifier.size(40.dp).clip(CircleShape).background(hairline))
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         BasicText(video.author, style = buttonStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
                         about?.subscribers?.let { BasicText(it, style = noteStyle) }
                     }
+                    Icon(R.drawable.ic_forward, null, dark.secondary)
                 }
             }
         }
     }
+
+fun compact(count: Long): String = CompactDecimalFormat.getInstance(Locale.ENGLISH, CompactDecimalFormat.CompactStyle.SHORT).format(count)
 
 private val apart = object : Arrangement.Horizontal by Arrangement.SpaceBetween {
     override val spacing = 16.dp
 }
 
 @Composable
-private fun Numbers(about: About?, dislikes: String?) = FlowRow(Modifier.fillMaxWidth().padding(bottom = 16.dp), apart, Arrangement.spacedBy(8.dp)) {
-    val likes = stringResource(R.string.likes)
-    val disliked = stringResource(R.string.dislikes)
-    val numbers = listOfNotNull(
-        about?.likes?.let { it to likes },
-        dislikes?.let { it to disliked },
-        about?.views?.let { it.substringBefore(' ') to it.substringAfter(' ') },
-        about?.age?.let { it.substringBeforeLast(' ') to it.substringAfterLast(' ') },
-    )
+fun Numbers(numbers: List<Pair<String, String>>, colours: Colours, modifier: Modifier) = FlowRow(modifier.fillMaxWidth(), apart, Arrangement.spacedBy(8.dp)) {
     for ((number, unit) in numbers) Column(Modifier.semantics(mergeDescendants = true) {}) {
-        BasicText(number, style = buttonStyle)
-        BasicText(unit, style = noteStyle)
+        BasicText(number, style = buttonType.copy(colours.text))
+        BasicText(unit, style = metaType.copy(colours.secondary))
     }
 }
 
@@ -149,7 +165,7 @@ private fun Actions(playback: Playback) = Row {
         )
     }
     val saved = remember { Animatable(0f) }
-    Action(R.string.save, Modifier.shelfButton(playback, Shelf.Saved) { scope.launch { saved.hop() } }) { SaveIcon(playback, saved) }
+    Action(R.string.save, Modifier.shelfButton(Shelf.Saved, playback.shelves, playback::tap) { scope.launch { saved.hop() } }) { SaveIcon(playback, saved) }
 }
 
 @Composable
@@ -189,11 +205,19 @@ private fun Line(text: AnnotatedString, logos: Map<String, InlineTextContent>) {
 }
 
 /** 1 text per line, so a long description only builds what is on the screen. */
-private fun lines(playback: Playback, video: Video, about: About): List<AnnotatedString> {
+private fun lines(
+    playback: Playback,
+    video: Video,
+    about: About,
+    openChannel: (id: String, name: String) -> Unit,
+    openAddress: (address: String, name: String) -> Unit,
+): List<AnnotatedString> {
     val text = buildAnnotatedString {
         for (passage in about.description) {
-            val link = passage.url?.let { LinkAnnotation.Url(it, linkStyles) }
+            val name = passage.text.substringAfterLast('/').removePrefix("@")
+            val link = passage.url?.let { address -> LinkAnnotation.Url(address, linkStyles, if (mayLeadToChannel(address)) { _ -> openAddress(address, name) } else null) }
                 ?: passage.video?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> playback.open(it) } }
+                ?: passage.channel?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> openChannel(it, name) } }
                 ?: passage.second?.takeIf { it < video.seconds }?.let { LinkAnnotation.Clickable(passage.text, linkStyles) { _ -> playback.player.seekTo(it * 1_000L) } }
             if (link == null) append(passage.text)
             else withLink(link) {

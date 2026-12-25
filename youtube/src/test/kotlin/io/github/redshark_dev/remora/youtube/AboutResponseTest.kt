@@ -42,12 +42,13 @@ class AboutResponseTest {
                 listOf("\n12:75 no\nToday at 10:00 we met\nHeute um 10:00 Uhr\n8:30 pm start\n😀: ", null, null, null, null),
                 listOf("https://studio.b...", "https://studio.blender.org/", null, null, null),
                 listOf("mrbeast", "https://www.instagram.com/mrbeast", null, null, "instagram"),
-                listOf("@mrbeast", "https://www.youtube.com/channel/UCX6", null, null, "youtube"),
+                listOf("@mrbeast", null, null, null, "youtube"),
                 listOf("A - B", null, "9bZkp7q19f0", null, "youtube"),
                 listOf("#blender", null, null, null, null),
             ),
             about.description.map { listOf(it.text, it.url, it.video, it.second, it.logo) },
         )
+        assertEquals("UCX6", about.description.mapNotNull { it.channel }.single())
     }
 
     @Test
@@ -60,6 +61,13 @@ class AboutResponseTest {
         assertEquals(listOf(null, null, null, null, "3 hours ago"), numbers(live))
         val billions = aboutIn(answer(""""viewCount":{"videoViewCountRenderer":{"extraShortViewCount":{"simpleText":"6.1B"}}}""", ""))
         assertEquals("6.1B views", billions.views)
+    }
+
+    @Test
+    fun `knows the addresses of channels`() {
+        val channels = listOf("http://www.youtube.com/name", "http://www.youtube.com/user/name", "https://youtube.com/@name", "https://m.youtube.com/c/name/videos", "https://www.youtube.com/channel/UCa")
+        val others = listOf("https://www.youtube.com/watch?v=a", "https://www.youtube.com/playlist?list=a", "https://www.youtube.com/shorts/a", "https://www.youtube.com/", "https://example.com/@name")
+        assertEquals(channels, (channels + others).filter(::mayLeadToChannel))
     }
 
     @Test

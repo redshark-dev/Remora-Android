@@ -20,6 +20,7 @@ class ChannelResponseTest {
 
     private fun page(chips: String, vararg tabs: String) = channelPageIn(
         """{"header":{"pageHeaderRenderer":{"content":{"pageHeaderViewModel":{
+            "banner":{"imageBannerViewModel":{"image":{"sources":[{"url":"https://yt3/b=w320","width":320},{"url":"https://yt3/b=w1060","width":1060}]}}},
             "image":{"decoratedAvatarViewModel":{"avatar":{"avatarViewModel":{"image":{"sources":[{"url":"https://yt3/x=s72-c","width":72}]}}}}},
             "metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"@name"}}]},
             {"metadataParts":[{"text":{"content":"17.3M subscribers"}},{"text":{"content":"1.7K videos"}}]}]}},
@@ -33,9 +34,10 @@ class ChannelResponseTest {
     fun `reads the head and the videos without those for members`() {
         val page = page("", "Videos")
         assertEquals("https://yt3/x=s176-c", page.picture)
+        assertEquals("https://yt3/b=w1060", page.banner)
         assertEquals("17.3M subscribers", page.subscribers)
         assertEquals(listOf("The start of the text", "info"), listOf(page.line, page.info))
-        val video = page.videos.videos.single()
+        val video = page.videos.items.single()
         assertEquals(listOf("a", "Title a", "8 days ago", "13:47", "small"), listOf(video.id, video.title, video.age, video.length, video.thumbnail))
         assertEquals("next", page.videos.next)
     }
@@ -62,12 +64,25 @@ class ChannelResponseTest {
     @Test
     fun `reads the page that follows and the start of another order`() {
         val following = channelVideosIn("""{"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[${video("c", "LIVE", "4.6K watching")}]}}]}""")
-        assertEquals(listOf("c", "4.6K watching", "LIVE", null), following.videos.single().let { listOf(it.id, it.age, it.length, following.next) })
+        assertEquals(listOf("c", "4.6K watching", "LIVE", null), following.items.single().let { listOf(it.id, it.age, it.length, following.next) })
         val other = channelVideosIn(
             """{"onResponseReceivedActions":[{"reloadContinuationItemsCommand":{"continuationItems":[{}]}},
                 {"reloadContinuationItemsCommand":{"continuationItems":[${video("d", "54:42", "84K views", "Streamed 1 month ago")},${more("2")}]}}]}""",
         )
-        assertEquals(listOf("d", "1 month ago", "2"), other.videos.single().let { listOf(it.id, it.age, other.next) })
+        assertEquals(listOf("d", "1 month ago", "2"), other.items.single().let { listOf(it.id, it.age, other.next) })
+    }
+
+    @Test
+    fun `reads the Shorts`() {
+        assertEquals(listOf(true, false), listOf(page("", "Videos", "Shorts").shorts, page("", "Videos").shorts))
+        val page = channelVideosIn(
+            """{"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"title":"Shorts","content":{"richGridRenderer":{"contents":[
+                {"richItemRenderer":{"content":{"shortsLockupViewModel":{"onTap":{"innertubeCommand":{"reelWatchEndpoint":{"videoId":"s"}}},
+                "overlayMetadata":{"primaryText":{"content":"A Short"}},
+                "thumbnailViewModel":{"thumbnailViewModel":{"image":{"sources":[{"url":"tall","width":405}]}}}}}}},${more("next")}]}}}}]}}}""",
+        )
+        assertEquals(listOf("s", "A Short", null, null, "tall"), page.items.single().let { listOf(it.id, it.title, it.age, it.length, it.thumbnail) })
+        assertEquals("next", page.next)
     }
 
     @Test
@@ -81,9 +96,65 @@ class ChannelResponseTest {
             """{"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{},{"expandableTabRenderer":{"content":{"sectionListRenderer":{"contents":[$items]}}}}]}}}""",
         )
         val page = page("${found("a")},${found("b", "SHORTS")},${found("c", badge = "Members only")},${more("next")}")
-        assertEquals(listOf("a", "A title", "2 years ago", "9:06", "large"), page.videos.single().let { listOf(it.id, it.title, it.age, it.length, it.thumbnail) })
+        assertEquals(listOf("a", "A title", "2 years ago", "9:06", "large"), page.items.single().let { listOf(it.id, it.title, it.age, it.length, it.thumbnail) })
         assertEquals("next", page.next)
-        assertEquals(listOf(emptyList<Any>(), null), page("""{"itemSectionRenderer":{"contents":[{}]}}""").let { listOf(it.videos, it.next) })
+        assertEquals(listOf(emptyList<Any>(), null), page("""{"itemSectionRenderer":{"contents":[{}]}}""").let { listOf(it.items, it.next) })
+    }
+
+    @Test
+    fun `reads the lists of every kind`() {
+        assertEquals(listOf(Kind.Releases, Kind.Playlists), page("", "Videos", "Playlists", "Releases").lists)
+        val page = playlistsIn(
+            """{"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"richGridRenderer":{"contents":[
+                {"richItemRenderer":{"content":{"playlistRenderer":{"playlistId":"album","title":{"simpleText":"An album"},
+                "thumbnailRenderer":{"playlistCustomThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"180","width":180},{"url":"640","width":640},{"url":"1200","width":1200}]}}},
+                "thumbnailOverlays":[{"thumbnailOverlayBottomPanelRenderer":{"text":{"simpleText":"3 songs"}}},{}]}}}},
+                {"richItemRenderer":{"content":{"lockupViewModel":{"contentId":"list","contentImage":{"collectionThumbnailViewModel":{"primaryThumbnail":{"thumbnailViewModel":{
+                "image":{"sources":[{"url":"240","width":240},{"url":"480","width":480}]},
+                "overlays":[{"thumbnailOverlayBadgeViewModel":{"thumbnailBadges":[{"thumbnailBadgeViewModel":{"text":"15 videos"}}]}}]}}}},
+                "metadata":{"lockupMetadataViewModel":{"title":{"content":"A list"}}}}}}},${more("next")}]}}}}]}}}""",
+        )
+        assertEquals(
+            listOf(listOf("list", "A list", "15 videos", "240"), listOf("album", "An album", "3 songs", "640")),
+            page.items.map { listOf(it.id, it.title, it.count, it.thumbnail) },
+        )
+        assertEquals("next", page.next)
+    }
+
+    @Test
+    fun `follows a list beyond its first videos`() {
+        val page = channelVideosIn(
+            """{"contents":[${video("a", "1:00", "Name", "2 years ago")},{"continuationItemViewModel":{"continuationCommand":
+                {"innertubeCommand":{"continuationCommand":{"token":"next"}}}}}]}""",
+        )
+        assertEquals(listOf("a", "2 years ago", "next"), page.items.single().let { listOf(it.id, it.age, page.next) })
+    }
+
+    @Test
+    fun `reads posts with what is attached to them`() {
+        assertEquals(listOf(true, false), listOf(page("", "Posts").posts, page("", "Videos").posts))
+        fun post(id: String, attached: String, text: String = "") = """{"backstagePostThreadRenderer":{"post":{"backstagePostRenderer":{"postId":"$id",
+            "contentText":{$text},"publishedTimeText":{"runs":[{"text":"1 day ago"}]},"voteCount":{"simpleText":"1.4K"},
+            "backstageAttachment":{$attached}}}}}"""
+        fun image(name: String) = """"backstageImageRenderer":{"image":{"thumbnails":[{"url":"small","width":288},{"url":"$name","width":800},{"url":"large","width":1600}]}}"""
+        val text = """"runs":[{"text":"See "},{"text":"youtu.be/a","navigationEndpoint":{"watchEndpoint":{"videoId":"a"}}},
+            {"text":"shop","navigationEndpoint":{"urlEndpoint":{"url":"https://www.youtube.com/redirect?q=https%3A%2F%2Fshop.example"}}},
+            {"text":"@name","navigationEndpoint":{"browseEndpoint":{"browseId":"UCname"}}},{"text":"#tag","navigationEndpoint":{"browseEndpoint":{"browseId":"FEhashtag"}}}]"""
+        val page = postsIn(
+            """{"onResponseReceivedEndpoints":[{"appendContinuationItemsAction":{"continuationItems":[
+                ${post("image", image("one"), text)},${post("images", """"postMultiImageRenderer":{"images":[{${image("one")}},{${image("two")}}]}""")},
+                ${post("quiz", """"quizRenderer":{"choices":[{"text":{"runs":[{"text":"No"}]},"isCorrect":false,"explanation":{"runs":[{"text":"It "},{"text":"is"}]}},{"text":{"runs":[{"text":"Yes"}]},"isCorrect":true}],"totalVotes":{"simpleText":"6.8K answered"}}""")},
+                ${post("video", """"videoRenderer":{"videoId":"v","title":{"runs":[{"text":"A video"}]}}""")},${more("next")}]}}]}""",
+        )
+        val (image, images, quiz, video) = page.items
+        assertEquals(listOf("image", "1 day ago", "1.4K", listOf("one")), listOf(image.id, image.age, image.likes, image.images))
+        assertEquals(
+            listOf(listOf("See ", null), listOf("youtu.be/a", "a"), listOf("shop", "https://shop.example"), listOf("@name", "UCname"), listOf("#tag", null)),
+            image.text.map { listOf(it.text, it.video ?: it.url ?: it.channel) },
+        )
+        assertEquals(listOf("one", "two"), images.images)
+        assertEquals(listOf("No" to false, "Yes" to true), quiz.choices.map { it.text to it.right })
+        assertEquals(listOf("6.8K answered", "It is", "A video", "next"), listOf(quiz.votes, quiz.explanation.joinToString("") { it.text }, video.video?.title, page.next))
     }
 
     private fun info(content: String) = channelInfoIn(

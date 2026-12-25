@@ -3,6 +3,14 @@ package io.github.redshark_dev.remora
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,10 +21,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +46,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -57,11 +70,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -75,8 +91,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -85,7 +101,6 @@ import io.github.redshark_dev.remora.youtube.SearchResult
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 
-private const val LOAD_AHEAD = 10
 private val BAR = 56.dp
 
 /** What a list keeps free below its end for the bar. */
@@ -120,7 +135,7 @@ fun SearchScreen(search: Search, library: () -> Library, news: () -> News, open:
             focus.clearFocus()
             inLibrary = true
         },
-        { SearchField(field, colours, { typing = it }, ::submit) },
+        { SearchField(field, colours, { typing = it }, submit = ::submit) },
     ) { edges ->
         if (typing) {
             Suggestions(search, field, colours, edges) {
@@ -150,26 +165,62 @@ fun Screen(
     Box(modifier.fillMaxSize().background(colours.background).windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal))) {
         val free = edges.asPaddingValues()
         list(PaddingValues(top = free.calculateTopPadding(), bottom = free.calculateBottomPadding() + UNDER_BAR))
-        Bar(colours, icon, label, leave, Modifier.windowInsetsPadding(edges.only(WindowInsetsSides.Bottom)), pill)
+        Bar(colours, icon, label, leave, Modifier.windowInsetsPadding(edges.only(WindowInsetsSides.Bottom)), pill = pill)
     }
 }
 
 @Composable
-fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, leave: () -> Unit, modifier: Modifier, pill: (@Composable () -> Unit)?) = Row(
+fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, leave: (() -> Unit)?, modifier: Modifier, search: (() -> Unit)? = null, pill: (@Composable () -> Unit)?) = Row(
     Modifier
         .align(Alignment.BottomCenter)
         .fillMaxWidth()
-        .background(Brush.verticalGradient(listOf(colours.background.copy(alpha = 0f), colours.background)))
+        .drawWithCache {
+            val brush = Brush.verticalGradient(listOf(colours.background.copy(alpha = 0f), colours.background))
+            onDrawBehind { drawRect(brush) }
+        }
         .then(modifier)
         .padding(16.dp, 24.dp, 16.dp, 8.dp),
-    Arrangement.spacedBy(12.dp, Alignment.End),
+    Arrangement.End,
 ) {
-    pill?.let { Box(Modifier.weight(1f).height(BAR).shadow(8.dp, CircleShape).background(colours.fill)) { it() } }
-    Box(
-        Modifier.clickable(role = Role.Button, onClick = leave).size(BAR).shadow(8.dp, CircleShape).background(colours.fill),
-        Alignment.Center,
-    ) { Icon(icon, stringResource(label), colours.text) }
+    pill?.let { Box(Modifier.weight(1f).height(BAR).shadow(8.dp, CircleShape).ground { colours.fill }) { it() } }
+    RoundButton(colours, R.drawable.ic_search, R.string.search, search)
+    RoundButton(colours, icon, label, leave)
 }
+
+@Composable
+private fun RowScope.RoundButton(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, press: (() -> Unit)?) =
+    // Melts into the pill, which takes its place.
+    AnimatedVisibility(
+        press != null,
+        enter = expandHorizontally(spring(stiffness = 700f), clip = false) + scaleIn(spring(stiffness = 700f)) + fadeIn(spring(stiffness = 700f)),
+        exit = shrinkHorizontally(spring(stiffness = 700f), clip = false) + scaleOut(spring(stiffness = 700f)) + fadeOut(spring(stiffness = 1500f)),
+    ) {
+        Box(
+            Modifier.padding(start = 12.dp).clickable(role = Role.Button) { press?.invoke() }.size(BAR).shadow(8.dp, CircleShape).ground { colours.fill },
+            Alignment.Center,
+        ) { Icon(icon, stringResource(label), colours.text) }
+    }
+
+/** The content of a pill that switches between the pages of [pager]. */
+@Composable
+fun Tabs(pager: PagerState, tabs: List<Pair<Int, Int>>, colours: Colours, choose: (Int) -> Unit) = Row(
+    Modifier.fillMaxSize().padding(4.dp).selectableGroup().drawBehind {
+        val chosen = Size(size.width / tabs.size, size.height)
+        val at = pager.currentPage + pager.currentPageOffsetFraction
+        drawRoundRect(colours.chosen, Offset(at * chosen.width, 0f), chosen, CornerRadius(chosen.height / 2))
+    },
+) {
+    tabs.forEachIndexed { index, (icon, name) ->
+        Box(
+            Modifier.weight(1f).fillMaxHeight().selectable(index == pager.targetPage, role = Role.Tab) { choose(index) },
+            Alignment.Center,
+        ) { Icon(icon, stringResource(name), colours.text) }
+    }
+}
+
+/** Choosing the page that shows takes its [list] back to the start. */
+suspend fun PagerState.choose(page: Int, list: LazyGridState) =
+    if (page == targetPage) list.animateScrollToItem(0) else animateScrollToPage(page, animationSpec = spring(stiffness = 500f))
 
 @Composable
 private fun Suggestions(search: Search, field: TextFieldState, colours: Colours, edges: PaddingValues, pick: (String) -> Unit) {
@@ -199,34 +250,37 @@ private fun Suggestions(search: Search, field: TextFieldState, colours: Colours,
 }
 
 @Composable
-fun LoadAhead(feed: Feed, list: LazyGridState) = LaunchedEffect(feed, list) {
+fun LoadAhead(feed: Feed<*>, list: LazyGridState, ahead: Int = 10, shown: () -> Int = { feed.items.size }) = LaunchedEffect(feed, list) {
     snapshotFlow {
         val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-        (feed.rest as? Feed.Rest.More)?.takeIf { last >= feed.videos.size - LOAD_AHEAD }
+        (feed.rest as? Feed.Rest.More)?.takeIf { last >= shown() - ahead }
     }.filterNotNull().collect(feed::more)
 }
 
 @Composable
-private fun Results(results: Feed, list: LazyGridState, colours: Colours, edges: PaddingValues, open: (String) -> Unit) {
+private fun Results(results: Feed<SearchResult>, list: LazyGridState, colours: Colours, edges: PaddingValues, open: (String) -> Unit) {
     LoadAhead(results, list)
-    if (results.videos.isEmpty()) Rest(results, R.string.no_results, colours, Modifier.fillMaxSize().padding(edges))
+    if (results.items.isEmpty()) Rest(results, Missing.Results, colours, Modifier.fillMaxSize().padding(edges))
     else Videos(list, colours, edges) {
-        items(results.videos, { it.id }, contentType = { "video" }) { Result(it, colours, open) }
-        item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(results, R.string.no_results, colours, Modifier.fillMaxWidth()) }
+        items(results.items, { it.id }, contentType = { "video" }) { Result(it, colours, open) }
+        item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(results, Missing.Results, colours, Modifier.fillMaxWidth()) }
+    }
+}
+
+/** Fades out what runs up to the top edge. */
+fun Modifier.shade(colours: Colours, height: Dp) = drawWithCache {
+    val shade = Size(size.width, height.toPx())
+    val brush = Brush.verticalGradient(0f to colours.background, 0.6f to colours.background.copy(alpha = 0.8f), 1f to colours.background.copy(alpha = 0f), endY = shade.height)
+    onDrawWithContent {
+        drawContent()
+        drawRect(brush, size = shade)
     }
 }
 
 @Composable
 fun Videos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp = 8.dp, content: LazyGridScope.() -> Unit) = LazyVerticalGrid(
     GridCells.Adaptive(328.dp),
-    Modifier.fillMaxSize().drawWithCache {
-        val shade = Size(size.width, (edges.calculateTopPadding() + 8.dp).toPx())
-        val brush = Brush.verticalGradient(0f to colours.background, 0.6f to colours.background.copy(alpha = 0.8f), 1f to colours.background.copy(alpha = 0f), endY = shade.height)
-        onDrawWithContent {
-            drawContent()
-            drawRect(brush, size = shade)
-        }
-    },
+    Modifier.fillMaxSize().shade(colours, edges.calculateTopPadding() + 8.dp),
     list,
     PaddingValues(16.dp, edges.calculateTopPadding() + head, 16.dp, edges.calculateBottomPadding()),
     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -248,20 +302,31 @@ fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit) {
 }
 
 @Composable
-fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifier) =
-    Box(modifier.aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)).background(colours.fill)) {
+fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifier, shape: Float = 16f / 9) =
+    Box(modifier.aspectRatio(shape).clip(RoundedCornerShape(12.dp)).ground { colours.fill }) {
         AsyncImage(video.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        video.length?.let {
-            BasicText(
-                it,
-                Modifier.align(Alignment.BottomEnd).padding(edge).background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
-                timeType.copy(Color.White),
-            )
-        }
+        video.length?.let { Badge(it, edge) }
     }
 
 @Composable
-fun Rest(feed: Feed, @StringRes empty: Int, colours: Colours, modifier: Modifier) {
+fun BoxScope.Badge(text: String, edge: Dp) = BasicText(
+    text,
+    Modifier.align(Alignment.BottomEnd).padding(edge).background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+    timeType.copy(Color.White),
+)
+
+enum class Missing(@param:DrawableRes val icon: Int, @param:StringRes val text: Int) {
+    Results(R.drawable.ic_search, R.string.no_results),
+    Videos(R.drawable.ic_new, R.string.no_videos),
+    Lists(R.drawable.ic_lists, R.string.no_lists),
+    Posts(R.drawable.ic_posts, R.string.no_posts),
+    ;
+
+    fun unless(searched: Boolean) = if (searched) Results else this
+}
+
+@Composable
+fun Rest(feed: Feed<*>, missing: Missing, colours: Colours, modifier: Modifier, none: Boolean = feed.items.isEmpty()) {
     val rest = feed.rest
     val style = bodyType.copy(colours.secondary)
     Box(modifier, Alignment.Center) {
@@ -269,22 +334,23 @@ fun Rest(feed: Feed, @StringRes empty: Int, colours: Colours, modifier: Modifier
             rest is Feed.Rest.Failed -> {
                 val reason = stringResource(rest.reason)
                 ShowAtTop(remember(rest) { Message(reason) })
-                Retry(style) { feed.retry(rest) }
+                Retry(style, rest.retry)
             }
             rest == Feed.Rest.Loading -> BasicText(stringResource(R.string.loading), Modifier.padding(16.dp), style)
-            rest == Feed.Rest.End && feed.videos.isEmpty() -> BasicText(stringResource(empty), Modifier.padding(16.dp), style)
+            rest == Feed.Rest.End && none -> Empty(missing.icon, missing.text, colours, Modifier.padding(16.dp))
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> Unit, submit: () -> Unit) {
+fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> Unit, start: Boolean = false, submit: () -> Unit) {
     val style = bodyType.copy(colours.text)
     val focus = remember { FocusRequester() }
     val keyboard = WindowInsets.isImeVisible
     val manager = LocalFocusManager.current
     LaunchedEffect(keyboard) { if (!keyboard) manager.clearFocus() }
+    LaunchedEffect(Unit) { if (start) focus.requestFocus() }
     BasicTextField(
         field,
         Modifier.focusRequester(focus).onFocusChanged { onTyping(it.isFocused) },

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,9 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -59,59 +58,63 @@ import kotlinx.coroutines.withContext
 
 private const val SEARCH_FROM = 10
 
-/** What a list keeps free above its start for the [ChannelsRow]. */
+/** What a list keeps free above its start for a [Floating] row. */
 val UNDER_ROW = 76.dp
 
-/** The way to the overview. Stands above the list, and becomes a bar like the one below once videos run behind it. */
+/** Stands above the list, and becomes a bar like the one below once something runs behind it. */
 @Composable
-fun ChannelsRow(channels: Channels, colours: Colours, scrolled: Boolean, modifier: Modifier, open: () -> Unit) {
+fun Floating(scrolled: Boolean, colours: Colours, modifier: Modifier, content: @Composable RowScope.(floating: () -> Float) -> Unit) {
     val floating by animateFloatAsState(if (scrolled) 1f else 0f, spring(stiffness = 250f))
-    fun fill() = 1 - (1 - floating) * (1 - floating)
-    Box(
-        modifier.padding(16.dp, 8.dp).fillMaxWidth().height(56.dp).graphicsLayer { translationY = -4.dp.toPx() * floating }
-            .clickable(role = Role.Button, onClick = open),
-        Alignment.CenterStart,
-    ) {
+    Box(modifier.padding(16.dp, 8.dp).fillMaxWidth().height(56.dp).graphicsLayer { translationY = -4.dp.toPx() * floating }, Alignment.CenterStart) {
         Spacer(
             Modifier.fillMaxWidth().height(48.dp).graphicsLayer {
-                alpha = fill()
+                alpha = filled(floating)
                 shadowElevation = 8.dp.toPx() * floating
                 shape = CircleShape
                 clip = true
-            }.background(colours.fill),
+            }.ground { colours.fill },
         )
-        Row(
-            Modifier.padding(end = 48.dp).graphicsLayer {
-                transformOrigin = TransformOrigin(0f, 0.5f)
-                scaleX = 1 - 0.2f * floating
-                scaleY = scaleX
-                translationX = (8 * floating - RING.value).dp.toPx()
-            },
-            Arrangement.spacedBy(12.dp),
-            Alignment.CenterVertically,
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) { content { floating } }
+    }
+}
+
+/** How grey the bar is on its way: ahead of its shape, so nothing shows through. */
+private fun filled(floating: Float) = 1 - (1 - floating) * (1 - floating)
+
+/** Shrinks towards its left edge, which moves [by] so much. */
+fun Modifier.shrinks(floating: () -> Float, by: (floating: Float) -> Dp) = graphicsLayer {
+    transformOrigin = TransformOrigin(0f, 0.5f)
+    scaleX = 1 - 0.2f * floating()
+    scaleY = scaleX
+    translationX = by(floating()).toPx()
+}
+
+/** The way to the overview. */
+@Composable
+fun ChannelsRow(channels: Channels, colours: Colours, scrolled: Boolean, modifier: Modifier, open: () -> Unit) =
+    Floating(scrolled, colours, modifier.clickable(role = Role.Button, onClick = open)) { floating ->
+        Row(Modifier.weight(1f).shrinks(floating) { 8.dp * it - RING }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy((-12).dp)) {
                 channels.pictured.forEach {
-                    Picture(it.name, it.picture, 40.dp, colours, Modifier.drawBehind { drawCircle(lerp(colours.background, colours.fill, fill())) }.padding(RING))
+                    Picture(it.name, it.picture, 40.dp, colours, Modifier.drawBehind { drawCircle(lerp(colours.background, colours.fill, filled(floating()))) }.padding(RING))
                 }
             }
             BasicText(pluralStringResource(R.plurals.channels, channels.subscribed, channels.subscribed), style = titleType.copy(colours.text), maxLines = 1)
         }
         Box(
-            Modifier.align(Alignment.CenterEnd).graphicsLayer {
+            Modifier.graphicsLayer {
                 rotationZ = -90f
-                translationX = -12.dp.toPx() * floating
+                translationX = -12.dp.toPx() * floating()
             },
         ) { Icon(R.drawable.ic_more, null, colours.secondary) }
     }
-}
 
 /** Parts a picture from the one below it. */
 private val RING = 2.dp
 
 @Composable
 fun Picture(name: String, link: String?, size: Dp, colours: Colours, modifier: Modifier = Modifier) =
-    Box(modifier.size(size).clip(CircleShape).background(colours.fill), Alignment.Center) {
+    Box(modifier.size(size).clip(CircleShape).ground { colours.fill }, Alignment.Center) {
         if (link == null) BasicText(name.take(1).uppercase(), style = buttonType.copy(colours.secondary), modifier = Modifier.clearAndSetSemantics {})
         else AsyncImage(link, null, Modifier.fillMaxSize())
     }
@@ -143,9 +146,10 @@ fun BoxScope.ChannelSheet(news: News, channels: Channels, sheet: Sheet, colours:
     ) {
         BasicText(name, Modifier.padding(16.dp, 12.dp), titleType.copy(colours.text))
         if (searchable) Box(Modifier.padding(16.dp, 0.dp, 16.dp, 4.dp).height(48.dp).background(colours.fill, CircleShape)) {
-            SearchField(field, colours, {}, focus::clearFocus)
+            SearchField(field, colours, {}, submit = focus::clearFocus)
         }
-        LazyColumn(state = list, contentPadding = PaddingValues(top = 8.dp, bottom = edges.calculateBottomPadding())) {
+        if (found.isEmpty() && searchable) Empty(R.drawable.ic_search, R.string.no_results, colours, Modifier.fillMaxSize().padding(bottom = edges.calculateBottomPadding()))
+        else LazyColumn(state = list, contentPadding = PaddingValues(top = 8.dp, bottom = edges.calculateBottomPadding())) {
             items(found, { it.channel }) {
                 Channel(it, news, colours) {
                     focus.clearFocus()
@@ -156,15 +160,13 @@ fun BoxScope.ChannelSheet(news: News, channels: Channels, sheet: Sheet, colours:
     }
 }
 
-/** Leaves out what an open sheet covers from [top] on, except behind its round corners. */
-fun Modifier.under(sheet: Sheet, top: Dp) = drawWithContent {
-    clipRect(bottom = if (sheet.hidden > 0) size.height else (top + 16.dp).toPx()) { this@drawWithContent.drawContent() }
-}
+/** Leaves out what an open [page] covers. */
+fun Modifier.under(page: Sheet) = drawWithContent { if (page.hidden > 0) drawContent() }
 
-/** Darkens what lies below a sheet and closes it. Above [top] another one does so already. */
+/** Darkens what lies below a sheet and closes it. */
 @Composable
-fun Scrim(sheet: Sheet, top: Dp = 0.dp) = Box(
-    Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, Offset(0f, top.toPx()), alpha = 0.6f * (1 - sheet.hidden)) }
+fun Scrim(sheet: Sheet) = Box(
+    Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.6f * (1 - sheet.hidden)) }
         .pointerInput(sheet) { detectTapGestures { sheet.close() } },
 )
 

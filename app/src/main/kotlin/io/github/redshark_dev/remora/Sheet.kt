@@ -12,28 +12,30 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -43,9 +45,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.offset
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -53,10 +57,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-enum class Page { Description, Chapters, Channel }
+enum class Page { Description, Chapters }
 
 /** Follows the finger once its content has reached the top. */
-class Sheet(private val scope: CoroutineScope, opened: Boolean = false) : NestedScrollConnection {
+class Sheet(private val scope: CoroutineScope, opened: Boolean = false, whole: Boolean = false) : NestedScrollConnection {
     var open by mutableStateOf(opened)
         private set
     var page by mutableStateOf(Page.Description)
@@ -68,14 +72,20 @@ class Sheet(private val scope: CoroutineScope, opened: Boolean = false) : Nested
     var extent = 0
 
     /** How far it can be pulled up beyond its own height. */
-    var above = 0
+    var above by mutableIntStateOf(0)
 
     /** 1 is closed, 0 open, and below that it is pulled up. */
     var hidden by mutableFloatStateOf(if (opened) 0f else 1f)
         private set
     val visible by derivedStateOf { open || hidden < 1 }
     private val top get() = if (above == 0) 0f else -above.toFloat() / extent
+
+    /** 1 is a page of its own up to the top of the screen, 0 a sheet. */
+    val full by derivedStateOf { if (whole) 1f else if (above == 0) 0f else (hidden / top).coerceIn(0f, 1f) }
     private var settling: Job? = null
+
+    /** Whoever scrolls back to the start and goes too far does not mean to close the sheet. */
+    private var scrolled = false
 
     fun show(page: Page = this.page, beside: Boolean = false) {
         this.page = page
@@ -98,8 +108,10 @@ class Sheet(private val scope: CoroutineScope, opened: Boolean = false) : Nested
     fun drag(by: Float): Float {
         settling?.cancel()
         val before = hidden
-        hidden = (before + by / extent).coerceIn(top, 1f)
-        return (hidden - before) * extent
+        val after = before + by / extent
+        hidden = after.coerceIn(top, 1f)
+        // Worked out from the places, it would be off by a rounding error, and what lies inside would move by that.
+        return if (hidden == after) by else (hidden - before) * extent
     }
 
     fun release(velocity: Float) {
@@ -111,30 +123,38 @@ class Sheet(private val scope: CoroutineScope, opened: Boolean = false) : Nested
     override fun onPreScroll(available: Offset, source: NestedScrollSource) =
         if (source == NestedScrollSource.UserInput && hidden != 0f && hidden != top) Offset(0f, drag(available.y)) else Offset.Zero
 
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
-        if (source == NestedScrollSource.UserInput) Offset(0f, drag(available.y)) else Offset.Zero
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        if (consumed.y != 0f) scrolled = true
+        return if (scrolled) Offset.Zero else Offset(0f, drag(available.y))
+    }
 
     override suspend fun onPreFling(available: Velocity): Velocity {
+        scrolled = false
         if (hidden == 0f || hidden == top) return Velocity.Zero
         release(available.y)
         return available
     }
 }
 
+/** Moves [page] to the side with the finger. */
+@Composable
+fun Modifier.slides(page: () -> Sheet?) = draggable(rememberDraggableState { page()?.drag(it) }, Orientation.Horizontal, onDragStopped = { page()?.release(it) })
+
 /** With a bar of its own at the bottom. */
 @Composable
 fun SheetFrame(sheet: Sheet, name: String, bottom: Dp, modifier: Modifier, pill: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.(bottom: Dp) -> Unit) =
-    SheetFrame(sheet, name, modifier, onSheet, { Bar(onSheet, R.drawable.ic_close, R.string.close, sheet::close, Modifier.padding(bottom = bottom), pill) }) { content(bottom + UNDER_BAR) }
+    SheetFrame(sheet, name, modifier, onSheet, { Bar(onSheet, R.drawable.ic_close, R.string.close, sheet::close, Modifier.padding(bottom = bottom), pill = pill) }) { content(bottom + UNDER_BAR) }
 
 @Composable
-fun SheetFrame(sheet: Sheet, name: String, modifier: Modifier, colours: Colours, bar: @Composable BoxScope.() -> Unit = {}, above: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) {
+fun SheetFrame(sheet: Sheet, name: String, modifier: Modifier, colours: Colours, bar: @Composable BoxScope.() -> Unit = {}, above: Dp = 0.dp, status: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) {
     val moved = if (sheet.beside) {
         Modifier
             .onSizeChanged { sheet.extent = it.width }
             .graphicsLayer { translationX = sheet.hidden * size.width }
             .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
             .background(colours.background)
-            .draggable(rememberDraggableState { sheet.drag(it) }, Orientation.Horizontal, onDragStopped = { sheet.release(it) })
+            .slides { sheet }
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Right))
     } else {
         Modifier
@@ -147,7 +167,10 @@ fun SheetFrame(sheet: Sheet, name: String, modifier: Modifier, colours: Colours,
                 layout(placed.width, placed.height - up) { placed.place(0, -up) }
             }
             .graphicsLayer { translationY = sheet.hidden.coerceAtLeast(0f) * size.height }
-            .background(colours.background, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+            .drawBehind {
+                val radius = 16.dp.toPx() * (1 - sheet.full)
+                drawRoundRect(colours.background, size = size.copy(height = size.height + radius), cornerRadius = CornerRadius(radius))
+            }
             .nestedScroll(sheet)
             .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
     }
@@ -155,7 +178,15 @@ fun SheetFrame(sheet: Sheet, name: String, modifier: Modifier, colours: Colours,
     LaunchedEffect(sheet.open) { if (!sheet.open) focus.clearFocus() }
     Box(modifier.then(moved).semantics { paneTitle = name }) {
         Column {
-            if (!sheet.beside) Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(36.dp, 4.dp).background(colours.chosen, CircleShape))
+            if (!sheet.beside) Spacer(
+                Modifier.fillMaxWidth().layout { measurable, constraints ->
+                    val placed = measurable.measure(Constraints.fixed(constraints.maxWidth, lerp(12.dp, status, sheet.full).roundToPx()))
+                    layout(placed.width, placed.height) { placed.place(0, 0) }
+                }.drawBehind {
+                    val handle = Size(36.dp.toPx(), 4.dp.toPx())
+                    drawRoundRect(colours.chosen, Offset((size.width - handle.width) / 2, 8.dp.toPx()), handle, CornerRadius(handle.height / 2), alpha = 1 - sheet.full)
+                },
+            )
             content()
         }
         bar()

@@ -27,17 +27,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.res.painterResource
@@ -69,7 +74,17 @@ const val DIGITS = "tnum"
 val line = 1.75.dp
 
 /** [chosen] marks the current one of several on the [fill]. */
-class Colours(val background: Color, val fill: Color, val chosen: Color, val text: Color, val secondary: Color)
+open class Colours(open val background: Color, open val fill: Color, open val chosen: Color, val text: Color, val secondary: Color) {
+    /** What lies on a card. */
+    val inset get() = lerp(fill, chosen, 0.5f)
+}
+
+/** On the [way] from one to the other. Read while composing, they would compose everything again for each frame. */
+class Between(private val from: Colours, private val to: Colours, private val way: () -> Float) : Colours(from.background, from.fill, from.chosen, to.text, to.secondary) {
+    override val background get() = lerp(from.background, to.background, way())
+    override val fill get() = lerp(from.fill, to.fill, way())
+    override val chosen get() = lerp(from.chosen, to.chosen, way())
+}
 
 val dark = Colours(Color.Black, Color(0xFF1C1C1C), Color(0xFF3A3A3A), Color.White, Color(0xFFA3A3A3))
 /** Buttons and cards on the fill or the background of the player. */
@@ -84,10 +99,16 @@ private val light = Colours(Color.White, Color(0xFFF0F0F0), Color(0xFFC8C8C8), C
 @Composable
 fun systemColours() = if (isSystemInDarkTheme()) dark else light
 
+/** A background whose [colour] is read only while drawing. */
+fun Modifier.ground(shape: Shape = RectangleShape, colour: () -> Color) = drawWithCache {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    onDrawBehind { drawOutline(outline, colour()) }
+}
+
 /** The grey shape of a button, lower than its touch area. */
-fun Modifier.pill(colour: Color = raised) = drawBehind {
+fun Modifier.pill(colour: () -> Color = { raised }) = drawBehind {
     val pill = Size(size.width, 36.dp.toPx())
-    drawRoundRect(colour, Offset(0f, (size.height - pill.height) / 2), pill, CornerRadius(pill.height / 2))
+    drawRoundRect(colour(), Offset(0f, (size.height - pill.height) / 2), pill, CornerRadius(pill.height / 2))
 }
 
 /** Whatever is pressed gives way under the finger. */

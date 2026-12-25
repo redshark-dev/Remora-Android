@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
     private val app get() = application as Remora
     private val playback get() = app.playback
     private val search by viewModels<Search> { viewModelFactory { initializer { Search(app.youtube) } } }
-    private val news by viewModels<News> { viewModelFactory { initializer { News(app.youtube, app.storage.subscriptions()) } } }
+    private val news by viewModels<News> { viewModelFactory { initializer { News(app.youtube, app.storage.subscriptions(), app.storage.posts()) } } }
     private var inPictureInPicture by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {

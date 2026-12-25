@@ -4,6 +4,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonPrimitive
 
 @Serializable
 internal class Thumbnails(private val thumbnails: List<Thumbnail> = emptyList()) {
@@ -32,3 +34,17 @@ internal fun JsonElement.all(name: String): Sequence<JsonObject> = when (this) {
 }
 
 internal fun JsonElement.find(name: String) = all(name).firstOrNull()
+
+internal fun JsonElement.text(name: String) = (this as? JsonObject)?.get(name)?.jsonPrimitive?.content
+
+internal fun JsonObject.words(name: String) =
+    this[name]?.let { it.text("simpleText") ?: json.decodeFromJsonElement<Text>(it).toString() }
+
+internal val JsonElement.token get() = find("continuationCommand")?.let { it.text("token") ?: it.find("continuationCommand")?.text("token") }
+
+/** The token for what follows. */
+internal val JsonElement.next get() = (find("continuationItemRenderer") ?: find("continuationItemViewModel"))?.token
+
+/** Enough for a small picture, a quarter of the data. */
+internal val JsonElement.image
+    get() = find("image")?.let { it.find("image") ?: it }?.get("sources")?.let { Thumbnails(json.decodeFromJsonElement(it)).smallest }

@@ -19,8 +19,8 @@ class About(
 
 class Chapter(val second: Int, val title: String)
 
-/** A piece of a description. It leads to a web page, another video, a second of this one, or nowhere. A [logo] stands for the site it leads to. */
-class Passage(val text: String, val url: String? = null, val video: String? = null, val second: Int? = null, val logo: String? = null)
+/** A piece of a description. It leads to a web page, a channel, another video, a second of this one, or nowhere. A [logo] stands for the site it leads to. */
+class Passage(val text: String, val url: String? = null, val video: String? = null, val second: Int? = null, val channel: String? = null, val logo: String? = null)
 
 private const val ABOUT = "contents.twoColumnWatchNextResults.results.results.contents"
 
@@ -60,13 +60,13 @@ private fun passagesIn(description: Description) = buildList {
         val shown = text.substring(range)
         val target = run.onTap.innertubeCommand
         val url = target.urlEndpoint?.url?.let(::withoutRedirect)
-            ?: target.browseEndpoint?.browseId?.takeIf { it.startsWith("UC") }?.let { "https://www.youtube.com/channel/$it" }
+        val channel = target.browseEndpoint?.browseId?.takeIf { it.startsWith("UC") }
         val video = target.watchEndpoint?.videoId
-        if (url == null && video == null || time.matches(shown)) continue
+        if (url == null && video == null && channel == null || time.matches(shown)) continue
         val logo = description.attachmentRuns.firstOrNull { it.startIndex in range }?.element?.find("image")?.let { json.decodeFromJsonElement<Logo>(it) }?.sources?.firstOrNull()?.url
         addAll(withTimes(text.substring(end, range.first)))
         // YouTube leaves room for the logo and puts "/" or "•" behind it.
-        add(Passage(if (logo == null) shown else shown.trim { it.isWhitespace() || it in "/•" }, url, video, logo = logo))
+        add(Passage(if (logo == null) shown else shown.trim { it.isWhitespace() || it in "/•" }, url, video, channel = channel, logo = logo))
         end = range.last + 1
     }
     addAll(withTimes(text.substring(end)))
@@ -76,6 +76,11 @@ private fun passagesIn(description: Description) = buildList {
 internal fun withoutRedirect(url: String) =
     if (!url.startsWith("https://www.youtube.com/redirect?")) url
     else url.substringAfter('?').split('&').firstOrNull { it.startsWith("q=") }?.let { URLDecoder.decode(it.drop(2), Charsets.UTF_8) } ?: url
+
+private val channelAddress = Regex("""https?://(?:www\.|m\.)?youtube\.com/(?:(?:@|c/|user/|channel/).+|[^/?]+/?)""")
+
+/** YouTube gives most links to a channel its id, but not those with an old address. A bare name may also be a page of YouTube. */
+fun mayLeadToChannel(address: String) = channelAddress.matches(address)
 
 private val time = Regex("""(?<![\d:])(?:\d{1,2}:)?[0-5]?\d:[0-5]\d(?![\d:])(?!\s*(?:Uhr|[ap]\.?m)\b)""", RegexOption.IGNORE_CASE)
 

@@ -26,7 +26,7 @@ class SearchResponseTest {
                 listOf("aqz-KE-bpKQ", "Big Buck Bunny", "Blender", "12 years ago", "10:35", "https://i.ytimg.com/large.jpg"),
                 listOf("rFZHOHl-L8A", "lofi", null, null, "LIVE", null),
             ),
-            page.videos.map { listOf(it.id, it.title, it.channel, it.age, it.length, it.thumbnail) },
+            page.items.map { listOf(it.id, it.title, it.channel, it.age, it.length, it.thumbnail) },
         )
     }
 

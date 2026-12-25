@@ -56,10 +56,10 @@ class SearchTest {
         search.search("quick")
         val quick = search.viewModelScope.coroutineContext.job.children.last()
         runBlocking { quick.join() }
-        assertEquals(listOf("fast"), search.results.videos.map { it.id })
+        assertEquals(listOf("fast"), search.results.items.map { it.id })
         release.countDown()
         finish()
-        assertEquals(listOf("fast"), search.results.videos.map { it.id })
+        assertEquals(listOf("fast"), search.results.items.map { it.id })
         assertEquals(Feed.Rest.End, search.results.rest)
     }
 
@@ -73,15 +73,15 @@ class SearchTest {
         search.results.more(assertIs<Feed.Rest.More>(search.results.rest))
         finish()
         val failed = assertIs<Feed.Rest.Failed>(search.results.rest)
-        assertEquals(listOf("a", "b"), search.results.videos.map { it.id })
+        assertEquals(listOf("a", "b"), search.results.items.map { it.id })
 
         answer = { request ->
             assertEquals(true, """"continuation":"2"""" in request)
             """{"continuationContents":{"itemSectionContinuation":${section("b", "c")}}}"""
         }
-        search.results.retry(failed)
+        failed.retry()
         finish()
-        assertEquals(listOf("a", "b", "c"), search.results.videos.map { it.id })
+        assertEquals(listOf("a", "b", "c"), search.results.items.map { it.id })
         assertEquals(Feed.Rest.End, search.results.rest)
     }
 

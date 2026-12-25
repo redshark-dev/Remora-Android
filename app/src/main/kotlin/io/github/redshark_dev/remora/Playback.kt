@@ -8,7 +8,6 @@ import android.content.ServiceConnection
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.icu.text.CompactDecimalFormat
 import android.net.Uri
 import android.os.Handler
 import android.os.IBinder
@@ -16,6 +15,7 @@ import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.AudioAttributes
@@ -49,13 +49,13 @@ import io.github.redshark_dev.remora.youtube.Video
 import io.github.redshark_dev.remora.youtube.YouTube
 import java.io.File
 import java.io.IOException
-import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
 
 @OptIn(UnstableApi::class)
@@ -80,8 +80,7 @@ class Playback(private val app: Remora) : Player.Listener {
     /** Unknown until storage has answered. */
     var shelves by mutableStateOf<Set<Shelf>?>(null)
         private set
-    var subscribed by mutableStateOf<Boolean?>(null)
-        private set
+    private val subscriptions = mutableStateMapOf<String, Boolean>()
     var channel by mutableStateOf<OpenChannel?>(null)
         private set
     var error by mutableStateOf<Message?>(null)
@@ -173,7 +172,7 @@ class Playback(private val app: Remora) : Player.Listener {
         aboutError = null
         dislikes = null
         shelves = null
-        subscribed = null
+        subscriptions.clear()
         channel = null
         error = null
         refusedAt = -1
@@ -185,17 +184,31 @@ class Playback(private val app: Remora) : Player.Listener {
         id?.let(::load)
     }
 
-    fun subscribe(on: Boolean) {
-        val video = video ?: return
-        subscribed = on
-        scope.launch(storage) { app.storage.subscriptions().subscribe(video.channel, video.author, on) }
+    fun subscribed(channel: String) = subscriptions[channel]
+
+    fun subscribe(channel: String, name: String, on: Boolean) {
+        subscriptions[channel] = on
+        scope.launch(storage) { app.storage.subscriptions().subscribe(channel, name, on) }
     }
 
-    fun openChannel() {
-        val video = video ?: return
-        channel?.showInfo(false)
-        channel?.endSearch()
-        if (channel == null) channel = OpenChannel(youtube, scope, video.channel, video.author, about?.avatar, about?.subscribers)
+    private suspend fun loadSubscription(channel: String) {
+        if (channel !in subscriptions) subscriptions[channel] = withContext(storage) { app.storage.subscriptions().contains(channel) }
+    }
+
+    /** The id of the channel at this address, `null` if YouTube does not tell in time. */
+    suspend fun channelAt(address: String) = try {
+        withTimeoutOrNull(ADDRESS_TIMEOUT_MS) { scope.request { youtube.channelAt(address) } }
+    } catch (_: IOException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+    fun openChannel(id: String, name: String) {
+        val known = about.takeIf { id == video?.channel }
+        val open = channel?.takeIf { it.id == id }
+        if (open == null) channel = OpenChannel(youtube, app.storage.posts(), scope, id, name, known?.avatar, known?.subscribers) else open.reset()
+        scope.launch { loadSubscription(id) }
     }
 
     fun tap(shelf: Shelf) {
@@ -231,7 +244,7 @@ class Playback(private val app: Remora) : Player.Listener {
                 val position = if (player.mediaItemCount == 0) 0 else player.currentPosition
                 player.setMediaSource(source(id, loaded).createMediaSource(manifest, item), position)
                 player.prepare()
-                if (subscribed == null) subscribed = withContext(storage) { app.storage.subscriptions().contains(loaded.channel) }
+                loadSubscription(loaded.channel)
                 if (shelves == null) shelves = withContext(storage) { app.storage.library().shelves(id).toSet() }
             } catch (e: Unplayable) {
                 offline = false
@@ -251,7 +264,7 @@ class Playback(private val app: Remora) : Player.Listener {
             launch {
                 try {
                     val count = withContext(Dispatchers.IO) { youtube.dislikes(id) }
-                    dislikes = CompactDecimalFormat.getInstance(Locale.ENGLISH, CompactDecimalFormat.CompactStyle.SHORT).format(count)
+                    dislikes = compact(count)
                 } catch (_: IOException) {
                     // The button works without a number.
                 } catch (_: SerializationException) {
@@ -323,6 +336,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private companion object {
         const val CONNECT_TIMEOUT_MS = 3_000
+        const val ADDRESS_TIMEOUT_MS = 3_000L
         const val BACK_BUFFER_MS = 30_000
         const val CACHE_BYTES = 512L * 1024 * 1024
     }

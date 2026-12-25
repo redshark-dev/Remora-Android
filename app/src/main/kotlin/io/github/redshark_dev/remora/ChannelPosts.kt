@@ -1,0 +1,179 @@
+package io.github.redshark_dev.remora
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import io.github.redshark_dev.remora.youtube.Passage
+import io.github.redshark_dev.remora.youtube.Post
+
+private const val LINES = 4
+
+@Composable
+fun Posts(channel: OpenChannel, colours: Colours, end: Dp, open: (String) -> Unit) {
+    LaunchedEffect(channel) { channel.loadPosts() }
+    val list = channel.list(Category.Posts)
+    val posts = channel.foundPosts
+    LoadAhead(channel.posts, list, ahead = 3) { channel.foundPosts.size }
+    FeedRows(channel.posts, list, colours, end, Missing.Posts.unless(channel.searched(Category.Posts)), posts.isEmpty()) {
+        items(posts, { it.id }, contentType = { "post" }) { Card(it, channel.tapped[it.id] ?: PostTap(it.id), colours, channel::tap, open) }
+    }
+}
+
+@Composable
+private fun Card(post: Post, tapped: PostTap, colours: Colours, tap: (PostTap) -> Unit, open: (String) -> Unit) = Column(
+    Modifier.fillMaxWidth().ground(RoundedCornerShape(12.dp)) { colours.fill }.padding(16.dp, 12.dp, 16.dp, 8.dp),
+    Arrangement.spacedBy(8.dp),
+) {
+    if (post.text.isNotEmpty()) Words(post.text, colours, open)
+    if (post.images.isNotEmpty()) Images(post.images, colours)
+    post.video?.let { CompactVideo(it, colours, open) }
+    if (post.choices.isNotEmpty()) Choices(post, tapped.choice, colours, open) { tap(tapped.copy(choice = it)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Thumbs(setOfNotNull(tapped.thumb), post.likes, null, false, colours, { colours.inset }) { tap(tapped.copy(thumb = it.takeIf { it != tapped.thumb })) }
+        BasicText(post.age.orEmpty(), Modifier.weight(1f), metaType.copy(colours.secondary, textAlign = TextAlign.End), maxLines = 1)
+    }
+}
+
+/** A tap on a text that is cut shows all of it, and the next one cuts it again. */
+@Composable
+private fun Words(passages: List<Passage>, colours: Colours, open: (String) -> Unit) {
+    var whole by rememberSaveable { mutableStateOf(false) }
+    var cut by remember { mutableStateOf(false) }
+    val text = remember(passages, colours) {
+        val styles = TextLinkStyles(SpanStyle(colours.text, fontWeight = FontWeight.SemiBold))
+        buildAnnotatedString {
+            for (passage in passages) {
+                val address = passage.url ?: passage.channel?.let { "https://www.youtube.com/channel/$it" }
+                val link = address?.let { LinkAnnotation.Url(it, styles) }
+                    ?: passage.video?.let { LinkAnnotation.Clickable(it, styles) { _ -> open(it) } }
+                if (link == null) append(passage.text) else withLink(link) { append(passage.text) }
+            }
+        }
+    }
+    Layout(
+        {
+            BasicText(
+                text,
+                style = textType.copy(colours.text),
+                onTextLayout = { cut = it.hasVisualOverflow },
+                overflow = TextOverflow.Ellipsis,
+                maxLines = if (whole) Int.MAX_VALUE else LINES,
+            )
+            BasicText(stringResource(if (whole) R.string.less else R.string.more), Modifier.padding(top = 8.dp), buttonType.copy(colours.text))
+        },
+        if (cut || whole) Modifier.clickable { whole = !whole } else Modifier,
+    ) { (words, more), constraints ->
+        val shown = words.measure(constraints)
+        // Only now it is known whether the text is cut. Found out a frame later, the list would jump.
+        val button = if (cut || whole) more.measure(constraints) else null
+        layout(constraints.maxWidth, shown.height + (button?.height ?: 0)) {
+            shown.place(0, 0)
+            button?.place(0, shown.height)
+        }
+    }
+}
+
+/** Several lie next to each other until a tap makes them large. */
+@Composable
+private fun Images(images: List<String>, colours: Colours) {
+    var large by rememberSaveable { mutableStateOf(images.size == 1) }
+    val columns = when {
+        large -> 1
+        images.size == 2 || images.size == 4 -> 2
+        else -> 3
+    }
+    Column(
+        if (images.size == 1) Modifier else Modifier.clickable(onClickLabel = stringResource(if (large) R.string.smaller else R.string.larger)) { large = !large },
+        Arrangement.spacedBy(4.dp),
+    ) {
+        for (row in images.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (image in row) AsyncImage(image, null, Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(8.dp)).ground { colours.chosen }, contentScale = ContentScale.Crop)
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+/** A quiz tells what is right after 1 answer. A tap on the own choice takes it back. */
+@Composable
+private fun Choices(post: Post, chosen: Int?, colours: Colours, open: (String) -> Unit, choose: (Int?) -> Unit) {
+    val solved = chosen != null && post.choices.any { it.right }
+    val haptics = LocalHapticFeedback.current
+    Column(Modifier.ground(RoundedCornerShape(12.dp)) { colours.inset }.padding(horizontal = 12.dp)) {
+        post.choices.forEachIndexed { index, choice ->
+            val own = index == chosen
+            val strong = if (solved) choice.right else own
+            if (index > 0) Spacer(Modifier.fillMaxWidth().height(1.dp).ground { colours.chosen })
+            Row(
+                Modifier.selectable(own, enabled = !solved || own, role = Role.RadioButton) {
+                    haptics.performHapticFeedback(if (own) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
+                    choose(index.takeIf { !own })
+                }.fillMaxWidth().heightIn(48.dp).padding(vertical = 8.dp),
+                Arrangement.spacedBy(12.dp),
+                Alignment.CenterVertically,
+            ) {
+                val words = if (strong || own || chosen == null) colours.text else colours.secondary
+                Box(Modifier.size(28.dp).ground(RoundedCornerShape(8.dp)) { if (strong) colours.text else colours.chosen }, Alignment.Center) {
+                    BasicText("${index + 1}", style = buttonType, color = { if (strong) colours.background else words })
+                }
+                BasicText(choice.text, Modifier.weight(1f), textType.copy(words))
+                // Always there, so an answer moves nothing.
+                Box(Modifier.size(24.dp), Alignment.Center) {
+                    if (strong) Icon(R.drawable.ic_check, if (solved) stringResource(R.string.right) else null, colours.text)
+                    else if (own) Icon(R.drawable.ic_close, stringResource(R.string.wrong), colours.text)
+                }
+            }
+        }
+    }
+    var why by rememberSaveable { mutableStateOf(false) }
+    val explained = solved && post.explanation.isNotEmpty()
+    Row(
+        (if (explained) Modifier.clickable { why = !why } else Modifier).fillMaxWidth().height(24.dp),
+        Arrangement.spacedBy(8.dp),
+        Alignment.CenterVertically,
+    ) {
+        Icon(R.drawable.ic_people, null, colours.secondary)
+        BasicText(post.votes.orEmpty(), Modifier.weight(1f), metaType.copy(colours.secondary), maxLines = 1)
+        if (explained) BasicText(stringResource(if (why) R.string.less else R.string.why), style = buttonType.copy(colours.text))
+    }
+    if (explained && why) Words(post.explanation, colours, open)
+}
