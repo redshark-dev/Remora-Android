@@ -249,7 +249,16 @@ private fun Edited(list: OpenList, editing: Editing, colours: Colours, top: Dp, 
             edit(list.id) { copy(order = ListOrder.Mine) }
         }
     }
-    val carry = remember(editing) { Carry(list.state, scope, editing, { haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }, ::moved) }
+    val carry = remember(editing) {
+        Carry(
+            list.state,
+            scope,
+            { key -> editing.videos.any { it.video == key } },
+            { video, to -> editing.move(video as String, to as String) },
+            { haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) },
+            ::moved,
+        )
+    }
     Entries(
         list,
         editing.videos,
@@ -261,7 +270,15 @@ private fun Edited(list: OpenList, editing: Editing, colours: Colours, top: Dp, 
         { NameField(editing.name, colours) },
         { if (editing.videos.isEmpty()) Empty(R.drawable.ic_new, R.string.no_videos, colours, it) },
     ) { video ->
-        EditedVideo(video, editing, carry, colours, ::moved) { gone ->
+        val step = { by: Int ->
+            editing.next(video.video, by)?.let { to ->
+                {
+                    editing.move(video.video, to)
+                    moved()
+                }
+            }
+        }
+        MovableVideo(video.video, video.result(), video.gone, carry, colours, step) { gone ->
             editing.mark(video.video, gone)
             mine.write { mark(list.id, listOf(video.video), gone) }
         }

@@ -226,7 +226,7 @@ fun Screen(
 }
 
 @Composable
-fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, leave: (() -> Unit)?, modifier: Modifier, search: (() -> Unit)? = null, pill: (@Composable () -> Unit)?) {
+fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, leave: (() -> Unit)?, modifier: Modifier, search: (() -> Unit)? = null, start: @Composable RowScope.() -> Unit = {}, pill: (@Composable () -> Unit)?) {
     val way by animateFloatAsState(if (LocalJoined.current) 1f else 0f, spring(stiffness = 700f))
     val sunk = LocalSunk.current
     val joined = { way * (1 - sunk()) }
@@ -257,6 +257,7 @@ fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int
                 .ground { colours.fill },
         )
         Row(Modifier.fillMaxWidth(), Arrangement.End) {
+            start()
             pill?.let { Box(Modifier.weight(1f).height(BAR).floats(joined).ground { colours.fill }) { it() } }
             RoundButton(colours, R.drawable.ic_search, R.string.search, search, joined)
             RoundButton(colours, icon, label, leave, joined)
@@ -265,7 +266,7 @@ fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int
 }
 
 /** A round part of the bar. On the card it lies flat. */
-private fun Modifier.floats(joined: () -> Float) = graphicsLayer {
+fun Modifier.floats(joined: () -> Float = { 0f }) = graphicsLayer {
     shadowElevation = 8.dp.toPx() * (1 - joined())
     shape = CircleShape
     clip = true

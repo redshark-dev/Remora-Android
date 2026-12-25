@@ -34,7 +34,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 
 /** Every list there is: the shelves, the own ones and those kept from YouTube. */
@@ -48,60 +47,62 @@ fun LibraryLists(state: LazyGridState, selection: Selection<VideoList>, colours:
     val selecting = selection.active
     fun marked(list: VideoList) = if (selecting && !list.gone) list.id in selection else null
     fun mark(list: VideoList) = { selection.tap(list.id) }.takeUnless { list.gone }
-    if (selecting) SelectedHead(selection, colours, true, Modifier.padding(top = edges.calculateTopPadding()).zIndex(1f))
-    Videos(state, colours, edges, if (selecting) 56.dp else 8.dp, TILE, 12.dp) {
-        if (!selecting) {
-            wide("shelves") {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Shelf.entries.forEach { shelf -> ShelfTile(shelf, contents[shelf.name], colours, Modifier.weight(1f, fill = false).widthIn(max = TILE)) { open(shelf.name) } }
+    Box {
+        Videos(state, colours, edges, if (selecting) 56.dp else 8.dp, TILE, 12.dp) {
+            if (!selecting) {
+                wide("shelves") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Shelf.entries.forEach { shelf -> ShelfTile(shelf, contents[shelf.name], colours, Modifier.weight(1f, fill = false).widthIn(max = TILE)) { open(shelf.name) } }
+                    }
+                }
+                wide("heading") {
+                    Row(Modifier.fillMaxWidth().height(32.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        Heading(R.string.my_lists, colours)
+                        // Its icon ends where the pictures do.
+                        Box(Modifier.offset(x = 12.dp).requiredSize(48.dp).clickable(role = Role.Button, onClick = create), Alignment.Center) { Icon(R.drawable.ic_plus, stringResource(R.string.new_list), colours.text) }
+                    }
                 }
             }
-            wide("heading") {
-                Row(Modifier.fillMaxWidth().height(32.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    Heading(R.string.my_lists, colours)
-                    // Its icon ends where the pictures do.
-                    Box(Modifier.offset(x = 12.dp).requiredSize(48.dp).clickable(role = Role.Button, onClick = create), Alignment.Center) { Icon(R.drawable.ic_plus, stringResource(R.string.new_list), colours.text) }
-                }
-            }
-        }
-        items(own, { it.id }, contentType = { "list" }) { list ->
-            val content = contents[list.id]
-            val count = content?.count ?: 0
-            Swipeable(
-                if (list.gone) emptyList() else listOf(SwipeAction(R.string.delete, { R.drawable.ic_trash }) { mine.edit(list.id) { copy(gone = true) } }),
-                colours,
-                { if (list.gone) mine.edit(list.id) { copy(gone = false) } else if (!selecting) open(list.id) },
-                if (list.gone) emptyList() else playback.queueing(list),
-                16f / 9,
-                marked = marked(list),
-                mark = mark(list),
-            ) {
-                Tile(
-                    list.name,
-                    pluralStringResource(R.plurals.count, count, count),
-                    content?.thumbnail,
+            items(own, { it.id }, contentType = { "list" }) { list ->
+                val content = contents[list.id]
+                val count = content?.count ?: 0
+                Swipeable(
+                    if (list.gone) emptyList() else listOf(SwipeAction(R.string.delete, { R.drawable.ic_trash }) { mine.edit(list.id) { copy(gone = true) } }),
                     colours,
-                    it,
-                    listOfNotNull(duration(content?.seconds)),
-                    if (list.gone) stringResource(R.string.deleted) else null,
-                )
+                    { if (list.gone) mine.edit(list.id) { copy(gone = false) } else if (!selecting) open(list.id) },
+                    if (list.gone) emptyList() else playback.queueing(list),
+                    16f / 9,
+                    marked = marked(list),
+                    mark = mark(list),
+                ) {
+                    Tile(
+                        list.name,
+                        pluralStringResource(R.plurals.count, count, count),
+                        content?.thumbnail,
+                        colours,
+                        it,
+                        listOfNotNull(duration(content?.seconds)),
+                        if (list.gone) stringResource(R.string.deleted) else null,
+                    )
+                }
+            }
+            if (playlists.isEmpty()) return@Videos
+            wide("heading") { Heading(R.string.from_youtube, colours) }
+            items(playlists, { it.id }, contentType = { "list" }) { list ->
+                Swipeable(
+                    if (list.gone) emptyList() else listOf(SwipeAction(R.string.remove, { R.drawable.ic_save }) { mine.write { put(list.copy(gone = true)) } }),
+                    colours,
+                    { if (list.gone) mine.write { put(list.copy(gone = false)) } else if (!selecting) openPlaylist(list) },
+                    if (list.gone) emptyList() else playback.queueing(list),
+                    16f / 9,
+                    marked = marked(list),
+                    mark = mark(list),
+                ) {
+                    Tile(list.title, list.count, list.thumbnail, colours, it, listOfNotNull(list.channel, duration(list.seconds)), if (list.gone) stringResource(R.string.removed) else null)
+                }
             }
         }
-        if (playlists.isEmpty()) return@Videos
-        wide("heading") { Heading(R.string.from_youtube, colours) }
-        items(playlists, { it.id }, contentType = { "list" }) { list ->
-            Swipeable(
-                if (list.gone) emptyList() else listOf(SwipeAction(R.string.remove, { R.drawable.ic_save }) { mine.write { put(list.copy(gone = true)) } }),
-                colours,
-                { if (list.gone) mine.write { put(list.copy(gone = false)) } else if (!selecting) openPlaylist(list) },
-                if (list.gone) emptyList() else playback.queueing(list),
-                16f / 9,
-                marked = marked(list),
-                mark = mark(list),
-            ) {
-                Tile(list.title, list.count, list.thumbnail, colours, it, listOfNotNull(list.channel, duration(list.seconds)), if (list.gone) stringResource(R.string.removed) else null)
-            }
-        }
+        if (selecting) SelectedHead(selection, colours, true, Modifier.padding(top = edges.calculateTopPadding()))
     }
 }
 

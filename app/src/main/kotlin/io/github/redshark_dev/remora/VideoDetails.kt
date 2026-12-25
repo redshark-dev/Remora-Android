@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
@@ -64,9 +67,16 @@ val titleStyle = titleType.copy(dark.text)
 val buttonStyle = buttonType.copy(dark.text)
 
 @Composable
-fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, channel: () -> Unit, modifier: Modifier) =
+fun VideoDetails(playback: Playback, video: Video, list: LazyGridState, selection: Selection<Kept>, end: Dp, describe: () -> Unit, channel: () -> Unit) =
+    Videos(list, dark, PaddingValues(bottom = end), 0.dp) {
+        wide("details", "details") { Details(playback, video, describe, channel) }
+        items(playback.about?.related.orEmpty(), { it.id }, contentType = { "video" }) { Result(it, selection, dark, playback::open) }
+    }
+
+@Composable
+private fun Details(playback: Playback, video: Video, describe: () -> Unit, channel: () -> Unit) =
     // Both touch areas are 48 dp high and overlap where neither shows anything.
-    Column(modifier.fillMaxWidth(), Arrangement.spacedBy((-10).dp)) {
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy((-10).dp)) {
         val title = remember { MutableInteractionSource() }
         val pressed by title.collectIsPressedAsState()
         val strength by animateFloatAsState(if (pressed) 0.55f else 1f)
@@ -75,15 +85,14 @@ fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, channel
             Modifier
                 .clickable(title, LocalIndication.current, onClickLabel = description, role = Role.Button, onClick = describe)
                 .graphicsLayer { alpha = strength }
-                .heightIn(48.dp)
-                .padding(horizontal = 16.dp),
+                .heightIn(48.dp),
             Arrangement.spacedBy(12.dp),
             Alignment.CenterVertically,
         ) {
             BasicText(video.title, Modifier.weight(1f), titleStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
             Image(painterResource(R.drawable.ic_more), null, colorFilter = ColorFilter.tint(dark.secondary))
         }
-        Row(Modifier.padding(horizontal = 16.dp).widthIn(max = 480.dp).height(48.dp), Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.widthIn(max = 480.dp).height(48.dp), Arrangement.spacedBy(8.dp)) {
             Row(Modifier.weight(1f).pill(), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier
@@ -98,7 +107,7 @@ fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, channel
                     BasicText(video.author, style = buttonStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
                 }
                 Divider { hairline }
-                Subscribe(playback, video)
+                key(video.channel) { Subscribe(playback, video) }
             }
             val waiting = playback.about == null && playback.aboutError == null
             Thumbs(playback.shelves, playback.about?.likes, playback.dislikes, waiting, onSheet, { raised }, { playback.listed?.tap(it) })

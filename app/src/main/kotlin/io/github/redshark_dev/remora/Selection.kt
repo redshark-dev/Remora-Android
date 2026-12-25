@@ -140,7 +140,7 @@ fun SelectedHead(selection: Selection<*>, colours: Colours, end: Boolean, modifi
     Arrangement.spacedBy(12.dp),
     Alignment.CenterVertically,
 ) {
-    BasicText(stringResource(R.string.selected, selection.chosen.size), Modifier.semantics { heading() }, titleType.copy(colours.text), maxLines = 1)
+    BasicText(stringResource(R.string.number_selected, selection.chosen.size), Modifier.semantics { heading() }, titleType.copy(colours.text), maxLines = 1)
     duration(selection.length)?.let { BasicText(it, style = metaType.copy(colours.secondary), maxLines = 1) }
     Spacer(Modifier.weight(1f))
     if (end) Box(Modifier.clickable(role = Role.Button, onClick = selection::all).height(48.dp).padding(start = 16.dp), Alignment.Center) {

@@ -1,7 +1,9 @@
 package io.github.redshark_dev.remora
 
-import android.view.ViewConfiguration
+import android.os.SystemClock
+import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -18,6 +20,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -73,6 +77,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -149,15 +154,28 @@ fun List<LongRange>.with(part: LongRange): List<LongRange> {
     return apart.plusElement(joined.minOf { it.first }..joined.maxOf { it.last })
 }
 
+/** Has to see a finger before the buttons do. */
+fun Modifier.notes(controls: Controls) = pointerInput(controls) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
+        controls.quick = down.uptimeMillis - controls.tappedAt < viewConfiguration.doubleTapTimeoutMillis
+    }
+}
+
 /** The dimming and the play icon belong to the picture, so the player draws them and they turn with it. */
 class Controls(shown: Boolean) {
     var shown by mutableStateOf(shown)
     var scrubbing by mutableStateOf(false)
+    var tappedAt = 0L
+    /** Whether the finger came down so soon after the last tap that both belong together. */
+    var quick = false
+    var side = 0
+    var toggled = false
     val press = MutableInteractionSource()
 }
 
 @Composable
-fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, mini: Mini, loaded: () -> List<LongRange>, covered: () -> Float, beside: Boolean, showChapters: () -> Unit) {
+fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, mini: Mini, loaded: () -> List<LongRange>, covered: () -> Float, beside: Boolean, showQueue: () -> Unit, showChapters: () -> Unit) {
     val player = playback.player
     var fast by remember { mutableStateOf(false) }
     var skipped by remember { mutableIntStateOf(0) }
@@ -183,6 +201,28 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         skipped = 0
     }
 
+    fun quick() = skipped != 0 || controls.quick
+    fun tap(side: Int) {
+        val again = side != 0 && side == controls.side && quick()
+        controls.side = side
+        controls.tappedAt = SystemClock.uptimeMillis()
+        controls.quick = false
+        when {
+            playback.error != null -> playback.retry()
+            again -> {
+                // The first tap already showed or hid them.
+                if (player.playWhenReady) controls.shown = false else if (controls.toggled) controls.shown = !controls.shown
+                controls.toggled = false
+                skipped = (if (skipped * side > 0) skipped else 0) + side * SKIP_SECONDS
+                player.seekTo(skipTo(player.currentPosition, player.duration, side * SKIP_SECONDS))
+            }
+            else -> {
+                controls.shown = !controls.shown
+                controls.toggled = true
+            }
+        }
+    }
+
     val haptics = LocalHapticFeedback.current
     val label = stringResource(R.string.controls)
     Box(
@@ -196,9 +236,6 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                 }
             }
             .pointerInput(player) {
-                var last = 0
-                var toggled = false
-                var tappedAt = 0L
                 detectTapGestures(
                     onPress = {
                         try {
@@ -218,27 +255,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         }
                     },
-                    onTap = {
-                        val side = if (it.x < size.width / 3) -1 else if (it.x > size.width * 2 / 3) 1 else 0
-                        val now = System.nanoTime() / 1_000_000
-                        val again = side != 0 && side == last && (skipped != 0 || now - tappedAt < ViewConfiguration.getDoubleTapTimeout())
-                        last = side
-                        tappedAt = now
-                        when {
-                            playback.error != null -> playback.retry()
-                            again -> {
-                                // The first tap already showed or hid them.
-                                if (player.playWhenReady) controls.shown = false else if (toggled) controls.shown = !controls.shown
-                                toggled = false
-                                skipped = (if (skipped * side > 0) skipped else 0) + side * SKIP_SECONDS
-                                player.seekTo(skipTo(player.currentPosition, player.duration, side * SKIP_SECONDS))
-                            }
-                            else -> {
-                                controls.shown = !controls.shown
-                                toggled = true
-                            }
-                        }
-                    },
+                    onTap = { tap(if (it.x < size.width / 3) -1 else if (it.x > size.width * 2 / 3) 1 else 0) },
                 )
             },
     )
@@ -251,20 +268,29 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             Box(
                 Modifier.align(Alignment.Center).size(64.dp).semantics { contentDescription = action }.clickable(controls.press, null, role = Role.Button, onClick = playback::toggle),
             )
-            Box(
+            val comes = playback.queue.next != null
+            for ((side, icon, name) in listOf(Triple(-1, R.drawable.ic_previous, R.string.previous_video), Triple(1, R.drawable.ic_next, R.string.next_video))) {
+                val enabled = side < 0 || comes
+                Box(
+                    Modifier
+                        .align(Alignment.Center)
+                        .offset(x = (if (fullscreen.on) 96.dp else 76.dp) * side)
+                        .graphicsLayer { alpha = if (enabled) rest else rest * FADED }
+                        .size(48.dp)
+                        // The second tap of 2 may meet a button that the first one has just shown.
+                        .clickable(enabled = enabled, role = Role.Button) { if (quick()) tap(side) else if (side < 0) playback.previous() else playback.next() },
+                    Alignment.Center,
+                ) { Image(painterResource(icon), stringResource(name)) }
+            }
+            Row(
                 Modifier
                     .align(Alignment.BottomEnd)
                     .then(if (fullscreen.on) Modifier.safeDrawingPadding().padding(bottom = 24.dp + 8.dp) else Modifier)
                     .padding(end = 4.dp, bottom = 8.dp)
-                    .graphicsLayer { alpha = rest }
-                    .size(48.dp)
-                    .clickable(role = Role.Button, onClick = fullscreen::toggle),
-                Alignment.Center,
+                    .graphicsLayer { alpha = rest },
             ) {
-                Image(
-                    painterResource(if (fullscreen.on) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen),
-                    stringResource(if (fullscreen.on) R.string.leave_fullscreen else R.string.fullscreen),
-                )
+                if (fullscreen.on) Corner(R.drawable.ic_lists, R.string.queue, showQueue)
+                Corner(if (fullscreen.on) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen, if (fullscreen.on) R.string.leave_fullscreen else R.string.fullscreen, fullscreen::toggle)
             }
         }
     }
@@ -316,6 +342,10 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         Retry(noteStyle, playback::retry)
     }
 }
+
+@Composable
+private fun Corner(@DrawableRes icon: Int, @StringRes label: Int, press: () -> Unit) =
+    Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = press), Alignment.Center) { Image(painterResource(icon), stringResource(label)) }
 
 /** [lit] is how bright each one is, from 0 to 1, read while drawing. */
 @Composable
@@ -399,7 +429,7 @@ private fun BoxScope.Progress(
         Row(
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = if (fullscreen) 0.dp else 16.dp, end = 48.dp + 8.dp, bottom = if (fullscreen) 48.dp + 8.dp else 24.dp)
+                .padding(start = if (fullscreen) 0.dp else 16.dp, end = (if (fullscreen) 48.dp * 2 else 48.dp) + 8.dp, bottom = if (fullscreen) 48.dp + 8.dp else 24.dp)
                 .graphicsLayer { alpha = strength * (1 - preview) }
                 .then(open)
                 .height(48.dp),

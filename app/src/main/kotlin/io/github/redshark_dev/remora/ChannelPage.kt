@@ -386,6 +386,7 @@ fun CompactVideo(
 }
 
 @Composable
+@Suppress("ModifierParameter")
 fun CompactRow(video: SearchResult, colours: Colours, gone: Boolean, picture: Modifier, handle: @Composable () -> Unit = {}) =
     Row(Modifier.graphicsLayer { alpha = if (gone) FADED else 1f }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Thumbnail(video, 4.dp, colours, picture)

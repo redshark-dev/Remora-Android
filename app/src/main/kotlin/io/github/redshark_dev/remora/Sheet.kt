@@ -105,8 +105,15 @@ class Sheet(private val scope: CoroutineScope, opened: Boolean = false, whole: B
         }
     }
 
+    /** Comes up with the finger, from being closed. */
+    fun grab() {
+        beside = false
+        open = true
+    }
+
     fun drag(by: Float): Float {
         settling?.cancel()
+        if (extent == 0) return 0f
         val before = hidden
         val after = before + by / extent
         hidden = after.coerceIn(top, 1f)
@@ -115,6 +122,7 @@ class Sheet(private val scope: CoroutineScope, opened: Boolean = false, whole: B
     }
 
     fun release(velocity: Float) {
+        if (extent == 0) return settle(0f)
         val speed = velocity / extent
         val aim = hidden + speed * 0.2f
         settle(listOf(0f, top, 1f).minBy { abs(it - aim) }, speed)

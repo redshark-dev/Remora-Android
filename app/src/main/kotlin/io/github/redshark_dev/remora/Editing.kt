@@ -30,9 +30,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.zIndex
+import io.github.redshark_dev.remora.youtube.SearchResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -66,22 +68,22 @@ class Editing(name: String, videos: List<Kept>) {
 
 private const val AUTOSCROLL = 0.12f
 
-/** Lets a handle carry a video of [editing] through the list. */
-class Carry(private val state: LazyGridState, private val scope: CoroutineScope, private val editing: Editing, private val tick: () -> Unit, private val drop: () -> Unit) {
-    var video by mutableStateOf<String?>(null)
+/** Lets a handle carry a row through the list, past those that can move too. */
+class Carry(private val state: LazyGridState, private val scope: CoroutineScope, private val moves: (Any) -> Boolean, private val move: (Any, Any) -> Unit, private val tick: () -> Unit, private val drop: () -> Unit = {}) {
+    var held by mutableStateOf<Any?>(null)
         private set
     private var at by mutableStateOf(Offset.Zero)
     private var job: Job? = null
 
-    private fun item() = state.layoutInfo.visibleItemsInfo.find { it.key == video }
+    private fun item() = state.layoutInfo.visibleItemsInfo.find { it.key == held }
 
     /** How far it is from its place in the list. */
     fun shift() = item()?.let { at - it.offset.toOffset() } ?: Offset.Zero
 
-    fun take(video: String) {
+    fun take(key: Any) {
         closeSwipe()
         job?.cancel()
-        this.video = video
+        held = key
         at = item()?.offset?.toOffset() ?: return
         job = scope.launch {
             while (true) {
@@ -101,14 +103,14 @@ class Carry(private val state: LazyGridState, private val scope: CoroutineScope,
 
     /** Takes the place it is nearest to. */
     private fun settle() {
-        val video = video ?: return
+        val held = held ?: return
         val nearest = state.layoutInfo.visibleItemsInfo
-            .filter { item -> editing.videos.any { it.video == item.key } }
+            .filter { moves(it.key) }
             .minByOrNull { (it.offset.toOffset() - at).getDistanceSquared() } ?: return
-        if (nearest.key == video) return
+        if (nearest.key == held) return
         // Otherwise the list follows its first video to the new place.
         state.requestScrollToItem(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
-        editing.move(video, nearest.key as String)
+        move(held, nearest.key)
         tick()
     }
 
@@ -117,7 +119,7 @@ class Carry(private val state: LazyGridState, private val scope: CoroutineScope,
         job?.cancel()
         job = scope.launch {
             item()?.let { animate(Offset.VectorConverter, at, it.offset.toOffset(), animationSpec = spring(stiffness = 700f)) { now, _ -> at = now } }
-            video = null
+            held = null
         }
     }
 }
@@ -131,8 +133,20 @@ fun NameField(name: TextFieldState, colours: Colours) {
 }
 
 @Composable
-fun LazyGridItemScope.EditedVideo(video: Kept, editing: Editing, carry: Carry, colours: Colours, moved: () -> Unit, mark: (Boolean) -> Unit) {
-    val held = carry.video == video.video
+fun LazyGridItemScope.MovableVideo(
+    key: Any,
+    video: SearchResult,
+    gone: Boolean,
+    carry: Carry,
+    colours: Colours,
+    step: (by: Int) -> (() -> Unit)?,
+    width: Dp = 100.dp,
+    marked: Boolean? = null,
+    select: (() -> Unit)? = null,
+    open: () -> Unit = {},
+    mark: (Boolean) -> Unit,
+) {
+    val held = carry.held == key
     Box(
         if (held) Modifier.zIndex(1f).graphicsLayer {
             val shift = carry.shift()
@@ -144,24 +158,20 @@ fun LazyGridItemScope.EditedVideo(video: Kept, editing: Editing, carry: Carry, c
         } else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
     ) {
         Swipeable(
-            if (video.gone) listOf(SwipeAction(R.string.bring_back, { R.drawable.ic_undo }) { mark(false) }) else emptyList(),
+            if (gone) listOf(SwipeAction(R.string.bring_back, { R.drawable.ic_undo }) { mark(false) }) else emptyList(),
             colours,
-            { if (video.gone) mark(false) },
-            if (video.gone) emptyList() else listOf(SwipeAction(R.string.remove, { R.drawable.ic_close }) { mark(true) }),
-            spoken = if (video.gone) emptyList() else listOf(-1 to R.string.move_up, 1 to R.string.move_down).mapNotNull { (by, label) ->
-                editing.next(video.video, by)?.let { to ->
-                    SwipeAction(label, { R.drawable.ic_handle }) {
-                        editing.move(video.video, to)
-                        moved()
-                    }
-                }
+            { if (gone) mark(false) else open() },
+            if (gone) emptyList() else listOf(SwipeAction(R.string.remove, { R.drawable.ic_close }) { mark(true) }),
+            spoken = if (gone) emptyList() else listOf(-1 to R.string.move_up, 1 to R.string.move_down).mapNotNull { (by, label) ->
+                step(by)?.let { SwipeAction(label, { R.drawable.ic_handle }, it) }
             },
-        ) {
-            val result = video.result()
-            CompactRow(if (video.gone) result else result.copy(age = null), colours, video.gone, Modifier.width(100.dp)) {
-                if (!video.gone) Box(
-                    Modifier.size(48.dp).pointerInput(carry, video.video) {
-                        detectDragGestures({ carry.take(video.video) }, carry::release, carry::release) { change, by ->
+            marked = marked.takeUnless { gone },
+            mark = select.takeUnless { gone },
+        ) { picture ->
+            CompactRow(if (gone) video else video.copy(age = null), colours, gone, picture.width(width)) {
+                if (!gone) Box(
+                    Modifier.size(48.dp).pointerInput(carry, key) {
+                        detectDragGestures({ carry.take(key) }, carry::release, carry::release) { change, by ->
                             change.consume()
                             carry.drag(by)
                         }
