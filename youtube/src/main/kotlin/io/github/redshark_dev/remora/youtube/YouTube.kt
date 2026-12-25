@@ -47,7 +47,7 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
     @Synchronized
     fun visitor() = visitor ?: visitorIn(post("visitor_id", null)).also { visitor = it }
 
-    /** YouTube may refuse a visitor's streams partway through a video; a new visitor is served again. */
+    /** YouTube refuses some visitors every stream past its beginning. Asking again does not help them, only another visitor does. */
     @Synchronized
     fun forgetVisitor() {
         visitor = null

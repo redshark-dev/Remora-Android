@@ -44,6 +44,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
 import io.github.redshark_dev.remora.youtube.About
+import io.github.redshark_dev.remora.youtube.Refused
 import io.github.redshark_dev.remora.youtube.Unplayable
 import io.github.redshark_dev.remora.youtube.Video
 import io.github.redshark_dev.remora.youtube.YouTube
@@ -57,6 +58,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
+
+internal fun isOffline(code: Int) =
+    code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
 
 @OptIn(UnstableApi::class)
 class Playback(private val app: Remora) : Player.Listener {
@@ -249,6 +253,9 @@ class Playback(private val app: Remora) : Player.Listener {
             } catch (e: Unplayable) {
                 offline = false
                 error = Message(e.message!!)
+            } catch (_: Refused) {
+                offline = false
+                error = Message(app.getString(R.string.playback_failed))
             } catch (_: IOException) {
                 offline = true
                 error = Message(app.getString(R.string.no_connection))
@@ -319,7 +326,7 @@ class Playback(private val app: Remora) : Player.Listener {
             refusedAt = position
             load(id)
         } else {
-            offline = error.errorCode in 2000..2999
+            offline = isOffline(error.errorCode)
             this.error = Message(app.getString(if (offline) R.string.no_connection else R.string.playback_failed))
         }
     }
