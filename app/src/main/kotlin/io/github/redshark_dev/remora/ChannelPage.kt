@@ -275,14 +275,14 @@ private fun Head(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean
 /** The start of the text of the channel. Folds away behind the head. */
 @Composable
 private fun Line(channel: OpenChannel, fold: Fold, colours: Colours, modifier: Modifier, details: () -> Unit) = Box(
-    modifier.layout { measurable, constraints ->
+    Modifier.layout { measurable, constraints ->
         val placed = measurable.measure(constraints)
         fold.line = placed.height.toFloat()
         layout(placed.width, placed.height) {
             val shown = fold.lineShown
             if (shown > 0) placed.placeWithLayer(0, (UNDER_ROW - 8.dp).roundToPx() - placed.height + shown.roundToInt()) { alpha = shown / placed.height }
         }
-    },
+    }.then(modifier),
 ) {
     if (channel.waiting) Spacer(Modifier.height(40.dp))
     val line = channel.line ?: return@Box
