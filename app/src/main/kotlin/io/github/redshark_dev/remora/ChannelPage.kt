@@ -137,7 +137,6 @@ fun ChannelPage(
                 Banner(channel, sheet, fold, colours, pull)
                 Box(Modifier.nestedScroll(fold)) {
                     Box(Modifier.shade(colours, 8.dp).below(details, list)) {
-                        Line(channel, fold, colours, pull, details::show)
                         HorizontalPager(channel.pager, Modifier.fillMaxSize().offset { IntOffset(0, fold.lineShown.roundToInt()) }, userScrollEnabled = !channel.searching) { page ->
                             val end = edge + UNDER_BAR
                             when (val category = channel.category(page)) {
@@ -146,6 +145,7 @@ fun ChannelPage(
                                 Category.Posts -> Posts(channel, colours, end, ::play)
                             }
                         }
+                        Line(channel, fold, colours, pull, details::show)
                         val categories = channel.categories
                         val field = channel.searching || categories?.size == 1
                         val pill = @Composable {
