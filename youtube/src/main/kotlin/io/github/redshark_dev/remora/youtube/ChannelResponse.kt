@@ -58,7 +58,9 @@ private const val MORE_OF_LIST = "continuationItemViewModel.continuationCommand.
 
 /** A list of nothing but Shorts is a grid. */
 internal const val PLAYLIST_FIELDS =
-    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents($MORE_OF_LIST,itemSectionRenderer.contents($LOCKUP,$MORE_OF_LIST,richGridRenderer.contents.$VIDEO))," +
+    "header.pageHeaderRenderer.content.pageHeaderViewModel.metadata.contentMetadataViewModel.metadataRows.metadataParts.avatarStack.avatarStackViewModel" +
+        "(avatars.avatarViewModel.image.sources,text(content,commandRuns.onTap.innertubeCommand.browseEndpoint.browseId))," +
+        "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents($MORE_OF_LIST,itemSectionRenderer.contents($LOCKUP,$MORE_OF_LIST,richGridRenderer.contents.$VIDEO))," +
         "onResponseReceivedActions.appendContinuationItemsAction.continuationItems($LOCKUP,$MORE_OF_LIST,$VIDEO)"
 
 internal const val CHANNEL_INFO_FIELDS =
@@ -118,6 +120,19 @@ internal fun channelInfoIn(response: String): ChannelInfo {
 }
 
 internal fun channelVideosIn(response: String) = videosIn(json.parseToJsonElement(response))
+
+/** An album names nobody who made it. */
+class PlaylistPage(val owner: Owner?, val videos: Batch<SearchResult>)
+
+class Owner(val id: String, val name: String, val picture: String?)
+
+internal fun playlistPageIn(response: String): PlaylistPage {
+    val answer = json.parseToJsonElement(response)
+    val owner = answer.jsonObject["header"]?.find("avatarStackViewModel")?.let { stack ->
+        Owner(stack.find("browseEndpoint")?.text("browseId") ?: return@let null, stack.find("text")?.text("content")?.removePrefix("by ") ?: return@let null, stack.image?.let(::avatar))
+    }
+    return PlaylistPage(owner, videosIn(answer, named = true))
+}
 
 internal fun playlistVideosIn(response: String) = videosIn(json.parseToJsonElement(response), named = true)
 
