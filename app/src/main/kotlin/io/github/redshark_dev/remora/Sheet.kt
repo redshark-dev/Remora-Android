@@ -60,7 +60,7 @@ import kotlinx.coroutines.launch
 enum class Page { Description, Chapters }
 
 /** Follows the finger once its content has reached the top. */
-class Sheet(private val scope: CoroutineScope, opened: Boolean = false, whole: Boolean = false) : NestedScrollConnection {
+class Sheet(private val scope: CoroutineScope, opened: Boolean = false, private val whole: Boolean = false) : NestedScrollConnection {
     var open by mutableStateOf(opened)
         private set
     var page by mutableStateOf(Page.Description)
@@ -78,10 +78,14 @@ class Sheet(private val scope: CoroutineScope, opened: Boolean = false, whole: B
     var hidden by mutableFloatStateOf(if (opened) 0f else 1f)
         private set
     val visible by derivedStateOf { open || hidden < 1 }
-    private val top get() = if (above == 0) 0f else -above.toFloat() / extent
+    private val top get() = if (above == 0 || beside) 0f else -above.toFloat() / extent
 
     /** 1 is a page of its own up to the top of the screen, 0 a sheet. */
     val full by derivedStateOf { if (whole) 1f else if (above == 0) 0f else (hidden / top).coerceIn(0f, 1f) }
+    private var up by mutableStateOf(false)
+
+    /** Its head scrolls the rows, for there is nothing left to pull up. Holds for a whole gesture. */
+    val risen get() = whole || beside || up
     private var settling: Job? = null
 
     /** Whoever scrolls back to the start and goes too far does not mean to close the sheet. */
@@ -97,6 +101,7 @@ class Sheet(private val scope: CoroutineScope, opened: Boolean = false, whole: B
 
     private fun settle(to: Float, speed: Float = 0f) {
         open = to < 1
+        up = to < 0
         settling?.cancel()
         settling = scope.launch {
             // The frame that lays out a new sheet takes long, and a slide that already runs would skip its start.
@@ -105,8 +110,15 @@ class Sheet(private val scope: CoroutineScope, opened: Boolean = false, whole: B
         }
     }
 
+    /** Comes up with the finger, from being closed. */
+    fun grab() {
+        beside = false
+        open = true
+    }
+
     fun drag(by: Float): Float {
         settling?.cancel()
+        if (extent == 0) return 0f
         val before = hidden
         val after = before + by / extent
         hidden = after.coerceIn(top, 1f)
@@ -115,24 +127,27 @@ class Sheet(private val scope: CoroutineScope, opened: Boolean = false, whole: B
     }
 
     fun release(velocity: Float) {
+        if (extent == 0) return settle(0f)
         val speed = velocity / extent
         val aim = hidden + speed * 0.2f
         settle(listOf(0f, top, 1f).minBy { abs(it - aim) }, speed)
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource) =
-        if (source == NestedScrollSource.UserInput && hidden != 0f && hidden != top) Offset(0f, drag(available.y)) else Offset.Zero
+        if (source == NestedScrollSource.UserInput && hidden != 0f && hidden != top) pull(available) else Offset.Zero
+
+    private fun pull(by: Offset) = if (beside) Offset(drag(by.x), 0f) else Offset(0f, drag(by.y))
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         if (source != NestedScrollSource.UserInput) return Offset.Zero
-        if (consumed.y != 0f) scrolled = true
-        return if (scrolled) Offset.Zero else Offset(0f, drag(available.y))
+        if ((if (beside) consumed.x else consumed.y) != 0f) scrolled = true
+        return if (scrolled) Offset.Zero else pull(available)
     }
 
     override suspend fun onPreFling(available: Velocity): Velocity {
         scrolled = false
         if (hidden == 0f || hidden == top) return Velocity.Zero
-        release(available.y)
+        release(if (beside) available.x else available.y)
         return available
     }
 }
@@ -155,6 +170,7 @@ fun SheetFrame(sheet: Sheet, name: String, modifier: Modifier, colours: Colours,
             .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
             .background(colours.background)
             .slides { sheet }
+            .nestedScroll(sheet)
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Right))
     } else {
         Modifier

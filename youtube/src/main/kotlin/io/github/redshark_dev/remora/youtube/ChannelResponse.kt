@@ -58,7 +58,9 @@ private const val MORE_OF_LIST = "continuationItemViewModel.continuationCommand.
 
 /** A list of nothing but Shorts is a grid. */
 internal const val PLAYLIST_FIELDS =
-    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents($MORE_OF_LIST,itemSectionRenderer.contents($LOCKUP,$MORE_OF_LIST,richGridRenderer.contents.$VIDEO))," +
+    "sidebar.playlistSidebarRenderer.items.playlistSidebarSecondaryInfoRenderer.videoOwner.videoOwnerRenderer" +
+        "(title.runs(text,navigationEndpoint.browseEndpoint.browseId),thumbnail.thumbnails)," +
+        "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents($MORE_OF_LIST,itemSectionRenderer.contents($LOCKUP,$MORE_OF_LIST,richGridRenderer.contents.$VIDEO))," +
         "onResponseReceivedActions.appendContinuationItemsAction.continuationItems($LOCKUP,$MORE_OF_LIST,$VIDEO)"
 
 internal const val CHANNEL_INFO_FIELDS =
@@ -118,6 +120,20 @@ internal fun channelInfoIn(response: String): ChannelInfo {
 }
 
 internal fun channelVideosIn(response: String) = videosIn(json.parseToJsonElement(response))
+
+/** An album names nobody who made it. */
+class PlaylistPage(val owner: Owner?, val videos: Batch<SearchResult>)
+
+class Owner(val id: String, val name: String, val picture: String?)
+
+internal fun playlistPageIn(response: String): PlaylistPage {
+    val answer = json.parseToJsonElement(response)
+    // The head of a course has no picture of the channel.
+    val owner = answer.jsonObject["sidebar"]?.find("videoOwnerRenderer")?.let { by ->
+        Owner(by.find("browseEndpoint")?.text("browseId") ?: return@let null, by.words("title") ?: return@let null, by["thumbnail"]?.let { json.decodeFromJsonElement<Thumbnails>(it).largest })
+    }
+    return PlaylistPage(owner, videosIn(answer, named = true))
+}
 
 internal fun playlistVideosIn(response: String) = videosIn(json.parseToJsonElement(response), named = true)
 

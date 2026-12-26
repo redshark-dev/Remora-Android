@@ -15,7 +15,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
-class Unplayable(reason: String) : Exception(reason)
+/** [passing] if it says nothing about the video, so another one would fare no better. */
+class Unplayable(reason: String, val passing: Boolean = false) : Exception(reason)
 
 /** Reached, but without the answer asked for. */
 class Refused(reason: String) : IOException(reason)
@@ -108,7 +109,7 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
 
     fun moreLists(token: String) = playlistsIn(more(token, LISTS_FIELDS))
 
-    fun playlist(id: String) = playlistVideosIn(post("browse", null, PLAYLIST_FIELDS, WEB) { put("browseId", "VL$id") })
+    fun playlist(id: String) = playlistPageIn(post("browse", null, PLAYLIST_FIELDS, WEB) { put("browseId", "VL$id") })
 
     fun moreOfPlaylist(token: String) = playlistVideosIn(more(token, PLAYLIST_FIELDS))
 

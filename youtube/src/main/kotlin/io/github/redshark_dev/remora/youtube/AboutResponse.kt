@@ -4,6 +4,8 @@ import java.net.URLDecoder
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /** What YouTube shows around a video but leaves out of the answer that plays it. */
@@ -15,6 +17,7 @@ class About(
     val age: String?,
     val description: List<Passage>,
     val chapters: List<Chapter>,
+    val related: List<SearchResult>,
 )
 
 class Chapter(val second: Int, val title: String)
@@ -32,7 +35,10 @@ internal const val ABOUT_FIELDS =
         ",$ABOUT.videoSecondaryInfoRenderer(owner.videoOwnerRenderer(thumbnail.thumbnails,subscriberCountText.simpleText)" +
         ",attributedDescription(content,commandRuns(startIndex,length" +
         ",onTap.innertubeCommand(urlEndpoint.url,watchEndpoint.videoId,browseEndpoint.browseId))" +
-        ",attachmentRuns(startIndex,element.type.imageType.image.sources.url)))"
+        ",attachmentRuns(startIndex,element.type.imageType.image.sources.url)))" +
+        ",contents.twoColumnWatchNextResults.secondaryResults.secondaryResults.results.lockupViewModel(contentId,contentType" +
+        ",contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text" +
+        ",metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows.metadataParts(text.content,accessibilityLabel)))"
 
 internal fun aboutIn(response: String): About {
     val contents = json.parseToJsonElement(response)
@@ -49,6 +55,23 @@ internal fun aboutIn(response: String): About {
         text("relativeDateText") ?: text("dateText")?.removePrefix("Started streaming "),
         description,
         chaptersIn(description.joinToString("") { it.text }),
+        contents.all("lockupViewModel").mapNotNull(::relatedIn).toList(),
+    )
+}
+
+private fun relatedIn(video: JsonObject): SearchResult? {
+    if (video.text("contentType") != "LOCKUP_CONTENT_TYPE_VIDEO") return null
+    val id = video.text("contentId") ?: return null
+    val metadata = video.find("contentMetadataViewModel")
+    return SearchResult(
+        id,
+        video.find("title")?.text("content") ?: return null,
+        metadata?.find("text")?.text("content"),
+        // The text itself is shortened to "7mo ago".
+        metadata?.get("metadataRows")?.jsonArray?.flatMap { it.jsonObject["metadataParts"]?.jsonArray.orEmpty() }
+            ?.mapNotNull { it.text("accessibilityLabel") }?.lastOrNull { it.endsWith(" ago") }?.removePrefix("Streamed "),
+        video.find("thumbnailBadgeViewModel")?.text("text"),
+        "https://i.ytimg.com/vi_webp/$id/sddefault.webp",
     )
 }
 

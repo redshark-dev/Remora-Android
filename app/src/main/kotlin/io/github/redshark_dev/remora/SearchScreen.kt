@@ -178,15 +178,18 @@ fun SearchScreen(search: Search, news: () -> News, open: (String) -> Unit) {
         return
     }
     BackHandler(typing) { focus.clearFocus() }
+    val selection = remember(search) { selection { search.results.items.map { it.kept(null) } } }
+    val selecting = selection.active
+    BackHandler(selecting, selection::end)
     Screen(
         colours,
-        R.drawable.ic_library,
-        R.string.library,
+        if (selecting) R.drawable.ic_close else R.drawable.ic_library,
+        if (selecting) R.string.close else R.string.library,
         {
             focus.clearFocus()
-            library(true)
+            if (selecting) selection.end() else library(true)
         },
-        { SearchField(field, colours, { typing = it }, submit = ::submit) },
+        { Selecting(selection, selection.actions(), colours) { SearchField(field, colours, { typing = it }, submit = ::submit) } },
     ) { edges ->
         if (typing) {
             Suggestions(search, field, colours, edges) {
@@ -196,7 +199,7 @@ fun SearchScreen(search: Search, news: () -> News, open: (String) -> Unit) {
                 submit()
             }
         } else {
-            Results(search.results, list, colours, edges, open)
+            Results(search.results, list, selection, colours, edges, open)
         }
     }
 }
@@ -221,7 +224,7 @@ fun Screen(
 }
 
 @Composable
-fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, leave: (() -> Unit)?, modifier: Modifier, search: (() -> Unit)? = null, pill: (@Composable () -> Unit)?) {
+fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, leave: (() -> Unit)?, modifier: Modifier, search: (() -> Unit)? = null, delete: (() -> Unit)? = null, start: @Composable RowScope.() -> Unit = {}, pill: (@Composable () -> Unit)?) {
     val way by animateFloatAsState(if (LocalJoined.current) 1f else 0f, spring(stiffness = 700f))
     val sunk = LocalSunk.current
     val joined = { way * (1 - sunk()) }
@@ -252,6 +255,8 @@ fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int
                 .ground { colours.fill },
         )
         Row(Modifier.fillMaxWidth(), Arrangement.End) {
+            start()
+            RoundButton(colours, R.drawable.ic_trash, R.string.delete_list, delete, joined, first = true)
             pill?.let { Box(Modifier.weight(1f).height(BAR).floats(joined).ground { colours.fill }) { it() } }
             RoundButton(colours, R.drawable.ic_search, R.string.search, search, joined)
             RoundButton(colours, icon, label, leave, joined)
@@ -260,14 +265,14 @@ fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int
 }
 
 /** A round part of the bar. On the card it lies flat. */
-private fun Modifier.floats(joined: () -> Float) = graphicsLayer {
+fun Modifier.floats(joined: () -> Float = { 0f }) = graphicsLayer {
     shadowElevation = 8.dp.toPx() * (1 - joined())
     shape = CircleShape
     clip = true
 }
 
 @Composable
-private fun RowScope.RoundButton(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, press: (() -> Unit)?, joined: () -> Float) =
+private fun RowScope.RoundButton(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, press: (() -> Unit)?, joined: () -> Float, first: Boolean = false) =
     // Melts into the pill, which takes its place.
     AnimatedVisibility(
         press != null,
@@ -276,9 +281,9 @@ private fun RowScope.RoundButton(colours: Colours, @DrawableRes icon: Int, @Stri
     ) {
         Box(
             Modifier
-                .padding(start = 12.dp)
+                .padding(start = if (first) 0.dp else 12.dp, end = if (first) 12.dp else 0.dp)
                 // On the card it stands below the cross of the mini player.
-                .graphicsLayer { translationX = -4.dp.toPx() * joined() }
+                .graphicsLayer { translationX = (if (first) 4 else -4).dp.toPx() * joined() }
                 .clickable(role = Role.Button) { press?.invoke() }
                 .size(BAR)
                 .floats(joined)
@@ -287,7 +292,7 @@ private fun RowScope.RoundButton(colours: Colours, @DrawableRes icon: Int, @Stri
         ) { Icon(icon, stringResource(label), colours.text) }
     }
 
-/** The content of a pill that switches between the pages of [pager]. They change by a swipe on it, for on the pages a swipe belongs to a video. */
+/** The content of a pill that switches between the pages of [pager]. A swipe on it changes them from everywhere, one on a page only where nothing takes the swipe. */
 @Composable
 fun Tabs(pager: PagerState, tabs: List<Pair<Int, Int>>, colours: Colours, choose: (Int) -> Unit) = Row(
     Modifier.fillMaxSize().scrollable(pager, Orientation.Horizontal, reverseDirection = true, flingBehavior = PagerDefaults.flingBehavior(pager)).padding(4.dp).selectableGroup().drawBehind {
@@ -344,11 +349,11 @@ fun LoadAhead(feed: Feed<*>, list: LazyGridState, ahead: Int = 10, shown: () -> 
 }
 
 @Composable
-private fun Results(results: Feed<SearchResult>, list: LazyGridState, colours: Colours, edges: PaddingValues, open: (String) -> Unit) {
+private fun Results(results: Feed<SearchResult>, list: LazyGridState, selection: Selection<Kept>, colours: Colours, edges: PaddingValues, open: (String) -> Unit) {
     LoadAhead(results, list)
     if (results.items.isEmpty()) Rest(results, Missing.Results, colours, Modifier.fillMaxSize().padding(edges))
     else Videos(list, colours, edges) {
-        items(results.items, { it.id }, contentType = { "video" }) { Result(it, colours, open) }
+        items(results.items, { it.id }, contentType = { "video" }) { Result(it, selection, colours, open) }
         item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(results, Missing.Results, colours, Modifier.fillMaxWidth()) }
     }
 }
@@ -393,11 +398,12 @@ fun Videos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp
 }
 
 @Composable
-fun Result(video: SearchResult, colours: Colours, open: (String) -> Unit) = Swipeable(
-    LocalMyLists.current.actions(video.id) { video.kept(null) },
+fun Result(video: SearchResult, selection: Selection<Kept>, colours: Colours, open: (String) -> Unit) = SwipeableVideo(
+    video.id,
+    selection,
     colours,
     { open(video.id) },
-    picture = 16f / 9,
+    video = { video.kept(null) },
 ) { picture ->
     Column {
         Thumbnail(video, 8.dp, colours, picture)
@@ -482,20 +488,28 @@ fun Rest(feed: Feed<*>, missing: Missing, colours: Colours, modifier: Modifier, 
     }
 }
 
+val nameKeyboard = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done)
+
+/** A field is only in use while the keyboard shows. */
 @OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun EndsWithKeyboard() {
+    val keyboard = WindowInsets.isImeVisible
+    val focus = LocalFocusManager.current
+    LaunchedEffect(keyboard) { if (!keyboard) focus.clearFocus() }
+}
+
 @Composable
 fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> Unit, start: Boolean = false, name: Boolean = false, submit: () -> Unit) {
     val style = bodyType.copy(colours.text)
     val focus = remember { FocusRequester() }
-    val keyboard = WindowInsets.isImeVisible
-    val manager = LocalFocusManager.current
-    LaunchedEffect(keyboard) { if (!keyboard) manager.clearFocus() }
+    EndsWithKeyboard()
     LaunchedEffect(Unit) { if (start) focus.requestFocus() }
     BasicTextField(
         field,
         Modifier.focusRequester(focus).onFocusChanged { onTyping(it.isFocused) },
         textStyle = style,
-        keyboardOptions = if (name) KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done) else KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardOptions = if (name) nameKeyboard else KeyboardOptions(imeAction = ImeAction.Search),
         onKeyboardAction = { submit() },
         lineLimits = TextFieldLineLimits.SingleLine,
         cursorBrush = SolidColor(colours.text),

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,20 +51,22 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -82,6 +86,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.toRect
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import coil3.compose.rememberAsyncImagePainter
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -91,10 +96,12 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     val player = playback.player
     var size by remember(playback.id) { mutableStateOf(player.videoSize) }
     var playing by remember { mutableStateOf(player.isPlaying) }
-    var state by remember { mutableStateOf(player.playbackState) }
+    var state by remember { mutableIntStateOf(player.playbackState) }
     var wanted by remember { mutableStateOf(player.playWhenReady) }
     var visibleId by remember { mutableStateOf<String?>(null) }
     DisposableEffect(player, playback.id) {
+        // The next video follows without a gap, and its first frame may come before its id.
+        if (player.currentMediaItem?.mediaId == playback.id) visibleId = playback.id
         val listener = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
                 // Unknown for a moment when a refused stream is loaded again.
@@ -131,10 +138,12 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             delay(if (playback.mini) 5_000 else 250)
         }
     }
+    val stood = remember(playback.id) { playback.standing }
+    val poster = if (stood && visibleId != playback.id) rememberAsyncImagePainter(playback.queue.current?.thumbnail) else null
     val ended = state == Player.STATE_ENDED
     val running = wanted && !ended
     val controls = remember { Controls(shown = !wanted) }
-    val waiting = playback.video == null || wanted && state == Player.STATE_BUFFERING && !controls.scrubbing
+    val waiting = playback.video == null && !playback.standing || wanted && state == Player.STATE_BUFFERING && !controls.scrubbing
     var loading by remember { mutableStateOf(false) }
     LaunchedEffect(waiting) {
         if (waiting) delay(1_000)
@@ -155,6 +164,9 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     }
     val sheet = remember(playback.id) { Sheet(scope) }
     val channelSheet = remember(playback.id) { Sheet(scope) }
+    val queueSheet = remember { Sheet(scope) }
+    val related = remember(playback.id) { selection { playback.about?.related.orEmpty().map { it.kept(null) } } }
+    val list = remember(playback.id) { LazyGridState() }
     val openChannel = { id: String, name: String ->
         playback.openChannel(id, name)
         channelSheet.show()
@@ -163,8 +175,10 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     key(playback.mini) {
         BackHandler(!playback.mini) { mini.settle(true) }
         BackHandler(fullscreen.on, fullscreen::toggle)
+        BackHandler(related.active && !playback.mini && !fullscreen.on, related::end)
         BackHandler(sheet.open && (!fullscreen.on || sheet.page == Page.Chapters), sheet::close)
         BackHandler(channelSheet.open && !fullscreen.on, channelSheet::close)
+        BackHandler(queueSheet.open, queueSheet::close)
     }
     val focus = LocalFocusManager.current
     LaunchedEffect(playback.id, playback.mini) {
@@ -173,6 +187,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         if (playback.mini) {
             sheet.close()
             channelSheet.close()
+            queueSheet.close()
         } else focus.clearFocus()
     }
     var seconds by remember { mutableIntStateOf(0) }
@@ -182,7 +197,11 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             delay(1_000)
         }
     }
-    LaunchedEffect(sheet, fullscreen.moving) { if (fullscreen.moving && sheet.page == Page.Chapters) sheet.close() }
+    LaunchedEffect(sheet, fullscreen.moving) {
+        if (!fullscreen.moving) return@LaunchedEffect
+        queueSheet.close()
+        if (sheet.page == Page.Chapters) sheet.close()
+    }
     LaunchedEffect(playback.id) { fullscreen.bars.snapTo(0f) }
     LaunchedEffect(playback.id, playing, playback.mini) { if (playing && !playback.mini) fullscreen.watchBars() }
 
@@ -206,12 +225,13 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         LaunchedEffect(ratio, window, playback.mini) { fullscreen.orient(playback.mini) }
         val full = fit(Size(window.width.toFloat(), window.height.toFloat()), ratio)
         val inline = remember(upright, ratio, top, bottom) {
-            val room = Size(upright.width.toFloat(), upright.height - top - with(density) { 96.dp.toPx() } - bottom)
+            val beneath = with(density) { (96.dp + 16.dp + BAR).toPx() }
+            val room = Size(upright.width.toFloat(), upright.height - top - beneath - bottom)
             val fitted = fit(room, ratio)
             Rect(Offset(fitted.left, top), fitted.size)
         }
-        val panelWidth = with(density) { minOf(312.dp.toPx(), window.width * 0.45f) } + WindowInsets.displayCutout.getRight(density, LocalLayoutDirection.current)
-        val panel = { if (sheet.beside) (1 - sheet.hidden) * panelWidth else 0f }
+        val panelWidth = with(density) { minOf((if (queueSheet.beside && queueSheet.visible) 360.dp else 312.dp).toPx(), window.width * 0.45f) } + WindowInsets.displayCutout.getRight(density, LocalLayoutDirection.current)
+        val panel = { listOf(sheet, queueSheet).maxOf { if (it.beside) 1 - it.hidden else 0f } * panelWidth }
         val colours = systemColours()
         val insets = WindowInsets.safeDrawing
         val direction = LocalLayoutDirection.current
@@ -286,13 +306,23 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         Box(
             Modifier.fillMaxSize().drawBehind {
                 val covered = visibleId != playback.id || fullscreen.still != null
+                fun poster() {
+                    val image = poster?.intrinsicSize?.takeIf { it.isSpecified } ?: return
+                    val at = picture()
+                    val whole = image * maxOf(at.width / image.width, at.height / image.height)
+                    clipRect(at.left, at.top, at.right, at.bottom) {
+                        translate(at.center.x - whole.width / 2, at.center.y - whole.height / 2) { with(poster) { draw(whole) } }
+                    }
+                }
                 if (mini.large || inPictureInPicture) {
                     if (covered) drawRect(Color.Black)
+                    poster()
                     return@drawBehind
                 }
                 clipRect(bottom = minOf(this.size.height, visible())) {
                     val at = picture()
                     if (covered) drawRect(Color.Black, at.topLeft, at.size)
+                    poster()
                     val height = 2.dp.toPx()
                     seconds
                     val played = if (player.duration > 0) player.currentPosition.toFloat() / player.duration else 0f
@@ -308,6 +338,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             },
         )
 
+        val edge = with(density) { bottom.toDp() }
         val standing = with(density) { Modifier.align(Alignment.Center).requiredSize(upright.width.toDp(), upright.height.toDp()) }
             .graphicsLayer { rotationZ = if (sideways) -fullscreen.degrees else 0f }
         val below = Modifier.graphicsLayer { alpha = (1 - 3 * fullscreen.turn).coerceAtLeast(0f) * mini.leaving }
@@ -350,8 +381,21 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     }
                 },
         ) {
-            if (showsBelow) playback.video?.let {
-                VideoDetails(playback, it, { sheet.show(Page.Description) }, { openChannel(it.channel, it.author) }, Modifier.graphicsLayer { translationY = upper().bottom.roundToInt().toFloat() }.then(below))
+            if (!showsBelow) return@Box
+            val height = with(density) { (upright.height - inline.bottom).toDp() }
+            Box(
+                Modifier.fillMaxWidth().height(height)
+                    .graphicsLayer { translationY = upper().bottom.roundToInt().toFloat() }
+                    .then(below)
+                    .nestedScroll(remember(mini, density) { Shrinks(mini, density.density) }),
+            ) {
+                playback.video?.let {
+                    VideoDetails(playback, it, list, related, edge + underBar(), { sheet.show(Page.Description) }) { openChannel(it.channel, it.author) }
+                }
+            }
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(below)) {
+                if (related.active) Bar(dark, R.drawable.ic_close, R.string.close, related::end, Modifier.padding(bottom = edge)) { Selecting(related, related.actions(), dark) {} }
+                else QueueButton(playback.queue.coming.size, queueSheet, Modifier.align(Alignment.BottomCenter).padding(bottom = edge + 8.dp))
             }
         }
 
@@ -364,7 +408,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         }
         else with(density) { Modifier.offset { inline.topLeft.round() }.size(inline.width.toDp(), inline.height.toDp()) }
         Box(
-            Modifier.showWhile { !mini.small }.then(stage).draggable(
+            Modifier.showWhile { !mini.small }.then(stage).notes(controls).draggable(
                 rememberDraggableState {
                     val shrinks = !fullscreen.on && !fullscreen.moving && (!mini.large || it > 0 && fullscreen.pull == 0f)
                     if (shrinks) mini.drag(it) else fullscreen.drag(it / reach)
@@ -389,7 +433,11 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                 },
             ) {
                 val beside = fullscreen.on && window.width > window.height
-                PlayerControls(playback, running, loading, ended, controls, fullscreen, mini, { loaded }, { 1 - minOf(if (sheet.beside) 1f else sheet.hidden, channelSheet.hidden).coerceAtLeast(0f) }, beside) {
+                PlayerControls(playback, running, loading, ended, controls, fullscreen, mini, { loaded }, { 1 - listOf(sheet, channelSheet, queueSheet).minOf { if (it.beside) 1f else it.hidden }.coerceAtLeast(0f) }, beside, {
+                    sheet.close()
+                    if (queueSheet.open) queueSheet.close() else queueSheet.show(beside = beside)
+                }) {
+                    queueSheet.close()
                     sheet.show(Page.Chapters, beside)
                 }
             }
@@ -420,23 +468,31 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
 
         val lists = LocalMyLists.current
         val asked = lists.asked
-        if (!sheet.visible && !channelSheet.visible && asked == null) return@BoxWithConstraints
+        if (!sheet.visible && !channelSheet.visible && !queueSheet.visible && asked == null) return@BoxWithConstraints
         // A tall video leaves too little room to read, so the sheet covers a part of it.
         val height = with(density) { (upright.height - minOf(inline.bottom + 5.dp.toPx(), upright.height * 0.4f)).toDp() }
-        val low = Modifier.align(Alignment.BottomCenter).height(height)
-        val edge = with(density) { bottom.toDp() }
+        val low = Modifier.align(Alignment.BottomCenter).height(height).then(if (showsBelow) below else Modifier)
+        val side = with(density) { Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(panelWidth.toDp()) }
         if (sheet.visible) when {
             sheet.page == Page.Description -> if (showsBelow) playback.video?.let {
-                Box(standing) { DescriptionSheet(playback, it, sheet, openChannel, edge, low.then(below)) }
+                Box(standing) { DescriptionSheet(playback, it, sheet, openChannel, edge, low) }
             }
-            sheet.beside -> ChapterSheet(playback, sheet, 0.dp, with(density) { Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(panelWidth.toDp()) })
-            else -> Box(standing) { ChapterSheet(playback, sheet, edge, low.then(below)) }
+            sheet.beside -> ChapterSheet(playback, sheet, 0.dp, side)
+            else -> Box(standing) { ChapterSheet(playback, sheet, edge, low) }
         }
+        val above = with(density) { upright.height.toDp() } - height
+        val status = with(density) { top.toDp() }
         if (channelSheet.visible && showsBelow) playback.channel?.let {
-            val above = with(density) { upright.height.toDp() } - height
             val subscribe = { on: Boolean -> playback.subscribe(it.id, it.name, on) }
-            Box(standing) { ChannelPage(it, playback.subscribed(it.id), subscribe, channelSheet, remember { Between(onSheet, dark, channelSheet::full) }, edge, low.then(below), above, with(density) { top.toDp() }, playback::open) }
+            Box(standing) { ChannelPage(it, playback.subscribed(it.id), subscribe, channelSheet, remember { Between(onSheet, dark, channelSheet::full) }, edge, low, above, status, playback::open) }
         }
-        if (asked != null && showsBelow && !playback.mini) Box(standing) { SaveTo(lists, asked, onSheet, edge, sheet.visible || channelSheet.visible, low.then(below)) }
+        if (queueSheet.visible) {
+            if (queueSheet.beside) QueueSheet(playback, queueSheet, onSheet, 0.dp, side)
+            else Box(standing) { QueueSheet(playback, queueSheet, remember { Between(onSheet, dark, queueSheet::full) }, edge, low, above, status) }
+        }
+        if (asked == null || playback.mini) return@BoxWithConstraints
+        if (showsBelow) Box(standing) { SaveTo(lists, asked, onSheet, edge, sheet.visible || channelSheet.visible || queueSheet.visible, low) }
+        else if (queueSheet.beside) SaveTo(lists, asked, onSheet, 0.dp, true, side)
+        else if (queueSheet.visible) SaveTo(lists, asked, onSheet, edge, true, low)
     }
 }

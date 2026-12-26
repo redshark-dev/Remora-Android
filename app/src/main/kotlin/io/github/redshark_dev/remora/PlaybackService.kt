@@ -3,14 +3,22 @@ package io.github.redshark_dev.remora
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.annotation.OptIn
+import androidx.compose.runtime.snapshotFlow
+import androidx.media3.common.ForwardingSimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private val playback get() = (application as Remora).playback
+    private val scope = MainScope()
     private lateinit var session: MediaSession
 
     override fun onCreate() {
@@ -19,7 +27,9 @@ class PlaybackService : MediaSessionService() {
         notifications.setSmallIcon(R.drawable.ic_notification)
         setMediaNotificationProvider(notifications)
         val app = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        session = MediaSession.Builder(this, playback.player).setSessionActivity(app).build()
+        val player = QueuePlayer(playback)
+        scope.launch { snapshotFlow { (playback.queue.next == null) to (playback.queue.before == null) }.collect { player.refresh() } }
+        session = MediaSession.Builder(this, player).setSessionActivity(app).build()
         addSession(session)
     }
 
@@ -30,7 +40,32 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
         session.release()
         super.onDestroy()
+    }
+}
+
+/** Lets the notification, headphones and the lock screen go through the queue, of which the player holds only a part. */
+@OptIn(UnstableApi::class)
+private class QueuePlayer(private val playback: Playback) : ForwardingSimpleBasePlayer(playback.player) {
+    fun refresh() = invalidateState()
+
+    override fun getState(): State {
+        val state = super.getState()
+        val commands = state.availableCommands.buildUpon()
+            .removeAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+            .addIf(COMMAND_SEEK_TO_PREVIOUS, playback.queue.before != null)
+            .addIf(COMMAND_SEEK_TO_NEXT, playback.queue.next != null)
+        return state.buildUpon().setAvailableCommands(commands.build()).build()
+    }
+
+    override fun handleSeek(index: Int, position: Long, command: Int): ListenableFuture<*> {
+        when (command) {
+            COMMAND_SEEK_TO_NEXT -> playback.next()
+            COMMAND_SEEK_TO_PREVIOUS -> playback.previous()
+            else -> return super.handleSeek(index, position, command)
+        }
+        return Futures.immediateVoidFuture()
     }
 }

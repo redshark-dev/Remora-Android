@@ -144,9 +144,10 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
         scope.launch(storage) { taps.put(tap) }
     }
 
-    fun open(playlist: Playlist) {
-        if (openList?.id == playlist.id) return
-        openList = openPlaylist(youtube, scope, KeptPlaylist(playlist.id, playlist.title, name, playlist.count, playlist.thumbnail, 0))
+    fun kept(playlist: Playlist) = KeptPlaylist(playlist.id, playlist.title, name, playlist.count, playlist.thumbnail, 0)
+
+    fun open(playlist: KeptPlaylist) {
+        if (openList?.id != playlist.id) openList = openPlaylist(youtube, scope, playlist)
     }
 
     fun show(order: Order) {

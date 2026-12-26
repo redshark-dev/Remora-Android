@@ -1,7 +1,6 @@
 package io.github.redshark_dev.remora
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,20 +27,20 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.Kind
-import io.github.redshark_dev.remora.youtube.Playlist
 
 @Composable
-fun Lists(channel: OpenChannel, colours: Colours, end: Dp, open: (Playlist) -> Unit) {
+fun Lists(channel: OpenChannel, selection: Selection<KeptPlaylist>, colours: Colours, end: Dp, open: (KeptPlaylist) -> Unit) {
     LaunchedEffect(channel) { channel.loadLists() }
     val sections = channel.sections
     val state = channel.list(Category.Lists)
+    val stored = LocalMyLists.current.playlists.collectAsState().value.orEmpty()
     if (channel.searched(Category.Lists)) {
         sections.forEach { LoadAhead(it.lists, state) { channel.foundLists.size } }
         val found = channel.foundLists
         val feeds = sections.map { it.lists }
         val rest = feeds.find { it.rest is Feed.Rest.Failed } ?: feeds.find { it.rest != Feed.Rest.End } ?: feeds.first()
         FeedRows(rest, state, colours, end, Missing.Results, found.isEmpty(), width = TILE, gap = 12.dp) {
-            items(found, { it.id }, contentType = { "list" }) { Tile(it, colours, open) }
+            items(found, { it.id }, contentType = { "list" }) { Tile(channel.kept(it), selection, stored, colours, open) }
         }
         return
     }
@@ -54,10 +54,10 @@ fun Lists(channel: OpenChannel, colours: Colours, end: Dp, open: (Playlist) -> U
             wide("heading", section.kind) {
                 Box(Modifier.height(40.dp), Alignment.CenterStart) { BasicText(stringResource(section.kind.label), Modifier.semantics { heading() }, titleType.copy(colours.text)) }
             }
-            items(lists.items, { "${section.kind}${it.id}" }, contentType = { "list" }) { Tile(it, colours, open) }
+            items(lists.items, { "${section.kind}${it.id}" }, contentType = { "list" }) { Tile(channel.kept(it), selection, stored, colours, open) }
             if (lists.items.isNotEmpty() || lists.rest is Feed.Rest.Failed) {
                 if (lists.rest != Feed.Rest.End) wide("rest", "${section.kind}rest") { Rest(lists, Missing.Lists, colours, Modifier.fillMaxWidth()) }
-            } else items(4, contentType = { "list" }) { Tile(null, colours, open) }
+            } else items(4, contentType = { "list" }) { Tile("", null, null, colours, Modifier.fillMaxWidth().aspectRatio(16f / 9)) }
         }
     }
 }
@@ -65,11 +65,15 @@ fun Lists(channel: OpenChannel, colours: Colours, end: Dp, open: (Playlist) -> U
 /** 2 next to each other on a phone. */
 val TILE = 156.dp
 
-/** Grey as long as there is no [list]. */
 @Composable
-private fun Tile(list: Playlist?, colours: Colours, open: (Playlist) -> Unit) = Box(if (list == null) Modifier else Modifier.clickable { open(list) }) {
-    Tile(list?.title.orEmpty(), list?.count, list?.thumbnail, colours, Modifier.fillMaxWidth().aspectRatio(16f / 9))
-}
+private fun Tile(list: KeptPlaylist, selection: Selection<KeptPlaylist>, stored: List<KeptPlaylist>, colours: Colours, open: (KeptPlaylist) -> Unit) = Swipeable(
+    listOf(LocalMyLists.current.keep(listOf(list), stored)),
+    colours,
+    { open(list) },
+    LocalPlayback.current.queueing(list),
+    marked = if (selection.active) list.id in selection else null,
+    mark = { selection.tap(list.id) },
+) { Tile(list.title, list.count, list.thumbnail, colours, it.fillMaxWidth().aspectRatio(16f / 9)) }
 
 /** Fades once it is [gone], which says what happened to it. */
 @Composable

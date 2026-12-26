@@ -64,6 +64,24 @@ class AboutResponseTest {
     }
 
     @Test
+    fun `reads the related videos`() {
+        fun card(id: String, type: String, rows: String) =
+            """{"lockupViewModel":{"contentId":"$id","contentType":"LOCKUP_CONTENT_TYPE_$type","contentImage":{"thumbnailViewModel":{"overlays":[
+            {"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"10:35"}}]}}]}},"metadata":{"lockupMetadataViewModel":{
+            "title":{"content":"Title"},"metadata":{"contentMetadataViewModel":{"metadataRows":[$rows]}}}}}}"""
+        fun row(vararg parts: String) = """{"metadataParts":[${parts.joinToString()}]}"""
+        val channel = row("""{"text":{"content":"Channel"}}""")
+        val views = """{"text":{"content":"36M"},"accessibilityLabel":"36 million views"}"""
+        val streamed = """{"text":{"content":"7mo ago"},"accessibilityLabel":"Streamed 7 months ago"}"""
+        val cards = listOf(card("a", "VIDEO", "$channel,${row(views, streamed)},{}"), card("b", "PLAYLIST", channel), """{"reelShelfRenderer":{}}""", card("c", "VIDEO", "$channel,${row(views)}"))
+        val related = aboutIn(answer("", "", cards.joinToString())).related
+        assertEquals(
+            listOf(listOf("a", "Title", "Channel", "7 months ago", "10:35"), listOf("c", "Title", "Channel", null, "10:35")),
+            related.map { listOf(it.id, it.title, it.channel, it.age, it.length) },
+        )
+    }
+
+    @Test
     fun `knows the addresses of channels`() {
         val channels = listOf("http://www.youtube.com/name", "http://www.youtube.com/user/name", "https://youtube.com/@name", "https://m.youtube.com/c/name/videos", "https://www.youtube.com/channel/UCa")
         val others = listOf("https://www.youtube.com/watch?v=a", "https://www.youtube.com/playlist?list=a", "https://www.youtube.com/shorts/a", "https://www.youtube.com/", "https://example.com/@name")
@@ -97,7 +115,8 @@ class AboutResponseTest {
         """{"menuRenderer":{"topLevelButtons":[{"segmentedLikeDislikeButtonViewModel":{"likeButtonViewModel":{"likeButtonViewModel":{
         "toggleButtonViewModel":{"toggleButtonViewModel":{"defaultButtonViewModel":{"buttonViewModel":{"title":"$title"}}}}}}}},{}]}}"""
 
-    private fun answer(primary: String, secondary: String) =
+    private fun answer(primary: String, secondary: String, related: String = "") =
         """{"contents":{"twoColumnWatchNextResults":{"results":{"results":{"contents":[
-        {"videoPrimaryInfoRenderer":{$primary}},{"videoSecondaryInfoRenderer":{$secondary}},{}]}}}}}"""
+        {"videoPrimaryInfoRenderer":{$primary}},{"videoSecondaryInfoRenderer":{$secondary}},{}]}},
+        "secondaryResults":{"secondaryResults":{"results":[$related]}}}}}"""
 }
