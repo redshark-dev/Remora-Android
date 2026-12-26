@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldState
@@ -124,7 +125,7 @@ fun BoxScope.SaveTo(mine: MyLists, asked: Listed, colours: Colours, bottom: Dp, 
             Modifier.padding(bottom = edge),
         ) {
             Naming(new, colours) {
-                PillButton(R.drawable.ic_plus, R.string.new_list, colours, new::start)
+                PillButton(R.drawable.ic_plus, R.string.new_list, colours, press = new::start)
             }
         }
     }) {
@@ -136,15 +137,16 @@ fun BoxScope.SaveTo(mine: MyLists, asked: Listed, colours: Colours, bottom: Dp, 
     }
 }
 
-/** The whole pill as 1 button. */
+/** The whole pill as 1 button, [white] if it is what comes next. */
 @Composable
-fun PillButton(@DrawableRes icon: Int, @StringRes text: Int, colours: Colours, press: () -> Unit) = Row(
-    Modifier.clickable(role = Role.Button, onClick = press).fillMaxSize(),
+fun PillButton(@DrawableRes icon: Int, @StringRes text: Int, colours: Colours, white: Boolean = false, press: () -> Unit) = Row(
+    Modifier.fillMaxSize().then(if (white) Modifier.padding(4.dp).clip(CircleShape).ground { colours.text } else Modifier).clickable(role = Role.Button, onClick = press),
     Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
     Alignment.CenterVertically,
 ) {
-    Icon(icon, null, colours.text)
-    BasicText(stringResource(text), style = bodyType.copy(colours.text, fontWeight = titleType.fontWeight))
+    val ink = if (white) colours.background else colours.text
+    Icon(icon, null, ink)
+    BasicText(stringResource(text), style = bodyType.copy(ink, fontWeight = titleType.fontWeight))
 }
 
 @Composable

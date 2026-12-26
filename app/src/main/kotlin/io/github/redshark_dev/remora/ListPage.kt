@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -156,11 +157,16 @@ fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp,
         if (selecting) SelectedHead(selection, colours, Modifier.padding(top = top - 8.dp))
         Bar(
             colours,
-            if (editing) R.drawable.ic_check else if (selecting || list.searching) R.drawable.ic_close else R.drawable.ic_back,
-            if (editing) R.string.done else if (selecting || list.searching) R.string.close else R.string.back,
-            { if (editing) endEditing() else if (selecting) selection.end() else if (list.searching) endSearch() else page.close() },
+            if (selecting || list.searching) R.drawable.ic_close else R.drawable.ic_back,
+            if (selecting || list.searching) R.string.close else R.string.back,
+            { if (selecting) selection.end() else if (list.searching) endSearch() else page.close() }.takeUnless { editing },
             Modifier.padding(bottom = edge),
             { list.searching = true }.takeUnless { editing || selecting || list.searching },
+            {
+                endEditing()
+                mine.edit(list.id) { copy(gone = true) }
+                page.close()
+            }.takeIf { editing },
         ) {
             val remove = SwipeAction(R.string.remove, { R.drawable.ic_trash }) {
                 val videos = selection.chosen.map(Kept::video)
@@ -171,11 +177,7 @@ fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp,
             Selecting(selection, selection.actions() + listOfNotNull(remove.takeIf { removes }), colours) {
                 Crossfade(if (editing) Pill.Edit else if (list.searching) Pill.Search else Pill.Play, animationSpec = tween(150)) {
                     when (it) {
-                        Pill.Edit -> PillButton(R.drawable.ic_trash, R.string.delete_list, colours) {
-                            endEditing()
-                            mine.edit(list.id) { copy(gone = true) }
-                            page.close()
-                        }
+                        Pill.Edit -> PillButton(R.drawable.ic_check, R.string.done, colours, white = true, press = ::endEditing)
                         Pill.Search -> SearchField(list.query, colours, {}, start = list.query.text.isEmpty()) { focus.clearFocus() }
                         Pill.Play -> {
                             val some = list.feed?.items?.isNotEmpty() ?: list.stored.orEmpty().any { video -> !video.gone }
@@ -220,8 +222,7 @@ private fun FromHere(list: OpenList, selection: Selection<Kept>, colours: Colour
         end,
         {
             Head(
-                name,
-                1,
+                { Name(name, 1, colours) },
                 facts(there.size, there.sumOf { it.seconds }),
                 colours,
                 {
@@ -282,7 +283,10 @@ private fun Edited(list: OpenList, editing: Editing, colours: Colours, top: Dp, 
         colours,
         top,
         end,
-        { NameField(editing.name, colours) },
+        {
+            val there = editing.videos.filterNot { it.gone }
+            Head({ NameField(editing.name, colours) }, facts(there.size, there.sumOf { it.seconds }), colours)
+        },
         { if (editing.videos.isEmpty()) Empty(R.drawable.ic_new, R.string.no_videos, colours, it) },
     ) { video ->
         val step = { by: Int ->
@@ -293,7 +297,7 @@ private fun Edited(list: OpenList, editing: Editing, colours: Colours, top: Dp, 
                 }
             }
         }
-        MovableVideo(video.video, video.result(), video.gone, carry, colours, step) { gone ->
+        MovableVideo(video.video, video.result(), video.gone, carry, colours, step, cross = true) { gone ->
             editing.mark(video.video, gone)
             mine.write { mark(list.id, listOf(video.video), gone) }
         }
@@ -326,8 +330,8 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
         end,
         {
             val owner = list.owner
-            val by: @Composable () -> Unit = {
-                (owner?.name ?: playlist.channel)?.let { name ->
+            val by: (@Composable () -> Unit)? = (owner?.name ?: playlist.channel)?.let { name ->
+                {
                     // Its touch area is taller than the line.
                     Row(
                         Modifier.height(24.dp).wrapContentHeight(unbounded = true)
@@ -341,7 +345,7 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
                     }
                 }
             }
-            Head(playlist.title, 2, listOfNotNull(count, duration(seconds)), colours, by = by) {
+            Head({ Name(playlist.title, 2, colours) }, listOfNotNull(count, duration(seconds)), colours, by = by) {
                 Box(
                     Modifier.toggleable(kept, role = Role.Checkbox) { on ->
                         haptics.performHapticFeedback(if (on) HapticFeedbackType.Confirm else HapticFeedbackType.ContextClick)
@@ -399,17 +403,21 @@ private fun <T> Entries(
     }
 }
 
+@Composable
+private fun RowScope.Name(name: String, lines: Int, colours: Colours) =
+    BasicText(name, Modifier.weight(1f, fill = false), nameType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = lines)
+
 /** Only says what the list is, who made it and in which [order]. [mark] is an icon for the list itself. */
 @Composable
-private fun Head(name: String, lines: Int, facts: List<String>, colours: Colours, order: @Composable () -> Unit = {}, by: @Composable () -> Unit = {}, mark: @Composable () -> Unit) = Column(Modifier.padding(bottom = 4.dp)) {
+private fun Head(name: @Composable RowScope.() -> Unit, facts: List<String>, colours: Colours, order: @Composable () -> Unit = {}, by: (@Composable () -> Unit)? = null, mark: @Composable () -> Unit = {}) = Column(Modifier.padding(bottom = 4.dp)) {
     Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        BasicText(name, Modifier.weight(1f, fill = false), nameType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = lines)
+        name()
         mark()
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            by?.let { Box(Modifier.weight(1f, fill = false)) { it() } }
             Facts(facts, colours, facts.lastIndex)
-            by()
         }
         order()
     }

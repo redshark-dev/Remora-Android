@@ -224,7 +224,7 @@ fun Screen(
 }
 
 @Composable
-fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, leave: (() -> Unit)?, modifier: Modifier, search: (() -> Unit)? = null, start: @Composable RowScope.() -> Unit = {}, pill: (@Composable () -> Unit)?) {
+fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, leave: (() -> Unit)?, modifier: Modifier, search: (() -> Unit)? = null, delete: (() -> Unit)? = null, start: @Composable RowScope.() -> Unit = {}, pill: (@Composable () -> Unit)?) {
     val way by animateFloatAsState(if (LocalJoined.current) 1f else 0f, spring(stiffness = 700f))
     val sunk = LocalSunk.current
     val joined = { way * (1 - sunk()) }
@@ -256,6 +256,7 @@ fun BoxScope.Bar(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int
         )
         Row(Modifier.fillMaxWidth(), Arrangement.End) {
             start()
+            RoundButton(colours, R.drawable.ic_trash, R.string.delete_list, delete, joined, first = true)
             pill?.let { Box(Modifier.weight(1f).height(BAR).floats(joined).ground { colours.fill }) { it() } }
             RoundButton(colours, R.drawable.ic_search, R.string.search, search, joined)
             RoundButton(colours, icon, label, leave, joined)
@@ -271,7 +272,7 @@ fun Modifier.floats(joined: () -> Float = { 0f }) = graphicsLayer {
 }
 
 @Composable
-private fun RowScope.RoundButton(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, press: (() -> Unit)?, joined: () -> Float) =
+private fun RowScope.RoundButton(colours: Colours, @DrawableRes icon: Int, @StringRes label: Int, press: (() -> Unit)?, joined: () -> Float, first: Boolean = false) =
     // Melts into the pill, which takes its place.
     AnimatedVisibility(
         press != null,
@@ -280,9 +281,9 @@ private fun RowScope.RoundButton(colours: Colours, @DrawableRes icon: Int, @Stri
     ) {
         Box(
             Modifier
-                .padding(start = 12.dp)
+                .padding(start = if (first) 0.dp else 12.dp, end = if (first) 12.dp else 0.dp)
                 // On the card it stands below the cross of the mini player.
-                .graphicsLayer { translationX = -4.dp.toPx() * joined() }
+                .graphicsLayer { translationX = (if (first) 4 else -4).dp.toPx() * joined() }
                 .clickable(role = Role.Button) { press?.invoke() }
                 .size(BAR)
                 .floats(joined)
@@ -487,20 +488,28 @@ fun Rest(feed: Feed<*>, missing: Missing, colours: Colours, modifier: Modifier, 
     }
 }
 
+val nameKeyboard = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done)
+
+/** A field is only in use while the keyboard shows. */
 @OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun EndsWithKeyboard() {
+    val keyboard = WindowInsets.isImeVisible
+    val focus = LocalFocusManager.current
+    LaunchedEffect(keyboard) { if (!keyboard) focus.clearFocus() }
+}
+
 @Composable
 fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> Unit, start: Boolean = false, name: Boolean = false, submit: () -> Unit) {
     val style = bodyType.copy(colours.text)
     val focus = remember { FocusRequester() }
-    val keyboard = WindowInsets.isImeVisible
-    val manager = LocalFocusManager.current
-    LaunchedEffect(keyboard) { if (!keyboard) manager.clearFocus() }
+    EndsWithKeyboard()
     LaunchedEffect(Unit) { if (start) focus.requestFocus() }
     BasicTextField(
         field,
         Modifier.focusRequester(focus).onFocusChanged { onTyping(it.isFocused) },
         textStyle = style,
-        keyboardOptions = if (name) KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done) else KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardOptions = if (name) nameKeyboard else KeyboardOptions(imeAction = ImeAction.Search),
         onKeyboardAction = { submit() },
         lineLimits = TextFieldLineLimits.SingleLine,
         cursorBrush = SolidColor(colours.text),
