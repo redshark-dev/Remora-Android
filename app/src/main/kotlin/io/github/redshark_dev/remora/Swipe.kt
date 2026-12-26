@@ -5,7 +5,8 @@
 package io.github.redshark_dev.remora
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -110,6 +111,15 @@ fun Density.fullAt(buttons: Int, width: Int): Float {
     return maxOf(all + minOf(STRETCH.toPx(), (width - all) / 2), width * FULL)
 }
 
+/** Ends where it arrives: swinging past [at] and back would fill the ring once more. */
+suspend fun settle(from: Float, at: Float, velocity: Float, move: (Float) -> Unit) {
+    AnimationState(from, velocity.takeIf { it * (at - from) > 0 } ?: 0f).animateTo(at, spring(0.855f, 470f)) {
+        val arrived = (at - value) * (at - from) <= 0
+        move(if (arrived) at else value)
+        if (arrived) cancelAnimation()
+    }
+}
+
 /** What was taken out and can still be brought back. */
 const val FADED = 0.35f
 
@@ -195,8 +205,7 @@ private class Swipe(private val scope: CoroutineScope, private val density: Dens
         settling?.cancel()
         val from = offset
         settling = scope.launch {
-            // Away from there it would go on a little first, and the ring would fill up once more.
-            animate(from, at, velocity.takeIf { it * (at - from) > 0 } ?: 0f, spring(0.855f, 470f)) { it, _ -> move(if (from < at) minOf(it, at) else maxOf(it, at)) }
+            settle(from, at, velocity, ::move)
         }
     }
 }
