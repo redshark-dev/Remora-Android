@@ -58,8 +58,8 @@ private const val MORE_OF_LIST = "continuationItemViewModel.continuationCommand.
 
 /** A list of nothing but Shorts is a grid. */
 internal const val PLAYLIST_FIELDS =
-    "header.pageHeaderRenderer.content.pageHeaderViewModel.metadata.contentMetadataViewModel.metadataRows.metadataParts.avatarStack.avatarStackViewModel" +
-        "(avatars.avatarViewModel.image.sources,text(content,commandRuns.onTap.innertubeCommand.browseEndpoint.browseId))," +
+    "sidebar.playlistSidebarRenderer.items.playlistSidebarSecondaryInfoRenderer.videoOwner.videoOwnerRenderer" +
+        "(title.runs(text,navigationEndpoint.browseEndpoint.browseId),thumbnail.thumbnails)," +
         "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents($MORE_OF_LIST,itemSectionRenderer.contents($LOCKUP,$MORE_OF_LIST,richGridRenderer.contents.$VIDEO))," +
         "onResponseReceivedActions.appendContinuationItemsAction.continuationItems($LOCKUP,$MORE_OF_LIST,$VIDEO)"
 
@@ -128,8 +128,9 @@ class Owner(val id: String, val name: String, val picture: String?)
 
 internal fun playlistPageIn(response: String): PlaylistPage {
     val answer = json.parseToJsonElement(response)
-    val owner = answer.jsonObject["header"]?.find("avatarStackViewModel")?.let { stack ->
-        Owner(stack.find("browseEndpoint")?.text("browseId") ?: return@let null, stack.find("text")?.text("content")?.removePrefix("by ") ?: return@let null, stack.image?.let(::avatar))
+    // The head of a course has no picture of the channel.
+    val owner = answer.jsonObject["sidebar"]?.find("videoOwnerRenderer")?.let { by ->
+        Owner(by.find("browseEndpoint")?.text("browseId") ?: return@let null, by.words("title") ?: return@let null, by["thumbnail"]?.let { json.decodeFromJsonElement<Thumbnails>(it).largest })
     }
     return PlaylistPage(owner, videosIn(answer, named = true))
 }

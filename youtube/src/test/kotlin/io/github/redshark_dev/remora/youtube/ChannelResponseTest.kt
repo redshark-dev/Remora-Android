@@ -128,14 +128,14 @@ class ChannelResponseTest {
                 {"innertubeCommand":{"continuationCommand":{"token":"next"}}}}}]}"""
         val page = playlistVideosIn(answer)
         assertEquals(listOf("a", "Name", "2 years ago", "next"), page.items.single().let { listOf(it.id, it.channel, it.age, page.next) })
-        fun ownerIn(stack: String) = playlistPageIn("""{"header":{"pageHeaderRenderer":{"content":{"metadataRows":[{"metadataParts":[{"avatarStack":{"avatarStackViewModel":$stack}}]}]}}},${answer.drop(1)}""")
+        fun ownerIn(by: String) = playlistPageIn("""{"sidebar":{"playlistSidebarRenderer":{"items":[{},{"playlistSidebarSecondaryInfoRenderer":{"videoOwner":{"videoOwnerRenderer":$by}}}]}},${answer.drop(1)}""")
         val owned = ownerIn(
-            """{"avatars":[{"avatarViewModel":{"image":{"sources":[{"url":"https://yt3/x=s48-c","width":48}]}}}],
-                "text":{"content":"by Name","commandRuns":[{"onTap":{"innertubeCommand":{"browseEndpoint":{"browseId":"UC1"}}}}]}}""",
+            """{"thumbnail":{"thumbnails":[{"url":"https://yt3/x=s48-c","width":48},{"url":"https://yt3/x=s176-c","width":176}]},
+                "title":{"runs":[{"text":"Name","navigationEndpoint":{"browseEndpoint":{"browseId":"UC1"}}}]}}""",
         )
         assertEquals(listOf("UC1", "Name", "https://yt3/x=s176-c"), owned.owner?.run { listOf(id, name, picture) })
         assertEquals("a", owned.videos.items.single().id)
-        assertEquals(null, ownerIn("""{"text":{"content":"Several"}}""").owner)
+        assertEquals(null, ownerIn("""{"title":{"runs":[{"text":"Several"}]}}""").owner)
         val course = playlistVideosIn(video("a", "1:00", "3K views", "2 years ago"))
         assertEquals(listOf(null, null), listOf(channelVideosIn(answer), course).map { it.items.single().channel })
     }
