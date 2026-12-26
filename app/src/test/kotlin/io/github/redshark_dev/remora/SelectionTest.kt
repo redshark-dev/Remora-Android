@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateListOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class SelectionTest {
     private val shown = mutableStateListOf("a", "b", "c")
@@ -25,6 +26,10 @@ class SelectionTest {
         selection.tap("b")
         shown += "d"
         assertEquals(listOf("a", "c", "d"), selection.chosen)
+        assertFalse(selection.complete)
+        selection.tap("b")
+        assertTrue(selection.complete)
+        selection.tap("b")
         listOf("a", "c", "d").forEach(selection::tap)
         assertFalse(selection.active)
     }

@@ -7,11 +7,8 @@ import android.util.Rational
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -227,14 +224,13 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         LaunchedEffect(playback.mini) { if (landscape && !playback.mini && !fullscreen.on) fullscreen.enter() }
         LaunchedEffect(ratio, window, playback.mini) { fullscreen.orient(playback.mini) }
         val full = fit(Size(window.width.toFloat(), window.height.toFloat()), ratio)
-        val barred = related.active || !playback.queue.isEmpty
-        val inline = remember(upright, ratio, top, bottom, barred) {
-            val beneath = with(density) { (if (barred) 96.dp + 16.dp + BAR else 96.dp).toPx() }
+        val inline = remember(upright, ratio, top, bottom) {
+            val beneath = with(density) { (96.dp + 16.dp + BAR).toPx() }
             val room = Size(upright.width.toFloat(), upright.height - top - beneath - bottom)
             val fitted = fit(room, ratio)
             Rect(Offset(fitted.left, top), fitted.size)
         }
-        val panelWidth = with(density) { minOf(312.dp.toPx(), window.width * 0.45f) } + WindowInsets.displayCutout.getRight(density, LocalLayoutDirection.current)
+        val panelWidth = with(density) { minOf((if (queueSheet.beside && queueSheet.visible) 360.dp else 312.dp).toPx(), window.width * 0.45f) } + WindowInsets.displayCutout.getRight(density, LocalLayoutDirection.current)
         val panel = { listOf(sheet, queueSheet).maxOf { if (it.beside) 1 - it.hidden else 0f } * panelWidth }
         val colours = systemColours()
         val insets = WindowInsets.safeDrawing
@@ -394,18 +390,12 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     .nestedScroll(remember(mini, density) { Shrinks(mini, density.density) }),
             ) {
                 playback.video?.let {
-                    VideoDetails(playback, it, list, related, edge + if (barred) underBar() else 16.dp, { sheet.show(Page.Description) }) { openChannel(it.channel, it.author) }
+                    VideoDetails(playback, it, list, related, edge + underBar(), { sheet.show(Page.Description) }) { openChannel(it.channel, it.author) }
                 }
-                if (related.active) SelectedHead(related, dark, end = false)
             }
-            AnimatedVisibility(barred, Modifier.align(Alignment.BottomCenter).then(below), fadeIn(), fadeOut()) {
-                Box {
-                    val leave = if (related.active) related::end else playback::next.takeIf { playback.queue.next != null }
-                    val (icon, label) = if (related.active) R.drawable.ic_close to R.string.close else R.drawable.ic_next to R.string.next_video
-                    Bar(dark, icon, label, leave, Modifier.padding(bottom = edge)) {
-                        Selecting(related, related.actions(), dark) { NextUp(playback.queue, queueSheet) }
-                    }
-                }
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(below)) {
+                if (related.active) Bar(dark, R.drawable.ic_close, R.string.close, related::end, Modifier.padding(bottom = edge)) { Selecting(related, related.actions(), dark) {} }
+                else QueueButton(playback.queue.coming.size, queueSheet, Modifier.align(Alignment.BottomCenter).padding(bottom = edge + 8.dp))
             }
         }
 
@@ -445,7 +435,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                 val beside = fullscreen.on && window.width > window.height
                 PlayerControls(playback, running, loading, ended, controls, fullscreen, mini, { loaded }, { 1 - listOf(sheet, channelSheet, queueSheet).minOf { if (it.beside) 1f else it.hidden }.coerceAtLeast(0f) }, beside, {
                     sheet.close()
-                    queueSheet.show(beside = beside)
+                    if (queueSheet.open) queueSheet.close() else queueSheet.show(beside = beside)
                 }) {
                     queueSheet.close()
                     sheet.show(Page.Chapters, beside)

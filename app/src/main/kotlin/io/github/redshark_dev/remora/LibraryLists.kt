@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +26,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -51,8 +51,9 @@ fun LibraryLists(state: LazyGridState, selection: Selection<VideoList>, colours:
         Videos(state, colours, edges, if (selecting) 56.dp else 8.dp, TILE, 12.dp) {
             if (!selecting) {
                 wide("shelves") {
+                    val low = LocalWindowInfo.current.containerSize.run { width > height }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Shelf.entries.forEach { shelf -> ShelfTile(shelf, contents[shelf.name], colours, Modifier.weight(1f, fill = false).widthIn(max = TILE)) { open(shelf.name) } }
+                        Shelf.entries.forEach { ShelfTile(it, contents[it.name], low, colours, Modifier.weight(1f)) { open(it.name) } }
                     }
                 }
                 wide("heading") {
@@ -71,7 +72,6 @@ fun LibraryLists(state: LazyGridState, selection: Selection<VideoList>, colours:
                     colours,
                     { if (list.gone) mine.edit(list.id) { copy(gone = false) } else if (!selecting) open(list.id) },
                     if (list.gone) emptyList() else playback.queueing(list),
-                    16f / 9,
                     marked = marked(list),
                     mark = mark(list),
                 ) {
@@ -80,7 +80,7 @@ fun LibraryLists(state: LazyGridState, selection: Selection<VideoList>, colours:
                         pluralStringResource(R.plurals.count, count, count),
                         content?.thumbnail,
                         colours,
-                        it,
+                        it.fillMaxWidth().aspectRatio(16f / 9),
                         listOfNotNull(duration(content?.seconds)),
                         if (list.gone) stringResource(R.string.deleted) else null,
                     )
@@ -94,22 +94,30 @@ fun LibraryLists(state: LazyGridState, selection: Selection<VideoList>, colours:
                     colours,
                     { if (list.gone) mine.write { put(list.copy(gone = false)) } else if (!selecting) openPlaylist(list) },
                     if (list.gone) emptyList() else playback.queueing(list),
-                    16f / 9,
                     marked = marked(list),
                     mark = mark(list),
                 ) {
-                    Tile(list.title, list.count, list.thumbnail, colours, it, listOfNotNull(list.channel, duration(list.seconds)), if (list.gone) stringResource(R.string.removed) else null)
+                    Tile(list.title, list.count, list.thumbnail, colours, it.fillMaxWidth().aspectRatio(16f / 9), listOfNotNull(list.channel, duration(list.seconds)), if (list.gone) stringResource(R.string.removed) else null)
                 }
             }
         }
-        if (selecting) SelectedHead(selection, colours, true, Modifier.padding(top = edges.calculateTopPadding()))
+        if (selecting) SelectedHead(selection, colours, Modifier.padding(top = edges.calculateTopPadding()))
     }
 }
 
-private fun Playback.queueing(vararg lists: VideoList) = listOf(
+fun Playback.queueing(vararg lists: VideoList) = listOf(
     SwipeAction(R.string.next, { R.drawable.ic_first }) { withLists(lists.asList(), ::queueNext) },
     SwipeAction(R.string.last, { R.drawable.ic_last }) { withLists(lists.asList(), ::queueLast) },
 )
+
+/** Bookmarks [lists] from YouTube, or takes them out again once all of them are in [stored]. */
+fun MyLists.keep(lists: List<KeptPlaylist>, stored: List<KeptPlaylist>): SwipeAction {
+    val before = stored.associateBy { it.id }
+    val kept = lists.all { before[it.id]?.gone == false }
+    return SwipeAction(R.string.keep, { if (kept) R.drawable.ic_saved else R.drawable.ic_save }) {
+        write { for (list in lists) put((before[list.id] ?: list.copy(since = System.currentTimeMillis())).copy(gone = kept)) }
+    }
+}
 
 /** What a bar offers for the selected lists. */
 @Composable
@@ -123,6 +131,7 @@ fun Selection<VideoList>.listActions(): List<SwipeAction> {
                 is KeptPlaylist -> put(list.copy(gone = true))
             }
         }
+        end()
     }
 }
 
@@ -131,17 +140,26 @@ private fun Heading(text: Int, colours: Colours) = Box(Modifier.height(32.dp), A
     BasicText(stringResource(text), Modifier.semantics { heading() }, titleType.copy(colours.text))
 }
 
+/** Its name stands below the picture, or on it when it is [low]. */
 @Composable
-private fun ShelfTile(shelf: Shelf, content: Content?, colours: Colours, modifier: Modifier, open: () -> Unit) = Column(modifier.clickable(onClick = open), Arrangement.spacedBy(8.dp)) {
-    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)).ground { colours.fill }, Alignment.Center) {
-        AsyncImage(content?.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = ColorFilter.tint(Color(0x99000000), BlendMode.SrcAtop))
-        Icon(shelf.icon, null, if (content?.thumbnail == null) colours.text else Color.White)
+private fun ShelfTile(shelf: Shelf, content: Content?, low: Boolean, colours: Colours, modifier: Modifier, open: () -> Unit) = Column(modifier.clickable(onClick = open), Arrangement.spacedBy(8.dp)) {
+    val picture = content?.thumbnail
+    val text = if (picture == null) colours.text else Color.White
+    val name = @Composable { over: Boolean ->
+        Column {
+            BasicText(stringResource(shelf.label), style = buttonType.copy(if (over) text else colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
+            val count = content?.count ?: 0
+            BasicText(pluralStringResource(R.plurals.count, count, count), style = metaType.copy(if (over) text else colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
+        }
     }
-    Column {
-        BasicText(stringResource(shelf.label), style = buttonType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
-        val count = content?.count ?: 0
-        BasicText(pluralStringResource(R.plurals.count, count, count), style = metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
+    Box(Modifier.fillMaxWidth().then(if (low) Modifier.height(64.dp) else Modifier.aspectRatio(16f / 9)).clip(RoundedCornerShape(12.dp)).ground { colours.fill }, Alignment.Center) {
+        AsyncImage(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = ColorFilter.tint(Color(0x99000000), BlendMode.SrcAtop))
+        if (low) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Icon(shelf.icon, null, text)
+            name(true)
+        } else Icon(shelf.icon, null, text)
     }
+    if (!low) name(false)
 }
 
 val Shelf.label

@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toOffset
@@ -144,6 +145,9 @@ fun LazyGridItemScope.MovableVideo(
     marked: Boolean? = null,
     select: (() -> Unit)? = null,
     open: () -> Unit = {},
+    left: List<SwipeAction> = emptyList(),
+    alone: Boolean = false,
+    title: TextStyle = bodyType,
     mark: (Boolean) -> Unit,
 ) {
     val held = carry.held == key
@@ -158,17 +162,18 @@ fun LazyGridItemScope.MovableVideo(
         } else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
     ) {
         Swipeable(
-            if (gone) listOf(SwipeAction(R.string.bring_back, { R.drawable.ic_undo }) { mark(false) }) else emptyList(),
+            if (gone) listOf(SwipeAction(R.string.bring_back, { R.drawable.ic_undo }) { mark(false) }) else left,
             colours,
             { if (gone) mark(false) else open() },
             if (gone) emptyList() else listOf(SwipeAction(R.string.remove, { R.drawable.ic_close }) { mark(true) }),
             spoken = if (gone) emptyList() else listOf(-1 to R.string.move_up, 1 to R.string.move_down).mapNotNull { (by, label) ->
                 step(by)?.let { SwipeAction(label, { R.drawable.ic_handle }, it) }
             },
+            alone = alone,
             marked = marked.takeUnless { gone },
             mark = select.takeUnless { gone },
         ) { picture ->
-            CompactRow(if (gone) video else video.copy(age = null), colours, gone, picture.width(width)) {
+            CompactRow(if (gone) video else video.copy(age = null), colours, gone, picture.width(width), title) {
                 if (!gone) Box(
                     Modifier.size(48.dp).pointerInput(carry, key) {
                         detectDragGestures({ carry.take(key) }, carry::release, carry::release) { change, by ->

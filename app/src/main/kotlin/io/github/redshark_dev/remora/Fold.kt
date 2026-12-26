@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +32,14 @@ class Fold(private val channel: OpenChannel, private val sheet: Sheet, private v
     /** What a finger scrolls. */
     val front: ScrollableState
         get() = (if (info.open) text else if (list.open) channel.openList?.state else null) ?: page(channel.pager.currentPage)
+
+    /** How far the rows have run past the head, as long as the first of them can be seen. */
+    val passed: Float
+        get() = when (val list = front) {
+            is LazyGridState -> if (list.firstVisibleItemIndex > 0) list.layoutInfo.viewportSize.height else list.firstVisibleItemScrollOffset
+            is ScrollState -> list.value
+            else -> 0
+        }.toFloat()
 
     /** Goes over from one list to the next as they slide. */
     val folded: Float

@@ -41,18 +41,25 @@ data class Queue(
     val waiting: List<Queued> = emptyList(),
     val gone: Set<Long> = emptySet(),
     val repeat: Repeat = Repeat.Off,
+    /** Whether it goes on through [earlier] after the current one, which keeps its place there. */
+    val replaying: Boolean = false,
 ) {
     val coming get() = if (gone.isEmpty()) waiting else waiting.filter { it.key !in gone }
 
-    val next get() = waiting.firstOrNull { it.key !in gone } ?: if (repeat == Repeat.All) earlier.firstOrNull(Queued::round) ?: current else null
+    /** Of the current video, -1 if it does not play again. */
+    private val place get() = earlier.indexOfFirst { it.key == current?.key }
 
-    val before get() = earlier.lastOrNull(Queued::played)
+    private val following get() = if (replaying) earlier.getOrNull(place + 1) else null
 
-    val isEmpty get() = earlier.isEmpty() && waiting.isEmpty() && repeat == Repeat.Off
+    val next get() = following
+        ?: waiting.firstOrNull { it.key !in gone }
+        ?: if (repeat == Repeat.All) earlier.firstOrNull { it.round || it.key == current?.key } ?: current else null
+
+    val before get() = if (place < 0) earlier.lastOrNull(Queued::played) else earlier.getOrNull(place - 1)
 
     /** Right after the current video, or as the current one if there is none. */
     fun next(videos: List<Kept>, now: Long) = with(entries(videos, now, true)) {
-        if (current == null) start(first(), drop(1) + waiting) else copy(waiting = this + waiting)
+        if (current == null) start(first(), drop(1) + waiting) else copy(waiting = this + waiting, replaying = false)
     }
 
     fun last(videos: List<Kept>, now: Long) = with(entries(videos, now, true)) {
@@ -81,6 +88,7 @@ data class Queue(
     /** Null at the end. A video that could not play counts as not [played]. */
     fun advance(now: Long, played: Boolean = current?.played == true): Queue? {
         val left = leave(now, played)
+        following?.let { return left.start(it, waiting, true) }
         coming.firstOrNull()?.let { return left.start(it, waiting - it) }
         if (repeat != Repeat.All) return null
         val (round, before) = left.earlier.partition(Queued::round)
@@ -89,12 +97,17 @@ data class Queue(
 
     fun back(): Queue? {
         val before = before ?: return null
+        if (place >= 0) return start(before, waiting, true)
         return copy(earlier = earlier - before).start(before, listOfNotNull(current?.copy(played = false)) + waiting)
     }
 
     fun jump(key: Long, now: Long): Queue? {
-        val to = (waiting + earlier).find { it.key == key } ?: return null
-        return with(copy(earlier = earlier - to).close(now)) { start(to, waiting - to) }
+        earlier.find { it.key == key }?.let { again ->
+            val interrupted = current?.takeIf { place < 0 }?.copy(played = false)
+            return start(again, listOfNotNull(interrupted) + waiting, true)
+        }
+        val to = waiting.find { it.key == key } ?: return null
+        return with(close(now)) { start(to, waiting - to) }
     }
 
     fun move(key: Long, to: Long): Queue {
@@ -105,7 +118,7 @@ data class Queue(
 
     fun mark(keys: Collection<Long>, away: Boolean) = copy(gone = if (away) gone + keys else gone - keys.toSet())
 
-    fun raise(keys: Set<Long>) = with(waiting.partition { it.key in keys }) { copy(waiting = first.byHand() + second) }
+    fun raise(keys: Set<Long>) = with(waiting.partition { it.key in keys }) { copy(waiting = first.byHand() + second, replaying = false) }
 
     fun lower(keys: Set<Long>) = with(waiting.partition { it.key in keys }) { copy(waiting = second + first.byHand()) }
 
@@ -126,15 +139,19 @@ data class Queue(
         return kept.copy(current = kept.waiting.firstOrNull()?.copy(played = false), waiting = kept.waiting.drop(1))
     }
 
-    fun stored() = (earlier.map { it.copy(earlier = true) } + listOfNotNull(current?.copy(earlier = current.played)) + coming.map { it.copy(earlier = false) })
+    fun stored() = (earlier.map { it.copy(earlier = true) } + listOfNotNull(current?.takeIf { place < 0 }?.copy(earlier = current.played)) + coming.map { it.copy(earlier = false) })
         .mapIndexed { at, queued -> queued.copy(position = at) }
 
-    private fun start(video: Queued, waiting: List<Queued>) =
-        copy(current = video.copy(played = true, round = true), waiting = waiting, gone = gone - video.key)
+    private fun start(video: Queued, waiting: List<Queued>, replaying: Boolean = false) =
+        copy(current = video.copy(played = true, round = true), waiting = waiting, gone = gone - video.key, replaying = replaying)
 
     /** A link leads to a video without a title: until it has loaded there is nothing to show of it. */
-    private fun leave(now: Long, played: Boolean = current?.played == true) =
-        copy(earlier = earlier + listOfNotNull(current?.takeIf { it.title.isNotEmpty() }?.copy(since = now, played = played)), current = null)
+    private fun leave(now: Long, played: Boolean = current?.played == true) = copy(
+        earlier = if (place < 0) earlier + listOfNotNull(current?.takeIf { it.title.isNotEmpty() }?.copy(since = now, played = played))
+        else earlier.map { if (it.key == current?.key) it.copy(played = played, round = true) else it },
+        current = null,
+        replaying = false,
+    )
 
     private fun List<Queued>.byHand() = map { it.copy(byHand = true) }
 

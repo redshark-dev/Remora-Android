@@ -85,7 +85,7 @@ fun PlayButton(enabled: Boolean, busy: Boolean, ways: List<SwipeAction>, colours
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.weight(1f).fillMaxHeight().clickable(enabled, role = Role.Button, onClick = play).padding(start = 48.dp),
+            Modifier.weight(1f).fillMaxHeight().clickable(enabled, role = Role.Button, onClick = play),
             Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             Alignment.CenterVertically,
         ) {

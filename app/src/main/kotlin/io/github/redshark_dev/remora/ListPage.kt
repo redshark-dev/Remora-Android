@@ -2,6 +2,8 @@ package io.github.redshark_dev.remora
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -43,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
@@ -52,6 +55,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
+import androidx.compose.ui.util.lerp
+import io.github.redshark_dev.remora.youtube.Owner
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.YouTube
 import kotlinx.coroutines.CoroutineScope
@@ -62,6 +67,9 @@ class OpenList(val id: String, val playlist: KeptPlaylist? = null, val feed: Fee
     val state = LazyGridState()
     val query = TextFieldState()
     var searching by mutableStateOf(false)
+
+    /** Who made the [playlist], once YouTube has said so. */
+    var owner by mutableStateOf<Owner?>(null)
 
     /** Kept here so they are still there after a video. */
     var stored by mutableStateOf<List<Kept>?>(null)
@@ -99,11 +107,17 @@ class OpenList(val id: String, val playlist: KeptPlaylist? = null, val feed: Fee
 }
 
 fun openPlaylist(youtube: YouTube, scope: CoroutineScope, playlist: KeptPlaylist) =
-    OpenList(playlist.id, playlist, Feed(scope, R.string.loading_failed, youtube::moreOfPlaylist).apply { start { youtube.playlist(playlist.id) } })
+    OpenList(playlist.id, playlist, Feed(scope, R.string.loading_failed, youtube::moreOfPlaylist)).apply {
+        feed?.start {
+            val page = youtube.playlist(playlist.id)
+            owner = page.owner
+            page.videos
+        }
+    }
 
-/** A swipe on a video belongs to the video, everywhere else it moves the [page]. */
+/** A swipe on a video belongs to the video, everywhere else it moves the [page]. On the page of a channel there is no [openChannel]. */
 @Composable
-fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp) {
+fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp, openChannel: ((Owner) -> Unit)? = null) {
     val focus = LocalFocusManager.current
     val mine = LocalMyLists.current
     val playback = LocalPlayback.current
@@ -137,9 +151,9 @@ fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp)
     LaunchedEffect(list) { snapshotFlow { list.query.text.toString() }.drop(1).collect { list.state.requestScrollToItem(0) } }
     Box(Modifier.fillMaxSize()) {
         val end = edge + underBar()
-        if (list.playlist != null && list.feed != null) FromYouTube(list, list.playlist, list.feed, selection, colours, top, end, ::play)
+        if (list.playlist != null && list.feed != null) FromYouTube(list, list.playlist, list.feed, selection, colours, top, end, openChannel, ::play)
         else FromHere(list, selection, colours, top, end, ::endSearch, ::play)
-        if (selecting) SelectedHead(selection, colours, true, Modifier.padding(top = top - 8.dp))
+        if (selecting) SelectedHead(selection, colours, Modifier.padding(top = top - 8.dp))
         Bar(
             colours,
             if (editing) R.drawable.ic_check else if (selecting || list.searching) R.drawable.ic_close else R.drawable.ic_back,
@@ -151,6 +165,7 @@ fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp)
             val remove = SwipeAction(R.string.remove, { R.drawable.ic_trash }) {
                 val videos = selection.chosen.map(Kept::video)
                 mine.write { mark(list.id, videos, true) }
+                selection.end()
             }
             val removes = list.feed == null && list.id != Shelf.Liked.name && list.id != Shelf.Disliked.name
             Selecting(selection, selection.actions() + listOfNotNull(remove.takeIf { removes }), colours) {
@@ -286,7 +301,7 @@ private fun Edited(list: OpenList, editing: Editing, colours: Colours, top: Dp, 
 }
 
 @Composable
-private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<SearchResult>, selection: Selection<Kept>, colours: Colours, top: Dp, end: Dp, play: (List<Kept>) -> Unit) {
+private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<SearchResult>, selection: Selection<Kept>, colours: Colours, top: Dp, end: Dp, openChannel: ((Owner) -> Unit)?, play: (List<Kept>) -> Unit) {
     val mine = LocalMyLists.current
     val haptics = LocalHapticFeedback.current
     val playlists by mine.playlists.collectAsState()
@@ -310,7 +325,23 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
         top,
         end,
         {
-            Head(playlist.title, 2, listOfNotNull(count, duration(seconds), playlist.channel), colours) {
+            val owner = list.owner
+            val by: @Composable () -> Unit = {
+                (owner?.name ?: playlist.channel)?.let { name ->
+                    // Its touch area is taller than the line.
+                    Row(
+                        Modifier.height(24.dp).wrapContentHeight(unbounded = true)
+                            .clickable(owner != null && openChannel != null, role = Role.Button) { owner?.let { openChannel?.invoke(it) } }
+                            .height(48.dp),
+                        Arrangement.spacedBy(8.dp),
+                        Alignment.CenterVertically,
+                    ) {
+                        Picture(name, owner?.picture, 24.dp, colours)
+                        BasicText(name, style = metaType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
+                    }
+                }
+            }
+            Head(playlist.title, 2, listOfNotNull(count, duration(seconds)), colours, by = by) {
                 Box(
                     Modifier.toggleable(kept, role = Role.Checkbox) { on ->
                         haptics.performHapticFeedback(if (on) HapticFeedbackType.Confirm else HapticFeedbackType.ContextClick)
@@ -351,7 +382,14 @@ private fun <T> Entries(
 } else {
     Rows(list.state, end, top = top) {
         wide("heading") {
-            Box {
+            val covered by animateFloatAsState(if (selecting) 1f else 0f, spring(stiffness = 700f))
+            Box(
+                // Only as high as what covers it.
+                Modifier.layout { measurable, constraints ->
+                    val placed = measurable.measure(constraints)
+                    layout(placed.width, lerp(placed.height, 40.dp.roundToPx(), covered)) { placed.place(0, 0) }
+                },
+            ) {
                 head()
                 if (selecting) Spacer(Modifier.matchParentSize().pointerInput(Unit) {}.ground { colours.background })
             }
@@ -361,15 +399,18 @@ private fun <T> Entries(
     }
 }
 
-/** Only says what the list is and in which [order]. [mark] is an icon for the list itself. */
+/** Only says what the list is, who made it and in which [order]. [mark] is an icon for the list itself. */
 @Composable
-private fun Head(name: String, lines: Int, facts: List<String>, colours: Colours, order: @Composable () -> Unit = {}, mark: @Composable () -> Unit) = Column(Modifier.padding(bottom = 4.dp)) {
+private fun Head(name: String, lines: Int, facts: List<String>, colours: Colours, order: @Composable () -> Unit = {}, by: @Composable () -> Unit = {}, mark: @Composable () -> Unit) = Column(Modifier.padding(bottom = 4.dp)) {
     Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         BasicText(name, Modifier.weight(1f, fill = false), nameType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = lines)
         mark()
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { Facts(facts, colours, facts.lastIndex) }
+        Row(Modifier.weight(1f), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Facts(facts, colours, facts.lastIndex)
+            by()
+        }
         order()
     }
 }

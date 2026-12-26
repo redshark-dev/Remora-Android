@@ -9,7 +9,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -31,8 +30,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -120,24 +121,31 @@ private fun Divider(colour: () -> Color) = Box(Modifier.size(1.dp, 18.dp).ground
 
 @Composable
 private fun Save(playback: Playback) {
-    val scope = rememberCoroutineScope()
-    val hop = remember { Animatable(0f) }
     val label = stringResource(R.string.save)
     Box(
         Modifier
-            .saves(playback) { scope.launch { hop.hop() } }
+            .saves(playback)
             .semantics { contentDescription = label }
             .size(48.dp)
             .drawBehind { drawCircle(raised, 18.dp.toPx()) },
         Alignment.Center,
-    ) { SaveIcon(playback, hop) }
+    ) { SaveIcon(playback) }
 }
 
 @Composable
-fun SaveIcon(playback: Playback, hop: Animatable<Float, AnimationVector1D>) = Box {
+fun SaveIcon(playback: Playback) = Box {
     Image(painterResource(R.drawable.ic_save), null)
-    // A stored video has its check from the start; only a tap moves it.
-    key(playback.shelves == null) { Sign(Shelf.Saved in playback.shelves.orEmpty(), hop, Offset(12f, 9.75f), 2.75f, saving, dark.text, dark.text) }
+    // A stored video has its check from the start; only a choice moves it.
+    key(playback.shelves == null) {
+        val on = Shelf.Saved in playback.shelves.orEmpty()
+        val hop = remember { Animatable(0f) }
+        val before = remember { mutableStateOf(on) }
+        LaunchedEffect(on) {
+            if (on && !before.value) hop.hop()
+            before.value = on
+        }
+        Sign(on, hop, Offset(12f, 9.75f), 2.75f, saving, dark.text, dark.text)
+    }
 }
 
 /** Swings out once and comes back to rest. */
@@ -181,27 +189,13 @@ fun Modifier.shelfButton(shelf: Shelf, chosen: Set<Shelf>?, tap: (Shelf) -> Unit
     }
 }
 
-/** The first tap saves at once. From then on it opens the lists, as holding does from the start. */
+/** Opens the lists to choose from. */
 @Composable
-fun Modifier.saves(playback: Playback, onSaved: () -> Unit): Modifier {
+fun Modifier.saves(playback: Playback): Modifier {
     val mine = LocalMyLists.current
-    val haptics = LocalHapticFeedback.current
     val on = Shelf.Saved in playback.shelves.orEmpty()
-    val lists = stringResource(R.string.save_to)
-    fun ask() {
+    return semantics { selected = on }.clickable(playback.shelves != null, stringResource(R.string.save_to), Role.Button) {
         playback.listed?.run { mine.ask(ids, videos) }
-    }
-    return semantics { selected = on }.combinedClickable(
-        enabled = playback.shelves != null,
-        onClickLabel = lists.takeIf { on },
-        role = Role.Button,
-        onLongClickLabel = lists,
-        onLongClick = ::ask,
-    ) {
-        if (on) return@combinedClickable ask()
-        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        playback.listed?.tap(Shelf.Saved)
-        onSaved()
     }
 }
 

@@ -22,8 +22,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -268,17 +266,16 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             Box(
                 Modifier.align(Alignment.Center).size(64.dp).semantics { contentDescription = action }.clickable(controls.press, null, role = Role.Button, onClick = playback::toggle),
             )
-            val comes = playback.queue.next != null
             for ((side, icon, name) in listOf(Triple(-1, R.drawable.ic_previous, R.string.previous_video), Triple(1, R.drawable.ic_next, R.string.next_video))) {
-                val enabled = side < 0 || comes
+                if ((if (side < 0) playback.queue.before else playback.queue.next) == null) continue
                 Box(
                     Modifier
                         .align(Alignment.Center)
                         .offset(x = (if (fullscreen.on) 96.dp else 76.dp) * side)
-                        .graphicsLayer { alpha = if (enabled) rest else rest * FADED }
+                        .graphicsLayer { alpha = rest }
                         .size(48.dp)
                         // The second tap of 2 may meet a button that the first one has just shown.
-                        .clickable(enabled = enabled, role = Role.Button) { if (quick()) tap(side) else if (side < 0) playback.previous() else playback.next() },
+                        .clickable(role = Role.Button) { if (quick()) tap(side) else if (side < 0) playback.previous() else playback.next() },
                     Alignment.Center,
                 ) { Image(painterResource(icon), stringResource(name)) }
             }

@@ -86,8 +86,7 @@ fun NewVideos(news: News, videos: MutableState<List<SearchResult>?>, channels: C
                 else if (news.failed.isNotEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Retry(bodyType.copy(colours.secondary), news::retry) }
                 else Empty(R.drawable.ic_new, R.string.no_videos, colours, Modifier.fillMaxSize())
             }
-            if (selection.active) SelectedHead(selection, colours, false, Modifier.padding(top = edges.calculateTopPadding() + 8.dp))
-            else if (row) ChannelsRow(channels, colours, if (shown.isEmpty()) null else list, Modifier.padding(top = edges.calculateTopPadding()), overview)
+            if (row) ChannelsRow(channels, colours, if (shown.isEmpty()) null else list, Modifier.padding(top = edges.calculateTopPadding()), overview)
         }
     }
 }

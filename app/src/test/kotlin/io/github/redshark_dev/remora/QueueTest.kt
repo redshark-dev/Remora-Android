@@ -53,9 +53,30 @@ class QueueTest {
 
     @Test
     fun `a tap plays any video and leaves the others in their order`() {
-        val queue = list.jump(list.key("c"), 0)!!
-        assertEquals("a c bd", queue.shown())
-        assertEquals("c a bd", queue.jump(queue.key("a"), 0).shown())
+        assertEquals("a c bd", list.jump(list.key("c"), 0).shown())
+    }
+
+    @Test
+    fun `a tap on an earlier one goes on from there and then with what waits`() {
+        val third = list.advance(0)!!.advance(0)!!
+        val again = third.jump(third.key("a"), 0)!!
+        assertEquals("ab a cd", again.shown())
+        assertEquals(null, again.before)
+        val then = again.advance(0)!!
+        assertEquals("ab b cd", then.shown())
+        assertEquals("ab a cd", then.back().shown())
+        assertEquals("ab c d", then.advance(0).shown())
+        // What is to come next does so, and nothing stands there twice.
+        assertEquals("ab a xcd", again.next(videos("x"), 0).shown())
+        assertEquals("ab x cd", again.next(videos("x"), 0).advance(0).shown())
+        assertEquals("ab d c", again.raise(setOf(again.key("d"))).advance(0).shown())
+        assertEquals("ab c d", again.stored().queue(0).shown())
+        assertEquals("ab - cd", again.close(0).shown())
+        // It belongs to what repeats, even from a list before.
+        val old = Queue().playOne(videos("x").single(), 0).play(videos("a"), 0).copy(repeat = Repeat.All)
+        val replayed = old.jump(old.key("x"), 0)?.advance(0)?.advance(0)
+        assertEquals("a", old.next?.video)
+        assertEquals(" x a", replayed.shown())
     }
 
     @Test

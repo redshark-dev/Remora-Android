@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
@@ -201,7 +200,6 @@ fun SearchScreen(search: Search, news: () -> News, open: (String) -> Unit) {
             }
         } else {
             Results(search.results, list, selection, colours, edges, open)
-            if (selecting) SelectedHead(selection, colours, false, Modifier.padding(top = edges.calculateTopPadding()))
         }
     }
 }
@@ -293,7 +291,7 @@ private fun RowScope.RoundButton(colours: Colours, @DrawableRes icon: Int, @Stri
         ) { Icon(icon, stringResource(label), colours.text) }
     }
 
-/** The content of a pill that switches between the pages of [pager]. They change by a swipe on it, for on the pages a swipe belongs to a video. */
+/** The content of a pill that switches between the pages of [pager]. A swipe on it changes them from everywhere, one on a page only where nothing takes the swipe. */
 @Composable
 fun Tabs(pager: PagerState, tabs: List<Pair<Int, Int>>, colours: Colours, choose: (Int) -> Unit) = Row(
     Modifier.fillMaxSize().scrollable(pager, Orientation.Horizontal, reverseDirection = true, flingBehavior = PagerDefaults.flingBehavior(pager)).padding(4.dp).selectableGroup().drawBehind {
@@ -352,11 +350,8 @@ fun LoadAhead(feed: Feed<*>, list: LazyGridState, ahead: Int = 10, shown: () -> 
 @Composable
 private fun Results(results: Feed<SearchResult>, list: LazyGridState, selection: Selection<Kept>, colours: Colours, edges: PaddingValues, open: (String) -> Unit) {
     LoadAhead(results, list)
-    // Makes room for the head at the start of the list, but moves nothing further down.
-    val room = remember(selection.active) { selection.active && !list.scrolled }
-    val head by animateDpAsState(if (room) 56.dp else 8.dp, spring(stiffness = 700f))
     if (results.items.isEmpty()) Rest(results, Missing.Results, colours, Modifier.fillMaxSize().padding(edges))
-    else Videos(list, colours, edges, head) {
+    else Videos(list, colours, edges) {
         items(results.items, { it.id }, contentType = { "video" }) { Result(it, selection, colours, open) }
         item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(results, Missing.Results, colours, Modifier.fillMaxWidth()) }
     }
@@ -407,7 +402,6 @@ fun Result(video: SearchResult, selection: Selection<Kept>, colours: Colours, op
     selection,
     colours,
     { open(video.id) },
-    16f / 9,
     video = { video.kept(null) },
 ) { picture ->
     Column {

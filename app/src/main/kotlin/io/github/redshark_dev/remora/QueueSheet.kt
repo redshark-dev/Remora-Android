@@ -1,6 +1,7 @@
 package io.github.redshark_dev.remora
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -15,9 +16,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -32,28 +35,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Only its [next] video, or that there is a queue at all. Pulling it up brings the queue along. */
+/** Says how many videos wait. Pulling it up brings the queue along. */
 @Composable
-fun NextUp(queue: Queue, sheet: Sheet) = Row(
-    Modifier
-        .clickable(onClickLabel = stringResource(R.string.queue), role = Role.Button) { sheet.show() }
-        .draggable(rememberDraggableState { sheet.drag(it) }, Orientation.Vertical, onDragStarted = { sheet.grab() }, onDragStopped = { sheet.release(it) })
-        .fillMaxSize()
-        .padding(horizontal = 24.dp),
-    Arrangement.spacedBy(12.dp),
-    Alignment.CenterVertically,
+fun QueueButton(waiting: Int, sheet: Sheet, modifier: Modifier) = Box(
+    modifier
+        .clickable(role = Role.Button) { sheet.show() }
+        .draggable(rememberDraggableState { sheet.drag(it) }, Orientation.Vertical, onDragStarted = { sheet.grab() }, onDragStopped = { sheet.release(it) }),
 ) {
-    val next = queue.next
-    BasicText(stringResource(if (next == null) R.string.queue else R.string.next), style = textType.copy(dark.secondary), maxLines = 1)
-    if (next != null) BasicText(next.title, style = textType.copy(dark.text, fontWeight = titleType.fontWeight), overflow = TextOverflow.Ellipsis, maxLines = 1)
+    Row(Modifier.height(BAR).floats().ground { dark.fill }.padding(start = 16.dp, end = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Icon(R.drawable.ic_lists, null, dark.text)
+        BasicText(stringResource(R.string.queue), style = bodyType.copy(dark.text, fontWeight = titleType.fontWeight), maxLines = 1)
+    }
+    if (waiting > 0) Box(
+        Modifier.align(Alignment.TopEnd).height(20.dp).widthIn(min = 20.dp).background(dark.text, CircleShape).padding(horizontal = 4.dp),
+        Alignment.Center,
+    ) { BasicText("%,d".format(waiting), style = labelType.copy(dark.background), maxLines = 1) }
 }
 
 @Composable
@@ -89,9 +93,9 @@ fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, m
         colours,
         {
             val active = selection.active
-            Bar(
+            if (active || !sheet.beside) Bar(
                 colours,
-                if (active) R.drawable.ic_close else if (sheet.beside) R.drawable.ic_ahead else R.drawable.ic_down,
+                if (active) R.drawable.ic_close else R.drawable.ic_down,
                 R.string.close,
                 if (active) selection::end else sheet::close,
                 Modifier.padding(bottom = bottom),
@@ -124,7 +128,10 @@ fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, m
                                 val videos = selection.chosen.map(Queued::kept).distinctBy(Kept::video)
                                 mine.ask(videos.map(Kept::video)) { videos }
                             },
-                            act(R.string.remove, R.drawable.ic_trash) { mark(it, true) },
+                            SwipeAction(R.string.remove, { R.drawable.ic_trash }) {
+                                playback.change(playback.queue.mark(selection.chosen.map(Queued::key), true))
+                                selection.end()
+                            },
                         )
                         Selecting(selection, actions, colours) {}
                     }
@@ -134,11 +141,11 @@ fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, m
         above,
         status,
     ) {
-        if (selection.active) SelectedHead(selection, colours, end = true)
+        if (selection.active) SelectedHead(selection, colours)
         else Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             val style = metaType.copy(colours.secondary)
             BasicText(stringResource(R.string.queue), Modifier.semantics { heading() }, titleType.copy(colours.text), maxLines = 1)
-            BasicText("%,d".format(coming.size), style = style, maxLines = 1)
+            if (!sheet.beside && coming.isNotEmpty()) BasicText(pluralStringResource(R.plurals.count, coming.size, coming.size), style = style, maxLines = 1)
             if (playback.filling == null) duration(coming.sumOf(Queued::seconds))?.let { BasicText(it, style = style, maxLines = 1) }
             Spacer(Modifier.weight(1f))
             if (queue.earlier.isNotEmpty()) Row(
@@ -153,19 +160,19 @@ fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, m
                 Icon(if (unfolded) R.drawable.ic_up else R.drawable.ic_more, null, colours.secondary)
             }
         }
-        val width = if (sheet.beside) 84.dp else 100.dp
+        val width = if (sheet.beside) 120.dp else 100.dp
+        val title = if (sheet.beside) textType else bodyType
+        val end = bottom + if (sheet.beside && !selection.active) 16.dp else underBar()
         if (queue.waiting.isEmpty() && !unfolded && playback.filling == null)
-            Empty(R.drawable.ic_lists, R.string.queue_empty, colours, Modifier.fillMaxSize().padding(bottom = bottom + underBar()))
-        else Rows(list, bottom + underBar(), top = 8.dp) {
+            Empty(R.drawable.ic_lists, R.string.queue_empty, colours, Modifier.fillMaxSize().padding(bottom = end))
+        else Rows(list, end, top = 8.dp) {
             if (unfolded) items(queue.earlier, Queued::key, contentType = { "earlier" }) {
-                Box(
-                    Modifier.animateItem(fadeOutSpec = null)
-                        .graphicsLayer { alpha = 0.6f }
-                        // Otherwise swiping it would count as a tap.
-                        .draggable(rememberDraggableState {}, Orientation.Horizontal)
-                        .clickable(role = Role.Button) { playback.jump(it.key) },
-                ) {
-                    CompactRow(it.kept().result(), colours, false, Modifier.width(width))
+                Box(Modifier.animateItem(fadeOutSpec = null)) {
+                    Swipeable(mine.actions(it.video, video = it::kept), colours, { playback.jump(it.key) }, playback.queueing { listOf(it.kept()) }, alone = true) { picture ->
+                        Box(Modifier.graphicsLayer { alpha = if (it.key == queue.current?.key) 1f else 0.6f }) {
+                            CompactRow(it.kept().result(), colours, false, picture.width(width), title)
+                        }
+                    }
                 }
             }
             items(queue.waiting, Queued::key, contentType = { "waiting" }) { queued ->
@@ -184,6 +191,9 @@ fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, m
                     if (selection.active) key in selection else null,
                     { selection.tap(key) },
                     { playback.jump(key) },
+                    mine.actions(queued.video, video = queued::kept),
+                    alone = true,
+                    title = title,
                 ) { gone -> playback.change(playback.queue.mark(listOf(key), gone)) }
             }
         }

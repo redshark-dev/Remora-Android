@@ -258,7 +258,7 @@ class Playback(private val app: Remora) : Player.Listener {
         for (list in lists) when (list) {
             is OwnList -> addAll(app.lists.videos(list.id).first().filterNot(Kept::gone))
             is KeptPlaylist -> {
-                val first = scope.request { youtube.playlist(list.id) }
+                val first = scope.request { youtube.playlist(list.id).videos }
                 addAll(first.items.map { it.kept(null) })
                 follow(first.next) { more -> addAll(more.map { it.kept(null) }) }
             }
@@ -306,13 +306,7 @@ class Playback(private val app: Remora) : Player.Listener {
         player.playWhenReady = true
     }
 
-    /** Within its first seconds the video before, else the start of this one. */
-    fun previous() {
-        val before = if (player.currentPosition <= player.maxSeekToPreviousPosition) queue.back() else null
-        if (before != null) return play(before)
-        player.seekTo(0)
-        player.playWhenReady = true
-    }
+    fun previous() = queue.back()?.let(::play)
 
     /** Changes what waits, but not what plays. */
     fun change(now: Queue) {

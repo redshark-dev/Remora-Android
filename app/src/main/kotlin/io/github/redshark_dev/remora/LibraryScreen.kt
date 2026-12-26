@@ -5,11 +5,13 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -50,6 +52,7 @@ fun LibraryScreen(news: News, colours: Colours, leave: () -> Unit, open: (String
     val new = remember { NewList { mine.create(it) } }
     val sheet = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it) })) { Sheet(scope) }
     val page = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it && news.channel != null, whole = true) })) { Sheet(scope, whole = true) }
+    val peek = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it && news.channel != null) })) { Sheet(scope) }
     val list = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it && news.openList != null) })) { Sheet(scope) }
     val lists = rememberLazyGridState()
     val safe = WindowInsets.safeDrawing.asPaddingValues()
@@ -87,7 +90,7 @@ fun LibraryScreen(news: News, colours: Colours, leave: () -> Unit, open: (String
         },
         Modifier.under(page).below(list),
     ) { edges ->
-        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = false) { shelf ->
+        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !selecting && !new.naming) { shelf ->
             if (shelf == 0) NewVideos(news, newest, channels ?: return@HorizontalPager, videos, colours, edges, sheet::show, open)
             else LibraryLists(lists, whole, colours, edges, new::start, {
                 focus.clearFocus()
@@ -115,23 +118,33 @@ fun LibraryScreen(news: News, colours: Colours, leave: () -> Unit, open: (String
         BackHandler(list.open, list::close)
         val top = safe.calculateTopPadding() + 8.dp
         InnerPage(list, colours, top) {
-            Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { ListPage(it, list, colours, top, safe.calculateBottomPadding()) }
+            Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { 
+                ListPage(it, list, colours, top, safe.calculateBottomPadding()) { owner ->
+                    focus.clearFocus()
+                    news.open(owner)
+                    peek.show()
+                }
+            }
         }
     }
     val channel = news.channel ?: return
-    LaunchedEffect(page.visible) { if (!page.visible) news.closeChannel() }
-    BackHandler(page.open, page::close)
-    Box(Modifier.fillMaxSize()) {
-        Scrim(page)
+    // Above a list it opens at half its height.
+    val shown = if (peek.visible) peek else page
+    LaunchedEffect(shown.visible) { if (!shown.visible) news.closeChannel() }
+    BackHandler(shown.open, shown::close)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val height = if (shown === peek) maxHeight * 0.6f else maxHeight
+        Scrim(shown)
         val stored = remember(channels, channel) { channels?.all?.find { it.channel == channel.id } }
         ChannelPage(
             channel,
             news.subscribed(channel.id, stored),
             { news.subscribe(channel.id, channel.name, it) },
-            page,
+            shown,
             colours,
             safe.calculateBottomPadding(),
-            Modifier.fillMaxSize(),
+            Modifier.align(Alignment.BottomCenter).height(height),
+            maxHeight - height,
             status = safe.calculateTopPadding(),
             open = open,
         )

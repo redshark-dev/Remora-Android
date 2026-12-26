@@ -11,7 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.DraggableState
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,28 +18,37 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
@@ -54,12 +62,15 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 private val SLOT = 58.dp
@@ -107,11 +118,13 @@ private var opened: Swipe? = null
 
 fun closeSwipe() {
     opened?.close()
+    opened = null
 }
 
+/** Pulling the sheet a [list] is in does not move the list, and an open swipe stays. */
 @Composable
-fun ClosesSwipe(list: ScrollableState) = LaunchedEffect(list) {
-    snapshotFlow { list.isScrollInProgress }.collect { if (it) closeSwipe() }
+fun ClosesSwipe(list: LazyGridState) = LaunchedEffect(list) {
+    snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }.drop(1).collect { closeSwipe() }
 }
 
 private class Swipe(private val scope: CoroutineScope, private val density: Density, private val haptics: HapticFeedback) {
@@ -124,7 +137,11 @@ private class Swipe(private val scope: CoroutineScope, private val density: Dens
     /** The side whose buttons show: -1 is those that a swipe to the left uncovers. */
     var side by mutableIntStateOf(0)
         private set
-    private var full = false
+
+    /** Letting go now runs the first one. */
+    var full by mutableStateOf(false)
+        private set
+    var picture: LayoutCoordinates? = null
     private var restedAt = 0f
     private var settling: Job? = null
     val drag = DraggableState(::drag)
@@ -132,6 +149,9 @@ private class Swipe(private val scope: CoroutineScope, private val density: Dens
     fun actions(side: Float) = if (side < 0) left else right
 
     private fun all(actions: List<SwipeAction>) = actions.size * density.slot(width)
+
+    /** How far it is from all [buttons] being uncovered to running the first one. */
+    fun filled(buttons: Int) = part(abs(offset), buttons * density.slot(width), density.fullAt(buttons, width))
 
     fun start() {
         settling?.cancel()
@@ -175,7 +195,8 @@ private class Swipe(private val scope: CoroutineScope, private val density: Dens
         settling?.cancel()
         val from = offset
         settling = scope.launch {
-            animate(from, at, velocity, spring(0.855f, 470f)) { it, _ -> move(if (from < at) minOf(it, at) else maxOf(it, at)) }
+            // Away from there it would go on a little first, and the ring would fill up once more.
+            animate(from, at, velocity.takeIf { it * (at - from) > 0 } ?: 0f, spring(0.855f, 470f)) { it, _ -> move(if (from < at) minOf(it, at) else maxOf(it, at)) }
         }
     }
 }
@@ -184,7 +205,7 @@ private class Swipe(private val scope: CoroutineScope, private val density: Dens
  * A short swipe uncovers the buttons of [left] or [right], a long one runs the first of them.
  * [spoken] ones are only offered by a screen reader.
  * Holding it calls [mark]. While others are [marked] or not, a tap does so too and nothing slides.
- * With a [picture] of this shape across its whole width they stand at the middle of it, and in several columns it gets narrower instead of sliding.
+ * With others beside it, it stays where it is and the buttons show in its picture, unless it stands [alone].
  */
 @Composable
 fun Swipeable(
@@ -192,8 +213,8 @@ fun Swipeable(
     colours: Colours,
     open: () -> Unit,
     right: List<SwipeAction> = emptyList(),
-    picture: Float? = null,
     spoken: List<SwipeAction> = emptyList(),
+    alone: Boolean = false,
     marked: Boolean? = null,
     mark: (() -> Unit)? = null,
     content: @Composable (picture: Modifier) -> Unit,
@@ -206,7 +227,7 @@ fun Swipeable(
     val swipe = remember(density) { Swipe(scope, density, haptics) }
     swipe.left = left
     swipe.right = right
-    fun narrows() = picture != null && swipe.width * 2 < window.containerSize.width
+    fun stays() = !alone && swipe.width * 2 < window.containerSize.width
     Box(
         Modifier
             .drawWithContent {
@@ -215,15 +236,14 @@ fun Swipeable(
             }
             .draggable(swipe.drag, Orientation.Horizontal, marked == null, onDragStarted = { swipe.start() }, onDragStopped = { swipe.stop(it) }),
     ) {
-        if (swipe.side != 0) Buttons(swipe, picture, colours)
+        if (swipe.side != 0 && !stays()) Beside(swipe, colours)
         Box(
             Modifier
                 .layout { measurable, constraints ->
                     swipe.width = constraints.maxWidth
-                    val taken = if (narrows()) swipe.offset.roundToInt() else 0
-                    val placed = measurable.measure(constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth - abs(taken)))
+                    val placed = measurable.measure(constraints.copy(minWidth = 0))
                     layout(constraints.maxWidth, placed.height) {
-                        if (swipe.side == 0 || narrows()) placed.place(taken.coerceAtLeast(0), 0)
+                        if (swipe.side == 0 || stays()) placed.place(0, 0)
                         else placed.placeWithLayer(0, 0) { translationX = swipe.offset }
                     }
                 }
@@ -240,28 +260,20 @@ fun Swipeable(
                     if (swipe.side != 0) swipe.close() else if (marked == null) open() else mark?.invoke()
                 }
                 .fillMaxWidth(),
-        ) {
-            content(
-                Modifier.marked(marked).then(
-                    if (picture == null) Modifier else Modifier.layout { measurable, constraints ->
-                        val placed = measurable.measure(Constraints.fixed(constraints.maxWidth, (swipe.width / picture).roundToInt()))
-                        layout(placed.width, placed.height) { placed.place(0, 0) }
-                    },
-                ),
-            )
-        }
+        ) { content(Modifier.marked(marked).onPlaced { swipe.picture = it }) }
+        if (swipe.side != 0 && stays()) Inside(swipe)
     }
 }
 
 /** The first one stays next to what slides and fills its ring, the others disappear meanwhile. */
 @Composable
-private fun BoxScope.Buttons(swipe: Swipe, picture: Float?, colours: Colours) {
+private fun BoxScope.Beside(swipe: Swipe, colours: Colours) {
     val side = swipe.side
     val actions = swipe.actions(side.toFloat())
     Box(
         Modifier.matchParentSize().clearAndSetSemantics {}.layout { measurable, constraints ->
-            val height = picture?.let { (constraints.maxWidth / it).roundToInt() } ?: constraints.maxHeight
-            val placed = measurable.measure(Constraints.fixed(constraints.maxWidth, height))
+            val picture = swipe.picture?.size?.takeIf { it.width * 2 > constraints.maxWidth }
+            val placed = measurable.measure(Constraints.fixed(constraints.maxWidth, picture?.height ?: constraints.maxHeight))
             layout(constraints.maxWidth, constraints.maxHeight) { placed.place(0, 0) }
         },
     ) {
@@ -292,21 +304,68 @@ private fun BoxScope.Buttons(swipe: Swipe, picture: Float?, colours: Colours) {
                 Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 Alignment.CenterHorizontally,
             ) {
-                Box(
-                    Modifier.size(CIRCLE).drawBehind {
-                        if (!first) return@drawBehind drawCircle(colours.chosen)
-                        val filled = part(abs(swipe.offset), actions.size * slot(swipe.width), fullAt(actions.size, swipe.width))
-                        val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
-                        inset(stroke.width / 2) {
-                            drawCircle(colours.chosen, style = stroke)
-                            if (filled > 0) drawArc(colours.text, -90f, 360 * filled, useCenter = false, style = stroke)
-                        }
-                    },
-                    Alignment.Center,
-                ) { Icon(action.icon(), null, colours.text, Modifier.size(20.dp)) }
+                Box(Modifier.size(CIRCLE).drawBehind { if (first) ring(swipe.filled(actions.size), colours) else drawCircle(colours.chosen) }, Alignment.Center) {
+                    Icon(action.icon(), null, colours.text, Modifier.size(20.dp))
+                }
                 BasicText(stringResource(action.label), style = labelType.copy(colours.secondary), softWrap = false, maxLines = 1)
             }
         }
+    }
+}
+
+/** On the picture, which gets darker. The first one moves to its middle, the others disappear meanwhile. */
+@Composable
+private fun BoxScope.Inside(swipe: Swipe) {
+    val side = swipe.side
+    val actions = swipe.actions(side.toFloat())
+    Box(
+        Modifier
+            .matchParentSize()
+            .clearAndSetSemantics {}
+            .layout { measurable, constraints ->
+                val picture = swipe.picture?.takeIf { it.isAttached }
+                val placed = measurable.measure(picture?.size?.run { Constraints.fixed(width, height) } ?: constraints)
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    placed.place(picture?.let { coordinates?.localPositionOf(it) }?.round() ?: IntOffset.Zero)
+                }
+            }
+            .drawBehind {
+                val shown = part(abs(swipe.offset), 0f, actions.size * slot(swipe.width))
+                drawRoundRect(Color.Black, cornerRadius = CornerRadius(12.dp.toPx()), alpha = 0.67f * shown)
+            },
+        Alignment.Center,
+    ) {
+        actions.forEachIndexed { index, action ->
+            val first = index == 0
+            Box(
+                Modifier
+                    .graphicsLayer {
+                        val filled = swipe.filled(actions.size)
+                        val entered = part(abs(swipe.offset), 8.dp.toPx(), actions.size * slot(swipe.width))
+                        val place = side * ((actions.size - 1) / 2f - index) * (CIRCLE + 12.dp).toPx()
+                        alpha = if (first) entered else entered * (1 - part(filled, 0f, 0.5f))
+                        translationX = if (first) place * (1 - filled) else place
+                        scaleX = 0.78f + 0.22f * entered
+                        scaleY = scaleX
+                    }
+                    .size(CIRCLE)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button) { swipe.run(action) }
+                    .drawBehind {
+                        drawCircle(if (first && swipe.full) dark.text else dark.chosen)
+                        if (first && !swipe.full) ring(swipe.filled(actions.size), dark)
+                    },
+                Alignment.Center,
+            ) { Icon(action.icon(), null, if (first && swipe.full) dark.background else dark.text, Modifier.size(20.dp)) }
+        }
+    }
+}
+
+private fun DrawScope.ring(filled: Float, colours: Colours) {
+    val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
+    inset(stroke.width / 2) {
+        drawCircle(colours.chosen, style = stroke)
+        if (filled > 0) drawArc(colours.text, -90f, 360 * filled, useCenter = false, style = stroke)
     }
 }
 

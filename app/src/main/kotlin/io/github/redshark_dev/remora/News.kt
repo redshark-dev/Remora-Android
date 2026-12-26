@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.redshark_dev.remora.youtube.Owner
 import io.github.redshark_dev.remora.youtube.Refused
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.YouTube
@@ -81,6 +82,10 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
 
     fun open(channel: SubscribedChannel) {
         this.channel = OpenChannel(youtube, posts, viewModelScope, channel.channel, channel.name, channel.picture)
+    }
+
+    fun open(owner: Owner) {
+        channel = OpenChannel(youtube, posts, viewModelScope, owner.id, owner.name, owner.picture)
     }
 
     fun open(list: String) {

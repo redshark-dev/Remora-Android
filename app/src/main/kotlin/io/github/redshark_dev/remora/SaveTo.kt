@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -166,10 +167,11 @@ private fun Choice(asked: Listed, id: String, name: String, content: Content?, c
             if (icon != null) Icon(icon, null, colours.text)
             else AsyncImage(content?.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
+        val count = content?.count ?: 0
         Column(Modifier.weight(1f)) {
             BasicText(name, style = bodyType.copy(colours.text, fontWeight = titleType.fontWeight), overflow = TextOverflow.Ellipsis, maxLines = 1)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BasicText("%,d".format(content?.count ?: 0), style = metaType.copy(colours.secondary), maxLines = 1)
+                BasicText(pluralStringResource(R.plurals.count, count, count), style = metaType.copy(colours.secondary), maxLines = 1)
                 duration(content?.seconds)?.let { BasicText(it, style = metaType.copy(colours.secondary), maxLines = 1) }
             }
         }
