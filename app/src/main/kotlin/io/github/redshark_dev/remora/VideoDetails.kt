@@ -73,14 +73,14 @@ val titleStyle = titleType.copy(dark.text)
 val buttonStyle = buttonType.copy(dark.text)
 
 @Composable
-fun VideoDetails(playback: Playback, video: Video?, list: LazyGridState, selection: Selection<Kept>, end: Dp, describe: () -> Unit, channel: (Video) -> Unit) =
-    Videos(list, dark, PaddingValues(bottom = end), 0.dp) {
-        wide("details", "details") { Details(playback, video, describe, channel) }
+fun VideoDetails(playback: Playback, video: Video?, list: LazyGridState, selection: Selection<Kept>, edges: PaddingValues, start: Dp, standing: () -> Float, describe: () -> Unit, channel: (Video) -> Unit) =
+    Videos(list, dark, edges, start) {
+        wide("details", "details") { Details(playback, video, standing, describe, channel) }
         if (video != null) items(playback.about?.related.orEmpty(), { it.id }, contentType = { "video" }) { LargeVideo(it, selection, dark, playback::open) }
     }
 
 @Composable
-private fun Details(playback: Playback, video: Video?, describe: () -> Unit, channel: (Video) -> Unit) =
+private fun Details(playback: Playback, video: Video?, standing: () -> Float, describe: () -> Unit, channel: (Video) -> Unit) =
     // The 48 dp touch area of the buttons overlaps the one of the title where neither shows anything.
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy((-6).dp)) {
         val known = playback.queue.current?.kept()?.result()
@@ -91,7 +91,7 @@ private fun Details(playback: Playback, video: Video?, describe: () -> Unit, cha
         Row(
             Modifier
                 .clickable(title, LocalIndication.current, video != null, onClickLabel = description, role = Role.Button, onClick = describe)
-                .graphicsLayer { alpha = strength }
+                .graphicsLayer { alpha = strength * standing() }
                 .padding(vertical = 12.dp),
             Arrangement.spacedBy(12.dp),
             Alignment.CenterVertically,

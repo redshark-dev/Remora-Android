@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
@@ -9,6 +10,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -62,9 +64,12 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -99,6 +104,13 @@ fun ChannelPage(
     val fold = remember(channel) { Fold(channel, sheet, list, details, text) }
     val scrolled by remember(channel) {
         derivedStateOf { (sheet.beside || sheet.full == 1f) && fold.front.canScrollBackward || !(list.open || details.open) && fold.line > 0 && fold.lineShown < fold.line }
+    }
+    val past = with(LocalDensity.current) { 56.dp.roundToPx() }
+    val listed by remember(channel) {
+        derivedStateOf {
+            val open = channel.openList
+            open != null && list.open && !details.open && !open.selection.active && (sheet.beside || sheet.full == 1f) && open.state.run { firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > past }
+        }
     }
     LaunchedEffect(channel) { snapshotFlow { channel.query.text.toString() }.drop(1).collect { channel.typed() } }
     SheetFrame(sheet, channel.name, modifier, colours, above = above, status = status) {
@@ -197,7 +209,10 @@ fun ChannelPage(
                     InnerPage(details, colours) { Info(channel, text, colours, bottom + 16.dp) }
                     // It floats only on the full page, and before that it scrolls away.
                     val passes = Modifier.graphicsLayer { translationY = if (sheet.beside) 0f else (sheet.full - 1) * fold.passed }
-                    Head(channel, subscribed, subscribe, scrolled, colours, passes.then(pull), details)
+                    Head(channel, subscribed, subscribe, scrolled, listed, colours, passes.then(pull), details, list) {
+                        scope.launch { fold.open() }
+                        scope.launch { channel.openList?.state?.animateScrollToItem(0) }
+                    }
                 }
             }
         }
@@ -264,28 +279,35 @@ private fun Banner(channel: OpenChannel, sheet: Sheet, fold: Fold, colours: Colo
     )
 }
 
-/** Belongs to every page of the channel, so what it shows runs behind it. */
+/** Belongs to every page of the channel, so what it shows runs behind it. Once the name of an open [list] has, it stands here ([listed]). */
 @Composable
-private fun Head(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean) -> Unit, scrolled: Boolean, colours: Colours, modifier: Modifier, details: Sheet) =
+private fun Head(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean) -> Unit, scrolled: Boolean, listed: Boolean, colours: Colours, modifier: Modifier, details: Sheet, list: Sheet, start: () -> Unit) =
     Floating(scrolled, colours, modifier) { floating ->
+        val (label, enabled) = if (listed) R.string.to_start to true else (if (details.open) R.string.close else R.string.description) to channel.hasInfo
         Row(
             Modifier
                 .weight(1f)
-                .clickable(channel.hasInfo, stringResource(if (details.open) R.string.close else R.string.description), Role.Button) { if (details.open) details.close() else details.show() }
+                .clickable(enabled, stringResource(label), Role.Button) { if (listed) start() else if (details.open) details.close() else details.show() }
                 .shrinks(floating) { 4.dp * it },
             Arrangement.spacedBy(12.dp),
             Alignment.CenterVertically,
         ) {
-            Picture(channel.name, channel.picture, 52.dp, colours)
-            Column {
-                BasicText(channel.name, style = titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
-                if (channel.subscribers != null || channel.waiting) BasicText(channel.subscribers.orEmpty(), style = metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
+            Picture(channel.name, channel.picture, 52.dp, colours, if (listed) Modifier.clickable(onClickLabel = stringResource(R.string.lists), role = Role.Button, onClick = list::close).semantics { contentDescription = channel.name } else Modifier)
+            Crossfade(listed, animationSpec = tween(150)) { listed ->
+                if (listed) Box(Modifier.height(52.dp), Alignment.CenterStart) { BasicText(channel.openList?.playlist?.title.orEmpty(), style = titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1) }
+                else Column(Modifier.height(52.dp), Arrangement.Center) {
+                    BasicText(channel.name, style = titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
+                    if (channel.subscribers != null || channel.waiting) BasicText(channel.subscribers.orEmpty(), style = metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
+                }
             }
         }
-        if (subscribed != null) {
-            val label = stringResource(if (subscribed) R.string.unsubscribe_from else R.string.subscribe_to, channel.name)
-            Box(Modifier.graphicsLayer { translationX = -6.dp.toPx() * floating() }) {
-                SubscribeButton(subscribed, label, colours, { lerp(colours.fill, colours.chosen, floating()) }) { subscribe(!subscribed) }
+        AnimatedContent(listed, transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(150)) using null }, contentAlignment = Alignment.CenterEnd) { listed ->
+            if (listed) channel.openList?.let { Bookmark(it, colours) }
+            else if (subscribed != null) {
+                val label = stringResource(if (subscribed) R.string.unsubscribe_from else R.string.subscribe_to, channel.name)
+                Box(Modifier.graphicsLayer { translationX = -6.dp.toPx() * floating() }) {
+                    SubscribeButton(subscribed, label, colours, { lerp(colours.fill, colours.chosen, floating()) }) { subscribe(!subscribed) }
+                }
             }
         }
     }
