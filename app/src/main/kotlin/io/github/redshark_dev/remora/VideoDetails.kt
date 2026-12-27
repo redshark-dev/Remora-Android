@@ -3,8 +3,10 @@ package io.github.redshark_dev.remora
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -39,11 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -61,6 +65,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.Video
+import kotlin.math.pow
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 val titleStyle = titleType.copy(dark.text)
@@ -116,7 +122,9 @@ private fun Details(playback: Playback, video: Video?, describe: () -> Unit, cha
                 key(video.channel) { Subscribe(playback, video) }
             }
             val waiting = playback.about == null && playback.aboutError == null
-            Thumbs(playback.shelves, playback.about?.likes, playback.dislikes, waiting, onSheet, { raised }, { playback.listed?.tap(it) })
+            key(playback.id) {
+                Thumbs(playback.shelves, playback.about?.likes, playback.dislikes, waiting, onSheet, { raised }, { playback.listed?.tap(it) })
+            }
             Save(playback)
         }
     }
@@ -183,17 +191,6 @@ private fun Sign(on: Boolean, hop: Animatable<Float, AnimationVector1D>, centre:
     )
 }
 
-@Composable
-fun Modifier.shelfButton(shelf: Shelf, chosen: Set<Shelf>?, tap: (Shelf) -> Unit, onChosen: () -> Unit = {}): Modifier {
-    val haptics = LocalHapticFeedback.current
-    val on = shelf in chosen.orEmpty()
-    return selectable(on, enabled = chosen != null, role = Role.Button) {
-        haptics.performHapticFeedback(if (on) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
-        tap(shelf)
-        if (!on) onChosen()
-    }
-}
-
 /** Opens the lists to choose from. */
 @Composable
 fun Modifier.saves(playback: Playback): Modifier {
@@ -208,34 +205,73 @@ fun Modifier.saves(playback: Playback): Modifier {
 @Composable
 fun Thumbs(chosen: Set<Shelf>?, likes: String?, dislikes: String?, waiting: Boolean, colours: Colours, fill: () -> Color, tap: (Shelf) -> Unit) =
     Row(Modifier.pill(fill), verticalAlignment = Alignment.CenterVertically) {
-        Thumb(Shelf.Liked, chosen, tap, R.drawable.ic_like, R.string.like, likes, waiting, colours, 12.dp, 8.dp)
+        Thumb(Shelf.Liked, chosen, tap, R.string.like, likes, waiting, colours, 12.dp, 8.dp)
         Divider { colours.chosen }
-        Thumb(Shelf.Disliked, chosen, tap, R.drawable.ic_dislike, R.string.dislike, dislikes, waiting, colours, 8.dp, 12.dp)
+        Thumb(Shelf.Disliked, chosen, tap, R.string.dislike, dislikes, waiting, colours, 8.dp, 12.dp)
     }
 
-/** The chosen thumb hops, the other one steps back. */
+/** The chosen thumb hops and fills, the other one steps back. Taken back, it sinks and drains. */
 @Composable
-private fun Thumb(shelf: Shelf, chosen: Set<Shelf>?, tap: (Shelf) -> Unit, icon: Int, name: Int, count: String?, waiting: Boolean, colours: Colours, start: Dp, end: Dp) {
-    val other = if (shelf == Shelf.Liked) Shelf.Disliked else Shelf.Liked
-    val strength by animateFloatAsState(if (other in chosen.orEmpty()) 0.4f else 1f)
+private fun Thumb(shelf: Shelf, chosen: Set<Shelf>?, tap: (Shelf) -> Unit, name: Int, count: String?, waiting: Boolean, colours: Colours, start: Dp, end: Dp) {
+    val on = shelf in chosen.orEmpty()
+    val down = shelf == Shelf.Disliked
+    val behind = (if (down) Shelf.Liked else Shelf.Disliked) in chosen.orEmpty()
+    val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val hop = remember { Animatable(0f) }
+    // A stored choice stands from the start; only a new one moves the thumbs.
+    val motion = remember(chosen == null) { ThumbMotion(on, scope) }
+    LaunchedEffect(on) { motion.turn(on) }
+    val strength by key(chosen == null) { animateFloatAsState(if (behind) 0.4f else 1f, if (behind) spring() else tween(180, easing = LinearEasing)) }
     Row(
-        Modifier.shelfButton(shelf, chosen, tap) { scope.launch { hop.hop() } }.animateContentSize().height(48.dp).padding(start = start, end = end).graphicsLayer { alpha = strength },
+        Modifier
+            .selectable(on, enabled = chosen != null, role = Role.Button) {
+                haptics.performHapticFeedback(if (on) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
+                tap(shelf)
+                motion.turn()
+            }
+            .animateContentSize()
+            .height(48.dp)
+            .padding(start = start, end = end)
+            .graphicsLayer { alpha = strength },
         Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
     ) {
+        val hand = painterResource(R.drawable.ic_hand)
+        val tint = ColorFilter.tint(colours.text)
         Image(
-            painterResource(icon),
+            painterResource(R.drawable.ic_like),
             stringResource(name),
-            Modifier.graphicsLayer {
-                rotationZ = -16 * hop.value
-                scaleX = 1 + 0.25f * hop.value
-                scaleY = scaleX
-            },
-            colorFilter = ColorFilter.tint(colours.text),
+            Modifier
+                .graphicsLayer {
+                    val hop = motion.hop.value
+                    val dip = motion.dip.value
+                    rotationZ = (if (down) 180 else 0) - 16 * hop + 12 * dip
+                    scaleX = 1 + 0.25f * hop - 0.12f * dip
+                    scaleY = scaleX
+                    translationY = (if (down) -1.6f else 1.6f).dp.toPx() * dip
+                }
+                .drawWithContent {
+                    drawContent()
+                    // The hand reaches from 0.09 to 0.9 of the height.
+                    clipRect(top = size.height * (0.9f - 0.81f * motion.fill.value)) { with(hand) { draw(size, colorFilter = tint) } }
+                },
+            colorFilter = tint,
         )
         if (count != null || waiting) BasicText(count.orEmpty(), Modifier.widthIn(min = if (count == null) 32.dp else 0.dp), buttonType.copy(colours.text), maxLines = 1)
+    }
+}
+
+/** Each part goes on from where it is, so a tap in the middle never makes the thumb jump. */
+private class ThumbMotion(private var on: Boolean, private val scope: CoroutineScope) {
+    val fill = Animatable(if (on) 1f else 0f)
+    val hop = Animatable(0f)
+    val dip = Animatable(0f)
+
+    fun turn(on: Boolean = !this.on) {
+        if (on == this.on) return
+        this.on = on
+        scope.launch { fill.animateTo(if (on) 1f else 0f, tween(if (on) 200 else 240, easing = { 1 - (1 - it).pow(2.2f) })) }
+        scope.launch { if (on) hop.hop() else dip.animateTo(0f, spring(0.6f, 256f), 29.4f) }
     }
 }
 
