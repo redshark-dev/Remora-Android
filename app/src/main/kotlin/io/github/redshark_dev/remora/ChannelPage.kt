@@ -325,7 +325,7 @@ private fun Line(channel: OpenChannel, light: Light, fold: Fold, colours: Colour
     }.then(modifier),
 ) {
     val line = channel.line
-    if (line != null || channel.waiting) Box(
+    if (line != null || channel.categories == null) Box(
         Modifier.clickable(line != null, role = Role.Button, onClick = details).fillMaxWidth().height(40.dp).padding(horizontal = 16.dp),
         Alignment.CenterStart,
     ) {
