@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Application
 import android.net.http.HttpEngine
 import android.os.Build
+import android.os.Process
 import android.os.ext.SdkExtensions
 import androidx.room.Room
 import coil3.ImageLoader
@@ -13,6 +14,8 @@ import coil3.annotation.ExperimentalCoilApi
 import coil3.network.NetworkFetcher
 import io.github.redshark_dev.remora.youtube.YouTube
 import java.net.URL
+import java.util.concurrent.Executors
+import kotlinx.coroutines.asCoroutineDispatcher
 
 class Remora : Application(), SingletonImageLoader.Factory {
     val http by lazy {
@@ -26,7 +29,16 @@ class Remora : Application(), SingletonImageLoader.Factory {
     @OptIn(ExperimentalCoilApi::class)
     override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context)
         .components { add(NetworkFetcher.Factory({ ImageClient(::connect) })) }
+        .decoderCoroutineContext(decoding.asCoroutineDispatcher())
         .build()
+
+    /** The A71 has 2 fast cores. At the usual priority, decoding takes them from the threads that draw. */
+    private val decoding = Executors.newFixedThreadPool(4) {
+        Thread {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            it.run()
+        }
+    }
 
     @SuppressLint("NewApi")
     private fun connect(url: URL) = http?.openConnection(url) ?: url.openConnection()
