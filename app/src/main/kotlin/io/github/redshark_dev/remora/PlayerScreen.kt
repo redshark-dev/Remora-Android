@@ -225,7 +225,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         LaunchedEffect(ratio, window, playback.mini) { fullscreen.orient(playback.mini) }
         val full = fit(Size(window.width.toFloat(), window.height.toFloat()), ratio)
         val inline = remember(upright, ratio, top, bottom) {
-            val beneath = with(density) { (116.dp + 16.dp + BAR).toPx() }
+            val beneath = with(density) { (120.dp + 16.dp + BAR).toPx() }
             val room = Size(upright.width.toFloat(), upright.height - top - beneath - bottom)
             val fitted = fit(room, ratio)
             Rect(Offset(fitted.left, top), fitted.size)

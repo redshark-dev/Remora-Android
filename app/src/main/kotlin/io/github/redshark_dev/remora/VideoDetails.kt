@@ -81,8 +81,8 @@ fun VideoDetails(playback: Playback, video: Video?, list: LazyGridState, selecti
 
 @Composable
 private fun Details(playback: Playback, video: Video?, describe: () -> Unit, channel: (Video) -> Unit) =
-    // Both touch areas are 48 dp high and overlap where neither shows anything.
-    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy((-10).dp)) {
+    // The 48 dp touch area of the buttons overlaps the one of the title where neither shows anything.
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy((-6).dp)) {
         val known = playback.queue.current?.kept()?.result()
         val title = remember { MutableInteractionSource() }
         val pressed by title.collectIsPressedAsState()
