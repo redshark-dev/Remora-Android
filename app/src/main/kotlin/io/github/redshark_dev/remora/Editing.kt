@@ -3,7 +3,6 @@ package io.github.redshark_dev.remora
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -35,7 +34,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.zIndex
@@ -157,8 +155,6 @@ fun NameField(name: TextFieldState, colours: Colours) {
     )
 }
 
-private val CROSS = 36.dp
-
 @Composable
 fun LazyGridItemScope.MovableVideo(
     key: Any,
@@ -172,7 +168,7 @@ fun LazyGridItemScope.MovableVideo(
     open: () -> Unit = {},
     left: List<SwipeAction> = emptyList(),
     alone: Boolean = false,
-    cross: Boolean = false,
+    ahead: Boolean = false,
     mark: (Boolean) -> Unit,
 ) {
     val held = carry.held == key
@@ -187,32 +183,31 @@ fun LazyGridItemScope.MovableVideo(
         } else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
     ) {
         Swipeable(
-            if (gone) listOf(SwipeAction(R.string.bring_back, { R.drawable.ic_undo }) { mark(false) }) else left,
+            if (gone) emptyList() else left,
             colours,
             { if (gone) mark(false) else open() },
-            if (gone) emptyList() else listOf(SwipeAction(R.string.remove, { R.drawable.ic_close }) { mark(true) }),
+            listOf(
+                if (gone) SwipeAction(R.string.bring_back, { R.drawable.ic_undo }) { mark(false) }
+                else SwipeAction(R.string.remove, { R.drawable.ic_close }) { mark(true) },
+            ),
             spoken = if (gone) emptyList() else listOf(-1 to R.string.move_up, 1 to R.string.move_down).mapNotNull { (by, label) ->
                 step(by)?.let { SwipeAction(label, { R.drawable.ic_handle }, it) }
             },
             alone = alone,
+            ahead = ahead,
             marked = marked.takeUnless { gone },
             mark = select.takeUnless { gone },
         ) { picture ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (cross) Box(Modifier.clickable(role = Role.Button) { mark(!gone) }.size(CROSS, 48.dp), Alignment.CenterStart) {
-                    Icon(if (gone) R.drawable.ic_undo else R.drawable.ic_close, stringResource(if (gone) R.string.bring_back else R.string.remove), colours.secondary)
-                }
-                SmallRow(video, colours, gone, picture, if (cross) CROSS else 0.dp) {
-                    if (gone) Spacer(Modifier.width(48.dp)) else Box(
-                        Modifier.size(48.dp).pointerInput(carry, key) {
-                            detectDragGestures({ carry.take(key) }, carry::release, carry::release) { change, by ->
-                                change.consume()
-                                carry.drag(by)
-                            }
-                        },
-                        Alignment.CenterEnd,
-                    ) { Icon(R.drawable.ic_handle, null, colours.secondary) }
-                }
+            SmallRow(video, colours, gone, picture, if (ahead) AHEAD else 0.dp) {
+                if (gone) Spacer(Modifier.width(48.dp)) else Box(
+                    Modifier.size(48.dp).pointerInput(carry, key) {
+                        detectDragGestures({ carry.take(key) }, carry::release, carry::release) { change, by ->
+                            change.consume()
+                            carry.drag(by)
+                        }
+                    },
+                    Alignment.CenterEnd,
+                ) { Icon(R.drawable.ic_handle, null, colours.secondary) }
             }
         }
     }

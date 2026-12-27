@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -79,6 +80,9 @@ private val SLOT = 58.dp
 /** Of a button without another one beside it. It grows with the text, for its label can have 2 words. */
 private val LONE = labelType.fontSize * 6.25f
 private val CIRCLE = 36.dp
+
+/** What a button that always shows takes from the row. */
+val AHEAD = 48.dp
 private val ENTRY = 22.dp
 
 /** So much further than the buttons a swipe has to go at least to run the first one. */
@@ -143,6 +147,7 @@ fun ClosesSwipe(list: LazyGridState) = LaunchedEffect(list) {
 private class Swipe(private val scope: CoroutineScope, private val density: Density, private val haptics: HapticFeedback) {
     var left = emptyList<SwipeAction>()
     var right = emptyList<SwipeAction>()
+    var ahead = false
     var width by mutableIntStateOf(0)
     var offset by mutableFloatStateOf(0f)
         private set
@@ -161,14 +166,18 @@ private class Swipe(private val scope: CoroutineScope, private val density: Dens
 
     fun actions(side: Float) = if (side < 0) left else right
 
-    private fun all(actions: List<SwipeAction>) = density.slots(actions.size, width)
+    /** Where it stays open on this side. */
+    private fun rest(side: Float) = if (ahead && side > 0) 0f else density.slots(actions(side).size, width)
+
+    /** A button that always shows counts as uncovered already. */
+    private fun uncovered() = abs(offset) + if (ahead && offset > 0) density.slots(right.size, width) else 0f
 
     /** How far it is from all [buttons] being uncovered to running the first one. */
-    fun filled(buttons: Int) = part(abs(offset), density.slots(buttons, width), density.fullAt(buttons, width))
+    fun filled(buttons: Int) = part(uncovered(), density.slots(buttons, width), density.fullAt(buttons, width))
 
     fun start() {
         settling?.cancel()
-        val shown = all(actions(offset))
+        val shown = rest(offset)
         restedAt = if (shown > 0 && abs(offset) >= shown * OPENS_FROM) offset else 0f
         if (opened !== this) closeSwipe()
         opened = this
@@ -179,7 +188,7 @@ private class Swipe(private val scope: CoroutineScope, private val density: Dens
         val room = width.toFloat()
         move(next.coerceIn(if (restedAt > 0) 0f else -room, if (restedAt < 0) 0f else room))
         val buttons = actions(offset).size
-        val reached = buttons > 0 && abs(offset) >= density.fullAt(buttons, width)
+        val reached = buttons > 0 && uncovered() >= density.fullAt(buttons, width)
         if (reached == full) return
         full = reached
         haptics.performHapticFeedback(if (reached) HapticFeedbackType.GestureThresholdActivate else HapticFeedbackType.SegmentTick)
@@ -189,7 +198,7 @@ private class Swipe(private val scope: CoroutineScope, private val density: Dens
         if (full) {
             full = false
             run(actions(offset).first())
-        } else settle(restOf(restedAt, offset, velocity, all(left), all(right)), velocity)
+        } else settle(restOf(restedAt, offset, velocity, rest(-1f), rest(1f)), velocity)
     }
 
     fun run(action: SwipeAction) {
@@ -217,6 +226,7 @@ private class Swipe(private val scope: CoroutineScope, private val density: Dens
  * A short swipe uncovers the buttons of [left] or [right], a long one runs the first of them.
  * [spoken] ones are only offered by a screen reader.
  * Holding it calls [mark]. While others are [marked] or not, a tap does so too and nothing slides.
+ * The button on the [right] can stand [ahead] of the content all the time, and pulling on runs it.
  * With others beside it, it stays where it is and the buttons show in its picture, unless it stands [alone].
  */
 @Composable
@@ -227,6 +237,7 @@ fun Swipeable(
     right: List<SwipeAction> = emptyList(),
     spoken: List<SwipeAction> = emptyList(),
     alone: Boolean = false,
+    ahead: Boolean = false,
     marked: Boolean? = null,
     mark: (() -> Unit)? = null,
     content: @Composable (picture: Modifier) -> Unit,
@@ -239,6 +250,8 @@ fun Swipeable(
     val swipe = remember(density) { Swipe(scope, density, haptics) }
     swipe.left = left
     swipe.right = right
+    swipe.ahead = ahead
+    val buttons = swipe.side < 0 || swipe.side > 0 && !ahead
     fun stays() = !alone && swipe.width * 2 < window.containerSize.width
     Box(
         Modifier
@@ -248,7 +261,7 @@ fun Swipeable(
             }
             .draggable(swipe.drag, Orientation.Horizontal, marked == null, onDragStarted = { swipe.start() }, onDragStopped = { swipe.stop(it) }),
     ) {
-        if (swipe.side != 0 && !stays()) Beside(swipe, colours)
+        if (buttons && !stays()) Beside(swipe, colours)
         Box(
             Modifier
                 .layout { measurable, constraints ->
@@ -272,10 +285,24 @@ fun Swipeable(
                     if (swipe.side != 0) swipe.close() else if (marked == null) open() else mark?.invoke()
                 }
                 .fillMaxWidth(),
-        ) { content(Modifier.marked(marked).onPlaced { swipe.picture = it }) }
-        if (swipe.side != 0 && stays()) Inside(swipe)
+        ) {
+            val picture = Modifier.marked(marked).onPlaced { swipe.picture = it }
+            if (ahead) Row(verticalAlignment = Alignment.CenterVertically) {
+                Ahead(swipe, right.first(), colours)
+                content(picture)
+            } else content(picture)
+        }
+        if (buttons && stays()) Inside(swipe)
     }
 }
+
+@Composable
+private fun Ahead(swipe: Swipe, action: SwipeAction, colours: Colours) =
+    Box(Modifier.clickable(role = Role.Button) { swipe.run(action) }.size(AHEAD), Alignment.CenterStart) {
+        Box(Modifier.size(CIRCLE).drawBehind { ring(if (swipe.offset > 0) swipe.filled(1) else 0f, colours) }, Alignment.Center) {
+            Icon(action.icon(), stringResource(action.label), colours.text, Modifier.size(20.dp))
+        }
+    }
 
 /** The first one stays next to what slides and fills its ring, the others disappear meanwhile. */
 @Composable
