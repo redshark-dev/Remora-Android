@@ -247,7 +247,7 @@ private fun FromHere(list: OpenList, selection: Selection<Kept>, colours: Colour
         // In Saved the button takes a video out, so it stays there to be brought back.
         fun back() = mine.write { mark(list.id, listOf(video.video), false) }
         val left = if (video.gone && shelf == null) listOf(SwipeAction(R.string.bring_back, { R.drawable.ic_undo }, ::back)) else mine.actions(video.video, shelf == Shelf.Saved) { video }
-        CompactVideo(video.result(), video.channel, selection, colours, left, video.gone) {
+        SmallVideo(video.result(), video.channel, selection, colours, left, video.gone) {
             if (video.gone && shelf == null) back() else play(shown.dropWhile { it !== video }.filter { it === video || !it.gone })
         }
     }
@@ -358,7 +358,7 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
         },
         { Rest(feed, Missing.Videos.unless(feed.items.isNotEmpty()), colours, it, shown.isEmpty()) },
     ) { video ->
-        CompactVideo(video.copy(channel = video.channel ?: playlist.channel), playlist.channel.orEmpty(), selection, colours) {
+        SmallVideo(video.copy(channel = video.channel ?: playlist.channel), playlist.channel.orEmpty(), selection, colours) {
             play(shown.dropWhile { it !== video }.map { it.kept(playlist.channel) })
         }
     }
@@ -384,7 +384,7 @@ private fun <T> Entries(
         rest(Modifier.weight(1f).fillMaxWidth())
     }
 } else {
-    Rows(list.state, end, top = top) {
+    Rows(list.state, end, between = SMALL_GAP, top = top) {
         wide("heading") {
             val covered by animateFloatAsState(if (selecting) 1f else 0f, spring(stiffness = 700f))
             Box(

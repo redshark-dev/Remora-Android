@@ -38,7 +38,8 @@ internal const val ABOUT_FIELDS =
         ",attachmentRuns(startIndex,element.type.imageType.image.sources.url)))" +
         ",contents.twoColumnWatchNextResults.secondaryResults.secondaryResults.results.lockupViewModel(contentId,contentType" +
         ",contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text" +
-        ",metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows.metadataParts(text.content,accessibilityLabel)))"
+        ",metadata.lockupMetadataViewModel(title.content" +
+        ",image(decoratedAvatarViewModel.avatar.avatarViewModel.image.sources,avatarStackViewModel.avatars.avatarViewModel.image.sources),metadata.contentMetadataViewModel.metadataRows.metadataParts(text.content,accessibilityLabel)))"
 
 internal fun aboutIn(response: String): About {
     val contents = json.parseToJsonElement(response)
@@ -52,7 +53,7 @@ internal fun aboutIn(response: String): About {
         text("buttonViewModel", "title")?.takeIf { it.any(Char::isDigit) },
         // Billions come without the word.
         text("shortViewCount") ?: text("extraShortViewCount")?.let { "$it views" },
-        text("relativeDateText") ?: text("dateText")?.removePrefix("Started streaming "),
+        (text("relativeDateText") ?: text("dateText"))?.let(::ageOf),
         description,
         chaptersIn(description.joinToString("") { it.text }),
         contents.all("lockupViewModel").mapNotNull(::relatedIn).toList(),
@@ -63,15 +64,20 @@ private fun relatedIn(video: JsonObject): SearchResult? {
     if (video.text("contentType") != "LOCKUP_CONTENT_TYPE_VIDEO") return null
     val id = video.text("contentId") ?: return null
     val metadata = video.find("contentMetadataViewModel")
+    val facts = metadata?.get("metadataRows")?.jsonArray?.flatMap { it.jsonObject["metadataParts"]?.jsonArray.orEmpty() }.orEmpty()
     return SearchResult(
         id,
         video.find("title")?.text("content") ?: return null,
         metadata?.find("text")?.text("content"),
-        // The text itself is shortened to "7mo ago".
-        metadata?.get("metadataRows")?.jsonArray?.flatMap { it.jsonObject["metadataParts"]?.jsonArray.orEmpty() }
-            ?.mapNotNull { it.text("accessibilityLabel") }?.lastOrNull { it.endsWith(" ago") }?.removePrefix("Streamed "),
-        video.find("thumbnailBadgeViewModel")?.text("text"),
+        // The texts themselves are shortened to "24M" and "7mo ago".
+        facts.firstNotNullOfOrNull { fact ->
+            val spoken = fact.text("accessibilityLabel")?.takeIf(::countsViews) ?: return@firstNotNullOfOrNull null
+            fact.find("text")?.text("content")?.let { if (countsViews(it)) it else "$it ${spoken.substringAfterLast(' ')}" }
+        },
+        facts.mapNotNull { it.text("accessibilityLabel") }.lastOrNull { it.endsWith(" ago") }?.let(::ageOf),
+        video.find("thumbnailBadgeViewModel")?.text("text")?.let(::lengthOf),
         "https://i.ytimg.com/vi_webp/$id/sddefault.webp",
+        video.find("lockupMetadataViewModel")?.image,
     )
 }
 

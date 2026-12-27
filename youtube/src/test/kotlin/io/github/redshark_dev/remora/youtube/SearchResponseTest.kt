@@ -9,24 +9,25 @@ class SearchResponseTest {
         val page = searchPageIn(
             """{"contents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[
             {"compactVideoRenderer":{"videoId":"aqz-KE-bpKQ","title":{"runs":[{"text":"Big Buck "},{"text":"Bunny"}]},
-              "shortBylineText":{"runs":[{"text":"Blender"}]},"publishedTimeText":{"runs":[{"text":"12 years ago"}]},
+              "shortBylineText":{"runs":[{"text":"Blender"}]},"publishedTimeText":{"runs":[{"text":"Streamed 12 years ago"}]},"shortViewCountText":{"runs":[{"text":"24M views"}]},
+              "channelThumbnail":{"thumbnails":[{"url":"https://yt3.ggpht.com/a=s68","width":68}]},
               "thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/small.jpg","width":320,"height":180},
                 {"url":"https://i.ytimg.com/large.jpg","width":1280,"height":720}]},
               "thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"text":{"runs":[{"text":"10:35"}]},"style":"DEFAULT"}}]}},
             {"compactChannelRenderer":{"channelId":"c"}},
-            {"compactVideoRenderer":{"videoId":"rFZHOHl-L8A","title":{"runs":[{"text":"lofi"}]},
+            {"compactVideoRenderer":{"videoId":"rFZHOHl-L8A","title":{"runs":[{"text":"lofi"}]},"shortViewCountText":{"runs":[{"text":"5.7K"},{"text":" watching"}]},
               "thumbnailOverlays":[{"thumbnailOverlayNowPlayingRenderer":{}},
-                {"thumbnailOverlayTimeStatusRenderer":{"text":{"runs":[{"text":"LIVE"}]},"style":"LIVE"}}]}}],
+                {"thumbnailOverlayTimeStatusRenderer":{"text":{"runs":[{"text":"Live now"}]},"style":"LIVE"}}]}}],
             "continuations":[{"nextContinuationData":{"continuation":"token"}}]}}],
             "continuations":[{"reloadContinuationData":{"continuation":"reload"}}]}}}""",
         )
         assertEquals("token", page.next)
         assertEquals(
             listOf(
-                listOf("aqz-KE-bpKQ", "Big Buck Bunny", "Blender", "12 years ago", "10:35", "https://i.ytimg.com/large.jpg"),
-                listOf("rFZHOHl-L8A", "lofi", null, null, "LIVE", null),
+                listOf("aqz-KE-bpKQ", "Big Buck Bunny", "Blender", "24M views", "12 years", "10:35", "https://i.ytimg.com/large.jpg", "https://yt3.ggpht.com/a=s68"),
+                listOf("rFZHOHl-L8A", "lofi", null, "5.7K watching", null, "Live", null, null),
             ),
-            page.items.map { listOf(it.id, it.title, it.channel, it.age, it.length, it.thumbnail) },
+            page.items.map { listOf(it.id, it.title, it.channel, it.views, it.age, it.length, it.thumbnail, it.picture) },
         )
     }
 

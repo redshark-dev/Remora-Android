@@ -12,7 +12,11 @@ class DesignTest {
     fun `spacing comes from the scale`() {
         // 48 dp is the height of a control something keeps clear of.
         val scale = setOf("0", "4", "8", "12", "16", "24", "48")
-        assertEquals(emptyList(), arguments("padding", "PaddingValues", "spacedBy").filter { (_, value) -> value !in scale })
+        val inVideos = scale + setOf("3", "6", "10")
+        assertEquals(
+            emptyList(),
+            arguments("padding", "PaddingValues", "spacedBy").filter { (place, value) -> value !in if (place.startsWith("VideoEntry.kt")) inVideos else scale },
+        )
     }
 
     @Test

@@ -48,9 +48,10 @@ class NewVideo(
     val short: Boolean,
     /** A word instead of a time while the video is live or has yet to start. */
     val length: String?,
+    val views: String? = null,
 )
 
-data class NewVideoOfChannel(val video: String, val name: String, val title: String, val published: Long, val length: String?)
+data class NewVideoOfChannel(val video: String, val name: String, val title: String, val published: Long, val length: String?, val views: String?, val picture: String?)
 
 @Dao
 interface Subscriptions {
@@ -90,7 +91,7 @@ interface Subscriptions {
     @Query("UPDATE subscription SET loaded = :now, picture = coalesce(:picture, picture) WHERE channel = :channel")
     fun loaded(channel: String, now: Long, picture: String?): Int
 
-    @Query("SELECT video, name, title, published, length FROM new_video JOIN subscription USING (channel) WHERE left_at IS NULL ORDER BY published DESC LIMIT 1000")
+    @Query("SELECT video, name, title, published, length, views, picture FROM new_video JOIN subscription USING (channel) WHERE left_at IS NULL ORDER BY published DESC LIMIT 1000")
     fun newVideos(): Flow<List<NewVideoOfChannel>>
 
     @Query("SELECT * FROM new_video WHERE channel = :channel")
@@ -308,7 +309,7 @@ class ShelvesAreLists : AutoMigrationSpec
 
 @Database(
     [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class],
-    version = 7,
+    version = 8,
     autoMigrations = [
         AutoMigration(1, 2),
         AutoMigration(2, 3),
@@ -316,6 +317,7 @@ class ShelvesAreLists : AutoMigrationSpec
         AutoMigration(4, 5),
         AutoMigration(5, 6, ShelvesAreLists::class),
         AutoMigration(6, 7),
+        AutoMigration(7, 8),
     ],
 )
 abstract class Storage : RoomDatabase() {

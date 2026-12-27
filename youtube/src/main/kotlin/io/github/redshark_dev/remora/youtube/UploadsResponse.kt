@@ -3,12 +3,11 @@ package io.github.redshark_dev.remora.youtube
 import java.time.OffsetDateTime
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.serialization.json.decodeFromJsonElement
-import kotlinx.serialization.json.jsonPrimitive
 import org.w3c.dom.Element
 import org.w3c.dom.NodeList
 
 /** `published` is in milliseconds since 1970. */
-class Upload(val id: String, val title: String, val published: Long, val short: Boolean)
+class Upload(val id: String, val title: String, val published: Long, val short: Boolean, val views: Long?)
 
 internal fun uploadsIn(feed: String): List<Upload> {
     val entries = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(feed.byteInputStream()).getElementsByTagName("entry")
@@ -19,6 +18,7 @@ internal fun uploadsIn(feed: String): List<Upload> {
             first("title").textContent,
             OffsetDateTime.parse(first("published").textContent).toInstant().toEpochMilli(),
             "/shorts/" in first("link").getAttribute("href"),
+            entry.getElementsByTagName("media:statistics").elements().firstOrNull()?.getAttribute("views")?.toLongOrNull(),
         )
     }
 }
@@ -29,22 +29,22 @@ private fun NodeList.elements() = List(length) { item(it) as Element }
 internal const val CHANNEL_FIELDS =
     "metadata.channelMetadataRenderer.avatar," +
         "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.richGridRenderer.contents.richItemRenderer.content.lockupViewModel" +
-            "(contentId,contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text)"
+            "(contentId,contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text," +
+            "metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content)"
 
 /**
  * `lengths` holds the last 30 videos by ID, with a word instead of the length while one is live or has yet to start.
- * Shorts and past live streams are missing.
+ * Shorts and past live streams are missing. `views` says how many watch those that are live.
  */
-class Channel(val picture: String?, val lengths: Map<String, String>)
+class Channel(val picture: String?, val lengths: Map<String, String>, val views: Map<String, String>)
 
 internal fun channelIn(response: String): Channel {
     val answer = json.parseToJsonElement(response)
-    val lengths = answer.all("lockupViewModel").mapNotNull { video ->
-        val id = video["contentId"]?.jsonPrimitive?.content ?: return@mapNotNull null
-        video.find("thumbnailBadgeViewModel")?.get("text")?.let { id to it.jsonPrimitive.content }
-    }.toMap()
+    val videos = answer.all("lockupViewModel").mapNotNull { video -> video.text("contentId")?.let { it to video } }.toList()
+    val lengths = videos.mapNotNull { (id, video) -> video.find("thumbnailBadgeViewModel")?.text("text")?.let { id to lengthOf(it) } }.toMap()
+    val views = videos.mapNotNull { (id, video) -> video.all("text").mapNotNull { it.text("content") }.firstOrNull(::countsViews)?.let { id to it } }.toMap()
     val picture = answer.find("avatar")?.let { json.decodeFromJsonElement<Thumbnails>(it).largest }?.let(::avatar)
-    return Channel(picture, lengths)
+    return Channel(picture, lengths, views)
 }
 
 /** The size asked for stands in the link, and no answer offers a fitting one. */

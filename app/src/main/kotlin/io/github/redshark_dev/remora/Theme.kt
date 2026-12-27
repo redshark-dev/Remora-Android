@@ -63,6 +63,7 @@ private fun type(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
 /** The name of a list on its own page. */
 val nameType = type(22, 28, FontWeight.SemiBold)
 val titleType = type(18, 23, FontWeight.SemiBold)
+val smallTitleType = type(16, 21, FontWeight.SemiBold)
 val bodyType = type(16, 22)
 val textType = type(14, 20)
 val metaType = type(14, 18)

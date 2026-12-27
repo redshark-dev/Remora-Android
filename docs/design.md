@@ -43,18 +43,19 @@ Size / line height in sp. Weights are 400 and 600.
 | | Size | Weight |
 |---|---|---|
 | Name of a list | 22 / 28 | 600 |
-| Title in the player and the list, heading of the sheet | 18 / 23 | 600 |
+| Title in the player and of a large video, heading of the sheet | 18 / 23 | 600 |
+| Title of a small video | 16 / 21 | 600 |
 | Input, suggestions, buttons, notes on the video | 16 / 22 | 400, buttons and notes 600 |
 | Title in the mini player | 14 / 20 | 600 |
 | Buttons, channel and numbers in the player, messages | 14 / 18 | 600 |
 | Description | 14 / 20 | 400, links 600 |
-| Channel and age in the list | 14 / 18 | 400 |
+| Channel, views and age in the list | 14 / 18 | 400 |
 | Times on the video, duration in the list | 13 / 18 | 600 |
 | Channel in the mini player | 13 / 18 | 400 |
 
 ## Space and shape
 
-- Spacing comes from 4, 8, 12, 16, 24 dp. The screen edge is 16 dp. `DesignTest` checks spacing, radii and that type sizes come from `Theme.kt`.
+- Spacing comes from 4, 8, 12, 16, 24 dp. Only the parts of a video in a list stand closer or wider, see "List". The screen edge is 16 dp. `DesignTest` checks spacing, radii and that type sizes come from `Theme.kt`.
 - Radius: 16 dp the edge of the sheet, 12 dp images in the list and cards, 10 dp fields and buttons, 4 dp the duration. The card with the mini player has 28 dp like the bar, the mini player on it 20 dp and its video 16 dp.
 - Icons are 24 dp, 20 dp in fields, suggestions and grey buttons, 32 dp for the retry arrow and 40 dp for play and pause over the video, 20 dp in the mini player.
 
@@ -74,7 +75,9 @@ What a thumb needs sits at the bottom, so search and mini player never move to t
 
 - **Bar:** a pill and a round button next to it, both 56 dp high, float above the list at the bottom, above the keyboard. The list runs on below them and fades out. The pill holds what the screen is about, the button leads to the other screen.
 - **Search:** the pill is the field, the button opens the library. Suggestions grow upwards, the best one next to the field, and start where its text does. What was typed is white and bold, the rest grey. A long one is cut at its start, because its end is what tells it apart.
-- **List:** rounded 16:9 images with the duration in the lower right corner. Below them the title in 1 line, then the channel on the left and the age on the right. 16 dp between videos. Compact rows, on a channel and in a list, have the picture on the left, 148 dp wide, and next to it the title in 2 lines. The list runs behind the status bar, where a shade keeps the clock readable.
+- **List:** rounded 16:9 images with the duration in the lower right corner, or "Live". A video has 2 looks, the same on every width. What is not known is left out without a placeholder, and an age has no "ago". The list runs behind the status bar, where a shade keeps the clock readable.
+- **Large video:** in the search, the new videos and below the player. 10 dp below the image the title in 1 line, 6 dp below that the channel picture, 24 dp, and the channel name in the text colour. Views and age stand on the right and are never cut, the name is. 16 dp between videos.
+- **Small video:** in lists, the queue, on a channel and in its posts. The image is 148 dp wide, the text 12 dp next to it and centred on its height: the title in 2 lines, 3 dp below it the channel, then views and age. The channel is missing on its own page. Own lists and the queue show only the age, because stored views would soon be wrong. 14 dp between videos.
 - **Swiping a video:** it works on every video. A short swipe uncovers 2 buttons and stays open, a long one runs the first: a ring fills around its icon, the phone vibrates shortly once it is full, and letting go runs it. Letting go earlier drains the ring. To the right are "Next" and "Last" for the queue, to the left "Saved" and "List". Where videos are kept to be sorted, in the queue and while editing a list, the right side holds only the cross that removes, and the left of a removed one only the arrow that brings back. Only 1 is open at a time; pushing it back, a tap on it or scrolling closes it, pulling the sheet does not. On large pictures the buttons stand at the middle of the picture and the text moves along. With others beside it, as in a grid or on tiles, the picture stays in its place and gets darker, and the buttons show inside it without their names. TalkBack offers all of it as actions.
 - **Icons of the queue:** "Next" is a box above 2 lines, "Last" a box below them, "List" a folder with a plus, everywhere.
 - **Selecting:** holding a video or a list selects it with a short vibration, and then a tap adds or removes. Swiping is off meanwhile. Where the list has an end, the head shows how many, their total length and "All" with a ring that is full once all are selected and then takes all of them away again. Elsewhere the head stays as it is. The bar shows what can be done with them, as icons only. They stay selected after that, unless they were removed. It ends with the cross, with back, or once the last one is taken away.
