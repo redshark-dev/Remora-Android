@@ -44,7 +44,7 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     val list = LazyGridState()
     val videos = subscriptions.newVideos().slowly().map { all ->
         val now = System.currentTimeMillis()
-        all.map { SearchResult(it.video, it.title, it.name, age(now - it.published), it.length, thumbnail(it.video)) }
+        all.map { SearchResult(it.video, it.title, it.name, it.views, age(now - it.published), it.length, thumbnail(it.video), it.picture) }
     }.flowOn(Dispatchers.Default)
     val channels = subscriptions.channels().slowly().map(::Channels).flowOn(Dispatchers.Default)
     /** Kept here so it is still open after a video. */
@@ -139,7 +139,7 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
         val complete = uploads.all { it.short || known[it.id]?.first()?.isDigit() == true } && subscriptions.subscription(channel)?.picture != null
         val page = if (complete) null else page(channel)
         val lengths = known + page?.lengths.orEmpty()
-        val videos = uploads.map { NewVideo(it.id, channel, it.title, it.published, it.short, lengths[it.id]) }
+        val videos = uploads.map { NewVideo(it.id, channel, it.title, it.published, it.short, lengths[it.id], page?.views?.get(it.id) ?: it.views?.let(::views)) }
         subscriptions.replace(channel, videos, System.currentTimeMillis(), page?.picture)
         return Outcome.Loaded
     }
@@ -158,6 +158,9 @@ private fun <T> Flow<T>.slowly() = transform {
     emit(it)
     delay(500)
 }.distinctUntilChanged()
+
+/** Worded like the views YouTube tells elsewhere. What has yet to start has none. */
+private fun views(count: Long) = if (count == 0L) null else "${compact(count)} ${if (count == 1L) "view" else "views"}"
 
 /** Unlike the sharper pictures this one exists for every video. */
 private fun thumbnail(video: String) = "https://i.ytimg.com/vi_webp/$video/sddefault.webp"
@@ -182,11 +185,11 @@ fun age(millis: Long): String {
     val span = Span.entries.last { millis >= it.from || it == Span.Minute }
     val unit = span.name.lowercase()
     val whole = (millis / span.length).coerceAtLeast(1)
-    return if (whole == 1L) "1 $unit ago" else "$whole ${unit}s ago"
+    return if (whole == 1L) "1 $unit" else "$whole ${unit}s"
 }
 
 /** The other way round, as exact as the words are. `null` for what is no age. */
 fun millisOf(age: String): Long? {
-    val (count, unit) = Regex("""(\d+) (\w+?)s? ago""").find(age)?.destructured ?: return null
+    val (count, unit) = Regex("""(\d+) (\w+?)s?""").matchEntire(age)?.destructured ?: return null
     return Span.entries.find { it.name.equals(unit, true) }?.let { count.toLong() * it.length }
 }

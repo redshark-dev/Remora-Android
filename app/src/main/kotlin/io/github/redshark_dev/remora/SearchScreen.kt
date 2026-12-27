@@ -1,6 +1,5 @@
 package io.github.redshark_dev.remora
 
-import android.graphics.Matrix
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -23,7 +22,6 @@ import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,7 +30,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -94,17 +91,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -120,9 +110,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import coil3.compose.AsyncImagePainter.State
-import coil3.toBitmap
 import io.github.redshark_dev.remora.youtube.SearchResult
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
@@ -355,7 +342,7 @@ private fun Results(results: Feed<SearchResult>, list: LazyGridState, selection:
     LoadAhead(results, list)
     if (results.items.isEmpty()) Rest(results, Missing.Results, colours, Modifier.fillMaxSize().padding(edges))
     else Videos(list, colours, edges) {
-        items(results.items, { it.id }, contentType = { "video" }) { Result(it, selection, colours, open) }
+        items(results.items, { it.id }, contentType = { "video" }) { LargeVideo(it, selection, colours, open) }
         item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(results, Missing.Results, colours, Modifier.fillMaxWidth()) }
     }
 }
@@ -392,76 +379,12 @@ fun Videos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp
         Modifier.fillMaxSize().awake().shade(colours, edges.calculateTopPadding() + 8.dp),
         list,
         PaddingValues(16.dp, edges.calculateTopPadding() + head, 16.dp, edges.calculateBottomPadding()),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(LARGE_GAP),
         horizontalArrangement = Arrangement.spacedBy(gap),
         cacheWindow = LazyLayoutCacheWindow(1 / 3f, 1 / 3f),
         content = content,
     )
 }
-
-@Composable
-fun Result(video: SearchResult, selection: Selection<Kept>, colours: Colours, open: (String) -> Unit) = SwipeableVideo(
-    video.id,
-    selection,
-    colours,
-    { open(video.id) },
-    video = { video.kept(null) },
-) { picture ->
-    Column {
-        Thumbnail(video, 8.dp, colours, picture)
-        BasicText(video.title, Modifier.padding(top = 8.dp, bottom = 4.dp), titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
-            val style = metaType.copy(colours.secondary)
-            BasicText(video.channel.orEmpty(), Modifier.weight(1f), style, overflow = TextOverflow.Ellipsis, maxLines = 1)
-            video.age?.let { BasicText(it, style = style, maxLines = 1) }
-        }
-    }
-}
-
-@Composable
-fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifier, shape: Float = 16f / 9) =
-    Box(modifier.aspectRatio(shape)) {
-        AsyncImage(
-            video.thumbnail,
-            null,
-            Modifier.fillMaxSize(),
-            transform = {
-                when (it) {
-                    is State.Success -> it.copy(Rounded(Cropped(it.result.image.toBitmap().asImageBitmap())))
-                    is State.Loading -> it.copy(Rounded(SolidColor(colours.fill)))
-                    is State.Error -> it.copy(Rounded(SolidColor(colours.fill)))
-                    State.Empty -> it
-                }
-            },
-            contentScale = ContentScale.Crop,
-        )
-        video.length?.let { Badge(it, edge) }
-    }
-
-/** Clipping a picture instead costs the GPU more than drawing it. */
-private class Rounded(private val brush: Brush) : Painter() {
-    override val intrinsicSize = Size.Unspecified
-    override fun DrawScope.onDraw() = drawRoundRect(brush, cornerRadius = CornerRadius(12.dp.toPx()))
-}
-
-private class Cropped(private val image: ImageBitmap) : ShaderBrush() {
-    override fun createShader(size: Size) = ImageShader(image).apply {
-        val scale = maxOf(size.width / image.width, size.height / image.height)
-        setLocalMatrix(
-            Matrix().apply {
-                setScale(scale, scale)
-                postTranslate((size.width - image.width * scale) / 2, (size.height - image.height * scale) / 2)
-            },
-        )
-    }
-}
-
-@Composable
-fun BoxScope.Badge(text: String, edge: Dp) = BasicText(
-    text,
-    Modifier.align(Alignment.BottomEnd).padding(edge).background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
-    timeType.copy(Color.White),
-)
 
 enum class Missing(@param:DrawableRes val icon: Int, @param:StringRes val text: Int) {
     Results(R.drawable.ic_search, R.string.no_results),

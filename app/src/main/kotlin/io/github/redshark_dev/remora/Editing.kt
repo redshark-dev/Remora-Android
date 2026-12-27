@@ -36,8 +36,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.zIndex
@@ -167,13 +165,11 @@ fun LazyGridItemScope.MovableVideo(
     carry: Carry,
     colours: Colours,
     step: (by: Int) -> (() -> Unit)?,
-    width: Dp = 100.dp,
     marked: Boolean? = null,
     select: (() -> Unit)? = null,
     open: () -> Unit = {},
     left: List<SwipeAction> = emptyList(),
     alone: Boolean = false,
-    title: TextStyle = bodyType,
     cross: Boolean = false,
     mark: (Boolean) -> Unit,
 ) {
@@ -204,7 +200,7 @@ fun LazyGridItemScope.MovableVideo(
                 if (cross) Box(Modifier.clickable(role = Role.Button) { mark(!gone) }.size(36.dp, 48.dp), Alignment.CenterStart) {
                     Icon(if (gone) R.drawable.ic_undo else R.drawable.ic_close, stringResource(if (gone) R.string.bring_back else R.string.remove), colours.secondary)
                 }
-                CompactRow(video.copy(age = null), colours, gone, picture.width(width), title) {
+                SmallRow(video, colours, gone, picture) {
                     if (gone) Spacer(Modifier.width(48.dp)) else Box(
                         Modifier.size(48.dp).pointerInput(carry, key) {
                             detectDragGestures({ carry.take(key) }, carry::release, carry::release) { change, by ->

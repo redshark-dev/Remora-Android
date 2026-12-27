@@ -98,7 +98,7 @@ class NewsTest {
         news.reload()
         finish()
         assertEquals(mapOf("a" to "new", "b" to "new", "c" to "new"), stored.pictures.toMap())
-        assertEquals(listOf<String?>("1:00", "2:00"), stored.newVideos("a").map { it.length })
+        assertEquals(listOf("1:00" to "5 views", "2:00" to null), stored.newVideos("a").map { it.length to it.views })
 
         requests.clear()
         news.reload()
@@ -123,8 +123,8 @@ class NewsTest {
         val ages = listOf(-5L, 59 * 60_000L, hour, 23 * hour, 24 * hour, 13 * 24 * hour, 14 * 24 * hour, 30 * 24 * hour, 364 * 24 * hour, 800 * 24 * hour)
         assertEquals(
             listOf(
-                "1 minute ago", "59 minutes ago", "1 hour ago", "23 hours ago", "1 day ago",
-                "13 days ago", "2 weeks ago", "1 month ago", "12 months ago", "2 years ago",
+                "1 minute", "59 minutes", "1 hour", "23 hours", "1 day",
+                "13 days", "2 weeks", "1 month", "12 months", "2 years",
             ),
             ages.map(::age),
         )
@@ -137,7 +137,7 @@ class NewsTest {
     }
 
     private fun lengths(vararg videos: Pair<String, String>) = videos.joinToString(prefix = """[{"avatar":{"thumbnails":[{"url":"new"}]}},""", postfix = "{}]", separator = "") { (id, length) ->
-        """{"lockupViewModel":{"contentId":"$id","thumbnailBadgeViewModel":{"text":"$length"}}},"""
+        """{"lockupViewModel":{"contentId":"$id","thumbnailBadgeViewModel":{"text":"$length"},"text":{"content":"5 views"}}},"""
     }
 
     private class Stored(private vararg val channels: String) : Subscriptions {
