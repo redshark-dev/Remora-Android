@@ -26,7 +26,7 @@ internal class Text(private val runs: List<Run> = emptyList()) {
     class Run(val text: String)
 }
 
-private val aroundAge = Regex("^(Streamed|Started streaming|Premiered) | ago\\b")
+private val aroundAge = Regex("^(Streamed|Started streaming|Premiered) (on )?| ago\\b")
 
 internal fun ageOf(text: String) = text.replace(aroundAge, "")
 

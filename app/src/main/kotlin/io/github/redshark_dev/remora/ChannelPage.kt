@@ -88,7 +88,7 @@ fun ChannelPage(
     modifier: Modifier,
     above: Dp = 0.dp,
     status: Dp,
-    open: (String) -> Unit,
+    open: (SearchResult) -> Unit,
 ) {
     val focus = LocalFocusManager.current
     val edge = max(bottom, WindowInsets.ime.asPaddingValues().calculateBottomPadding())
@@ -109,7 +109,7 @@ fun ChannelPage(
         BackHandler(sheet.open && (channel.searching || channel.query.text.isNotEmpty()), ::endSearch)
         BackHandler(sheet.open && list.open, list::close)
         BackHandler(sheet.open && details.open, details::close)
-        fun play(video: String) {
+        fun play(video: SearchResult) {
             focus.clearFocus()
             open(video)
         }
@@ -315,7 +315,7 @@ private fun Line(channel: OpenChannel, fold: Fold, colours: Colours, modifier: M
 }
 
 @Composable
-private fun Videos(channel: OpenChannel, category: Category, selection: Selection<Kept>, colours: Colours, end: Dp, open: (String) -> Unit) {
+private fun Videos(channel: OpenChannel, category: Category, selection: Selection<Kept>, colours: Colours, end: Dp, open: (SearchResult) -> Unit) {
     val shorts = category == Category.Shorts
     if (shorts) LaunchedEffect(channel) { channel.loadShorts() }
     val feed = channel.feed(category)
@@ -339,7 +339,7 @@ private fun Videos(channel: OpenChannel, category: Category, selection: Selectio
         if (shorts) 8.dp else 16.dp,
         if (shorts) 12.dp else SMALL_GAP,
     ) {
-        items(videos, { it.id }, contentType = { "video" }) { if (shorts) Short(it, channel.name, selection, colours, open) else SmallVideo(it, channel.name, selection, colours) { open(it.id) } }
+        items(videos, { it.id }, contentType = { "video" }) { if (shorts) Short(it.copy(channel = channel.name), channel.name, selection, colours, open) else SmallVideo(it, channel.name, selection, colours) { open(it.copy(channel = channel.name)) } }
     }
 }
 
@@ -387,11 +387,11 @@ fun LazyGridScope.wide(type: String, key: Any? = null, content: @Composable Lazy
     item(key, { GridItemSpan(maxLineSpan) }, type, content)
 
 @Composable
-private fun Short(short: SearchResult, author: String, selection: Selection<Kept>, colours: Colours, open: (String) -> Unit) = SwipeableVideo(
+private fun Short(short: SearchResult, author: String, selection: Selection<Kept>, colours: Colours, open: (SearchResult) -> Unit) = SwipeableVideo(
     short.id,
     selection,
     colours,
-    { open(short.id) },
+    { open(short) },
     video = { short.kept(author) },
 ) { picture ->
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -141,7 +141,7 @@ val LocalSunk = compositionLocalOf { { 0f } }
 fun underBar() = BAR + 24.dp + if (LocalJoined.current) ABOVE else 0.dp
 
 @Composable
-fun SearchScreen(search: Search, news: () -> News, open: (String) -> Unit) {
+fun SearchScreen(search: Search, news: () -> News, open: (SearchResult) -> Unit) {
     val colours = systemColours()
     val field = rememberTextFieldState()
     val list = rememberLazyGridState()
@@ -338,7 +338,7 @@ fun LoadAhead(feed: Feed<*>, list: LazyGridState, ahead: Int = 10, shown: () -> 
 }
 
 @Composable
-private fun Results(results: Feed<SearchResult>, list: LazyGridState, selection: Selection<Kept>, colours: Colours, edges: PaddingValues, open: (String) -> Unit) {
+private fun Results(results: Feed<SearchResult>, list: LazyGridState, selection: Selection<Kept>, colours: Colours, edges: PaddingValues, open: (SearchResult) -> Unit) {
     LoadAhead(results, list)
     if (results.items.isEmpty()) Rest(results, Missing.Results, colours, Modifier.fillMaxSize().padding(edges))
     else Videos(list, colours, edges) {
