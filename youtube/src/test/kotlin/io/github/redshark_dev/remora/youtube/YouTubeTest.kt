@@ -1,10 +1,12 @@
 package io.github.redshark_dev.remora.youtube
 
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.util.concurrent.CountDownLatch
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class YouTubeTest {
     @Test
@@ -28,6 +30,24 @@ class YouTubeTest {
         assertEquals("rr2---sn-a.googlevideo.com", video.server("rr5---sn-b.googlevideo.com"))
         assertEquals("rr5---sn-c.googlevideo.com", video.server("rr5---sn-c.googlevideo.com"))
         done.countDown()
+    }
+
+    @Test
+    fun `a request that hangs ends in an error`() {
+        val release = CountDownLatch(1)
+        val youtube = YouTube(limit = 1) { url ->
+            object : HttpURLConnection(url) {
+                override fun connect() = Unit
+                override fun disconnect() = Unit
+                override fun usingProxy() = false
+                override fun getResponseCode(): Int {
+                    release.await()
+                    return 200
+                }
+            }
+        }
+        assertFailsWith<IOException> { youtube.suggestions("q") }
+        release.countDown()
     }
 
     private companion object {

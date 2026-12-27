@@ -7,8 +7,11 @@ import java.net.URL
 import java.net.URLConnection
 import java.net.URLEncoder
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.concurrent.thread
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
@@ -41,7 +44,7 @@ class Video(
 }
 
 /** All calls block. */
-class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection) {
+class YouTube(private val limit: Long = LIMIT_MS, private val connect: (URL) -> URLConnection = URL::openConnection) {
     private var visitor: String? = null
 
     /** YouTube answers requests without a visitor with a bot check. */
@@ -181,15 +184,24 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
         }
     }
 
+    /** A connection waits for the start of an answer as long as it takes, so the limit stands outside of it. */
     private fun answer(url: String, send: HttpURLConnection.() -> Unit = {}): String {
         val connection = connect(URI(url).toURL()) as HttpURLConnection
-        try {
+        val answer = FutureTask {
             connection.connectTimeout = TIMEOUT_MS
             connection.readTimeout = TIMEOUT_MS
             connection.setRequestProperty("User-Agent", USER_AGENT)
             connection.send()
             if (connection.responseCode != 200) throw Refused("${connection.url.path} answered ${connection.responseCode}")
-            return connection.inputStream.use { it.readBytes().decodeToString() }
+            connection.inputStream.use { it.readBytes().decodeToString() }
+        }
+        thread(isDaemon = true, block = answer::run)
+        try {
+            return answer.get(limit, TimeUnit.MILLISECONDS)
+        } catch (e: ExecutionException) {
+            throw e.cause!!
+        } catch (_: TimeoutException) {
+            throw IOException("${connection.url.path} did not answer in time")
         } finally {
             connection.disconnect()
         }
@@ -202,6 +214,7 @@ class YouTube(private val connect: (URL) -> URLConnection = URL::openConnection)
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
 
         private const val TIMEOUT_MS = 10_000
+        private const val LIMIT_MS = 30_000L
         private const val SERVER_TIMEOUT_MS = 3_000
 
         // The search filter "Type: Video", a protobuf in Base64.

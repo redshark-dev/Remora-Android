@@ -9,7 +9,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -26,9 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -63,7 +59,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.Video
 import kotlin.math.pow
 import kotlinx.coroutines.CoroutineScope
@@ -73,17 +68,33 @@ val titleStyle = titleType.copy(dark.text)
 val buttonStyle = buttonType.copy(dark.text)
 
 @Composable
-fun VideoDetails(playback: Playback, video: Video?, list: LazyGridState, selection: Selection<Kept>, edges: PaddingValues, start: Dp, standing: () -> Float, describe: () -> Unit, channel: (Video) -> Unit) =
+fun VideoDetails(playback: Playback, video: Video?, list: LazyGridState, selection: Selection<Kept>, edges: PaddingValues, start: Dp, standing: () -> Float, describe: () -> Unit, channel: (Video) -> Unit) {
+    val request = playback.asking
+    val light = light(request)
+    val error = playback.aboutError
     Videos(list, dark, edges, start) {
-        wide("details", "details") { Details(playback, video, standing, describe, channel) }
-        if (video != null) items(playback.about?.related.orEmpty(), { it.id }, contentType = { "video" }) { LargeVideo(it, selection, dark, playback::open) }
+        wide("details", "details") { Details(playback, video, light, standing, describe, channel) }
+        entries(light, request != null, list, playback.about?.related.orEmpty(), { it.id }, "video", { index, row -> LargeShape(light, index, row, dark) }) { LargeVideo(it, selection, dark, playback::open) }
     }
+    if (request != null || error != null) Box(
+        Modifier.padding(bottom = edges.calculateBottomPadding()).underHead(list, edges.calculateTopPadding() + UNDER_ROW),
+        Alignment.Center,
+    ) {
+        if (error == null) Late(light, dark, playback::loadAbout)
+        else {
+            ShowAtTop(error)
+            Retry(bodyType.copy(dark.text), playback::loadAbout)
+        }
+    }
+}
 
 @Composable
-private fun Details(playback: Playback, video: Video?, standing: () -> Float, describe: () -> Unit, channel: (Video) -> Unit) =
+private fun Details(playback: Playback, video: Video?, light: Light, standing: () -> Float, describe: () -> Unit, channel: (Video) -> Unit) =
     // The 48 dp touch area of the buttons overlaps the one of the title where neither shows anything.
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy((-6).dp)) {
         val known = playback.queue.current?.kept()?.result()
+        val about = playback.about
+        val waits = playback.asking != null
         val title = remember { MutableInteractionSource() }
         val pressed by title.collectIsPressedAsState()
         val strength by animateFloatAsState(if (pressed) 0.55f else 1f)
@@ -97,33 +108,39 @@ private fun Details(playback: Playback, video: Video?, standing: () -> Float, de
             Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                BasicText(known?.title.orEmpty(), style = titleStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
-                // An empty text keeps the height of the line.
-                val facts = listOfNotNull(playback.about?.views ?: playback.views, playback.about?.age ?: known?.age)
-                Facts(facts.ifEmpty { listOf("") }, dark, Modifier.padding(top = 3.dp))
+                val name = known?.title.orEmpty()
+                key(playback.id) {
+                    Part(name.isNotEmpty() || !waits, waits, { Bar(light, titleType, dark, Modifier.fillMaxWidth(0.7f)) }) {
+                        BasicText(name, style = titleStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
+                    }
+                    val facts = listOfNotNull(about?.views ?: playback.views, about?.age ?: known?.age)
+                    Part(facts.size == 2 || !waits, waits, { Bar(light, metaType, dark, Modifier.padding(top = 3.dp).width(112.dp)) }) {
+                        // An empty text keeps the height of the line.
+                        Facts(facts.ifEmpty { listOf("") }, dark, Modifier.padding(top = 3.dp))
+                    }
+                }
             }
             Image(painterResource(R.drawable.ic_more), null, colorFilter = ColorFilter.tint(dark.secondary))
         }
-        if (video != null) Row(Modifier.widthIn(max = 480.dp).height(48.dp), Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.widthIn(max = 480.dp).height(48.dp), Arrangement.spacedBy(8.dp)) {
             Row(Modifier.weight(1f).pill(), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier
                         .weight(1f)
-                        .clickable(onClickLabel = stringResource(R.string.channel), role = Role.Button) { channel(video) }
+                        .clickable(video != null, stringResource(R.string.channel), Role.Button) { video?.let(channel) }
                         .height(48.dp)
                         .padding(start = 4.dp, end = 8.dp),
                     Arrangement.spacedBy(8.dp),
                     Alignment.CenterVertically,
                 ) {
-                    AsyncImage(playback.about?.avatar, null, Modifier.size(28.dp).clip(CircleShape).background(hairline))
-                    BasicText(video.author, style = buttonStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
+                    key(playback.id) { RoundedImage(playback.picture ?: about?.avatar, 14.dp, { hairline }, Modifier.size(28.dp)) }
+                    BasicText(video?.author ?: known?.channel.orEmpty(), style = buttonStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
                 }
                 Divider { hairline }
-                key(video.channel) { Subscribe(playback, video) }
+                key(playback.id) { Subscribe(playback, video) }
             }
-            val waiting = playback.about == null && playback.aboutError == null
             key(playback.id) {
-                Thumbs(playback.shelves, playback.about?.likes, playback.dislikes, waiting, onSheet, { raised }, { playback.listed?.tap(it) })
+                Thumbs(playback.shelves, about?.likes, playback.dislikes?.ifEmpty { null }, onSheet, { raised }, waits, playback.dislikes == null) { playback.listed?.tap(it) }
             }
             Save(playback)
         }
@@ -201,13 +218,13 @@ fun Modifier.saves(playback: Playback): Modifier {
     }
 }
 
-/** Nothing can be chosen while [chosen] is unknown. [waiting] holds a place for the numbers, so little moves once they arrive. */
+/** Nothing can be chosen while [chosen] is unknown. A number that is still awaited has its place. */
 @Composable
-fun Thumbs(chosen: Set<Shelf>?, likes: String?, dislikes: String?, waiting: Boolean, colours: Colours, fill: () -> Color, tap: (Shelf) -> Unit) =
+fun Thumbs(chosen: Set<Shelf>?, likes: String?, dislikes: String?, colours: Colours, fill: () -> Color, awaitsLikes: Boolean = false, awaitsDislikes: Boolean = false, tap: (Shelf) -> Unit) =
     Row(Modifier.pill(fill), verticalAlignment = Alignment.CenterVertically) {
-        Thumb(Shelf.Liked, chosen, tap, R.string.like, likes, waiting, colours, 12.dp, 8.dp)
+        Thumb(Shelf.Liked, chosen, tap, R.string.like, likes, awaitsLikes, colours, 12.dp, 8.dp)
         Divider { colours.chosen }
-        Thumb(Shelf.Disliked, chosen, tap, R.string.dislike, dislikes, waiting, colours, 8.dp, 12.dp)
+        Thumb(Shelf.Disliked, chosen, tap, R.string.dislike, dislikes, awaitsDislikes, colours, 8.dp, 12.dp)
     }
 
 /** The chosen thumb hops and fills, the other one steps back. Taken back, it sinks and drains. */
@@ -257,7 +274,10 @@ private fun Thumb(shelf: Shelf, chosen: Set<Shelf>?, tap: (Shelf) -> Unit, name:
                 },
             colorFilter = tint,
         )
-        if (count != null || waiting) BasicText(count.orEmpty(), Modifier.widthIn(min = if (count == null) 32.dp else 0.dp), buttonType.copy(colours.text), maxLines = 1)
+        val held = remember { waiting }
+        if (count != null || waiting) Box(Modifier.widthIn(min = if (held) 36.dp else 0.dp)) {
+            Part(count != null) { BasicText(count.orEmpty(), style = buttonType.copy(colours.text), maxLines = 1) }
+        }
     }
 }
 
@@ -276,13 +296,11 @@ private class ThumbMotion(private var on: Boolean, private val scope: CoroutineS
 }
 
 @Composable
-private fun Subscribe(playback: Playback, video: Video) {
-    val on = playback.subscribed(video.channel)
-    if (on == null) {
-        Box(Modifier.size(48.dp))
-        return
+private fun Subscribe(playback: Playback, video: Video?) = Box(Modifier.size(48.dp)) {
+    val on = video?.let { playback.subscribed(it.channel) }
+    Part(on != null) {
+        if (on != null) SubscribeButton(on, stringResource(if (on) R.string.subscribed else R.string.subscribe), dark) { playback.subscribe(video.channel, video.author, !on) }
     }
-    SubscribeButton(on, stringResource(if (on) R.string.subscribed else R.string.subscribe), dark) { playback.subscribe(video.channel, video.author, !on) }
 }
 
 /** A check while subscribed, otherwise a plus. Stands with its word on a [pill], if it has one. */

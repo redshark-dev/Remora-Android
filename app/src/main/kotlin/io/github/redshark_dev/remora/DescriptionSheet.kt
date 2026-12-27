@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -19,9 +18,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
@@ -34,13 +33,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -84,6 +83,8 @@ fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, openChannel
     SheetFrame(sheet, stringResource(R.string.description), bottom, modifier, { Actions(playback) }) { end ->
         BasicText(video.title, Modifier.padding(16.dp, 12.dp), titleStyle)
         val about = playback.about
+        val request = playback.asking
+        val light = light(request)
         val scope = rememberCoroutineScope()
         val browser = LocalUriHandler.current
         val openAddress = { address: String, name: String ->
@@ -93,54 +94,67 @@ fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, openChannel
         val lines = remember(about) { about?.let { lines(playback, video, it, openChannel, openAddress) }.orEmpty() }
         val logos = remember(about) { about?.description.orEmpty().mapNotNull { it.logo }.distinct().associateWith(::logo) }
         LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, end)) {
-            item {
-                Numbers(
-                    listOfNotNull(
-                        about?.likes?.let { it to stringResource(R.string.likes) },
-                        playback.dislikes?.let { it to stringResource(R.string.dislikes) },
-                        about?.views?.let { it.substringBefore(' ') to it.substringAfter(' ') },
-                        about?.age?.let { it.substringBeforeLast(' ') to it.substringAfterLast(' ') },
-                    ),
-                    onSheet,
-                    Modifier.padding(bottom = 16.dp),
-                )
-            }
-            val error = playback.aboutError
-            if (about == null && error != null) item {
-                ShowAtTop(error)
-                Box(Modifier.fillMaxWidth(), Alignment.Center) { Retry(bodyType.copy(dark.text), playback::loadAbout) }
-            }
-            items(lines) { Line(it, logos) }
-            item {
-                Row(
-                    Modifier.padding(top = 16.dp).clickable(role = Role.Button) { openChannel(video.channel, video.author) }.fillMaxWidth().background(raised, RoundedCornerShape(12.dp)).padding(12.dp),
-                    Arrangement.spacedBy(12.dp),
-                    Alignment.CenterVertically,
+            item { Numbers(playback, light) }
+            // Below the lines that come over it.
+            if (about == null || !light.over) item {
+                Box(
+                    Modifier.fillMaxWidth().layout { measurable, constraints ->
+                        val placed = measurable.measure(constraints)
+                        layout(placed.width, if (about == null) placed.height else 0) { placed.place(0, 0) }
+                    },
+                    Alignment.Center,
                 ) {
-                    AsyncImage(about?.avatar, null, Modifier.size(40.dp).clip(CircleShape).background(hairline))
-                    Column(Modifier.weight(1f)) {
-                        BasicText(video.author, style = buttonStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
-                        about?.subscribers?.let { BasicText(it, style = noteStyle) }
-                    }
-                    Icon(R.drawable.ic_forward, null, dark.secondary)
+                    Words(light, textType, onSheet, Modifier)
+                    val error = playback.aboutError
+                    if (error != null) {
+                        ShowAtTop(error)
+                        Retry(bodyType.copy(dark.text), playback::loadAbout)
+                    } else if (about == null) Late(light, dark, playback::loadAbout)
+                }
+            }
+            itemsIndexed(lines) { row, it -> Entering(light, row, {}) { Line(it, logos) } }
+            if (request == null) item {
+                Entering(light, lines.size, {}) {
+                    ChannelCard(video, about) { openChannel(video.channel, video.author) }
                 }
             }
         }
     }
 
+@Composable
+private fun ChannelCard(video: Video, about: About?, open: () -> Unit) = Row(
+    Modifier.padding(top = 16.dp).clickable(role = Role.Button, onClick = open).fillMaxWidth().background(raised, RoundedCornerShape(12.dp)).padding(12.dp),
+    Arrangement.spacedBy(12.dp),
+    Alignment.CenterVertically,
+) {
+    RoundedImage(about?.avatar, 20.dp, { hairline }, Modifier.size(40.dp))
+    Column(Modifier.weight(1f)) {
+        BasicText(video.author, style = buttonStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
+        about?.subscribers?.let { BasicText(it, style = noteStyle) }
+    }
+    Icon(R.drawable.ic_forward, null, dark.secondary)
+}
+
 fun compact(count: Long): String = CompactDecimalFormat.getInstance(Locale.ENGLISH, CompactDecimalFormat.CompactStyle.SHORT).format(count)
 
-private val apart = object : Arrangement.Horizontal by Arrangement.SpaceBetween {
-    override val spacing = 16.dp
+@Composable
+private fun Numbers(playback: Playback, light: Light) = Row(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+    val about = playback.about
+    val waits = playback.asking != null
+    Number(about?.likes, waits, R.string.likes, light)
+    Number(playback.dislikes?.ifEmpty { null }, playback.dislikes == null, R.string.dislikes, light)
+    Number(about?.views?.substringBefore(' '), waits, R.string.views, light)
+    Number(about?.age, waits, R.string.age, light)
 }
 
 @Composable
-fun Numbers(numbers: List<Pair<String, String>>, colours: Colours, modifier: Modifier) = FlowRow(modifier.fillMaxWidth(), apart, Arrangement.spacedBy(8.dp)) {
-    for ((number, unit) in numbers) Column(Modifier.semantics(mergeDescendants = true) {}) {
-        BasicText(number, style = buttonType.copy(colours.text))
-        BasicText(unit, style = metaType.copy(colours.secondary))
+private fun RowScope.Number(number: String?, waits: Boolean, unit: Int, light: Light) =
+    Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+        Part(!waits, waits, { Bar(light, buttonType, onSheet, Modifier.width(36.dp)) }, Alignment.TopCenter) {
+            BasicText(number ?: "–", style = buttonStyle, maxLines = 1)
+        }
+        BasicText(stringResource(unit), style = metaType.copy(dark.secondary), maxLines = 1)
     }
-}
 
 @Composable
 private fun Actions(playback: Playback) = Row {

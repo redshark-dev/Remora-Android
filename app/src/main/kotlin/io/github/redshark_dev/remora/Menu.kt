@@ -51,12 +51,12 @@ import androidx.compose.ui.window.PopupProperties
 fun <T> Menu(orders: List<T>, chosen: T?, label: (T) -> Int, style: TextStyle, colours: Colours, modifier: Modifier, atEnd: Boolean = false, choose: (T) -> Unit) = Box(modifier) {
     val menu = remember { MutableTransitionState(false) }
     Row(
-        Modifier.clickable(onClickLabel = stringResource(R.string.order), role = Role.DropdownList) { menu.targetState = true }.height(48.dp),
+        Modifier.clickable(orders.size > 1, stringResource(R.string.order), Role.DropdownList) { menu.targetState = true }.height(48.dp),
         Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
     ) {
         BasicText(chosen?.let { stringResource(label(it)) }.orEmpty(), style = style.copy(colours.text), maxLines = 1)
-        Icon(R.drawable.ic_more, null, colours.text)
+        Part(orders.size > 1) { Icon(R.drawable.ic_more, null, colours.text) }
     }
     if (!menu.currentState && !menu.targetState) return@Box
     Card(menu, if (atEnd) Alignment.TopEnd else Alignment.TopStart, 48.dp, colours.fill) {

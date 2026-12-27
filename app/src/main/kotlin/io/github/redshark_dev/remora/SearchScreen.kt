@@ -43,7 +43,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -340,11 +339,15 @@ fun LoadAhead(feed: Feed<*>, list: LazyGridState, ahead: Int = 10, shown: () -> 
 @Composable
 private fun Results(results: Feed<SearchResult>, list: LazyGridState, selection: Selection<Kept>, colours: Colours, edges: PaddingValues, open: (SearchResult) -> Unit) {
     LoadAhead(results, list)
-    if (results.items.isEmpty()) Rest(results, Missing.Results, colours, Modifier.fillMaxSize().padding(edges))
-    else Videos(list, colours, edges) {
-        items(results.items, { it.id }, contentType = { "video" }) { LargeVideo(it, selection, colours, open) }
-        item(span = { GridItemSpan(maxLineSpan) }, contentType = "rest") { Rest(results, Missing.Results, colours, Modifier.fillMaxWidth()) }
+    if (results.rest == null) return
+    val request = results.request
+    val light = light(request)
+    val none = results.items.isEmpty()
+    Videos(list, colours, edges) {
+        entries(light, request != null, list, results.items, { it.id }, "video", { index, row -> LargeShape(light, index, row, colours) }) { LargeVideo(it, selection, colours, open) }
+        if (!none) wide("rest") { Rest(results, light, Missing.Results, colours, Modifier.fillMaxWidth()) }
     }
+    if (none) Rest(results, light, Missing.Results, colours, Modifier.fillMaxSize().padding(edges))
 }
 
 /** Fades out what runs up to the top edge. */
@@ -397,7 +400,7 @@ enum class Missing(@param:DrawableRes val icon: Int, @param:StringRes val text: 
 }
 
 @Composable
-fun Rest(feed: Feed<*>, missing: Missing, colours: Colours, modifier: Modifier, none: Boolean = feed.items.isEmpty()) {
+fun Rest(feed: Feed<*>, light: Light, missing: Missing, colours: Colours, modifier: Modifier, none: Boolean = feed.items.isEmpty()) {
     val rest = feed.rest
     val style = bodyType.copy(colours.secondary)
     Box(modifier, Alignment.Center) {
@@ -405,9 +408,10 @@ fun Rest(feed: Feed<*>, missing: Missing, colours: Colours, modifier: Modifier, 
             rest is Feed.Rest.Failed -> {
                 val reason = stringResource(rest.reason)
                 ShowAtTop(remember(rest) { Message(reason) })
-                Retry(style, rest.retry)
+                Retry(style.copy(colours.text), rest.retry)
             }
-            rest == Feed.Rest.Loading -> BasicText(stringResource(R.string.loading), Modifier.padding(16.dp), style)
+            rest is Feed.Rest.Loading && feed.request != null -> Late(light, colours, rest.retry)
+            rest is Feed.Rest.Loading -> BasicText(stringResource(R.string.loading), Modifier.padding(16.dp), style)
             rest == Feed.Rest.End && none -> Empty(missing.icon, missing.text, colours, Modifier.padding(16.dp))
         }
     }

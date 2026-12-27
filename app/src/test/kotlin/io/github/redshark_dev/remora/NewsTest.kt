@@ -9,6 +9,8 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,7 +59,7 @@ class NewsTest {
         }
         news.refresh()
         runBlocking { stored.replaced.first { "c" in it } }
-        assertEquals(true, news.loading)
+        assertNotNull(news.loading)
         release.countDown()
         finish()
         assertEquals(setOf("a", "b"), news.failed)
@@ -70,6 +72,28 @@ class NewsTest {
         assertEquals(emptySet(), news.failed)
         assertEquals(setOf("videos.xml?channel_id=a", "videos.xml?channel_id=b", "browse?prettyPrint=false"), requests)
         assertEquals(listOf<String?>(null), stored.newVideos("a").map { it.length })
+    }
+
+    @Test
+    fun `starting over does not wait for what hangs`() {
+        val hanging = CountDownLatch(3)
+        val release = CountDownLatch(1)
+        answer = {
+            hanging.countDown()
+            release.await()
+            throw IOException()
+        }
+        news.refresh()
+        hanging.await()
+        val first = news.loading
+        answer = { if ("channel_id" in it) feed("x") else lengths("x" to "1:00") }
+        news.startOver()
+        assertNotEquals(first, news.loading)
+        finish()
+        assertEquals(null, news.loading)
+        assertEquals(setOf("a", "b", "c"), stored.replaced.value.keys)
+        assertEquals(emptySet(), news.failed)
+        release.countDown()
     }
 
     @Test

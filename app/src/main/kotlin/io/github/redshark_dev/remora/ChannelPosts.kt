@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -12,7 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -23,11 +24,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -42,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.Passage
 import io.github.redshark_dev.remora.youtube.Post
 import io.github.redshark_dev.remora.youtube.SearchResult
@@ -55,23 +54,41 @@ fun Posts(channel: OpenChannel, selection: Selection<Kept>, colours: Colours, en
     val list = channel.list(Category.Posts)
     val posts = channel.foundPosts
     LoadAhead(channel.posts, list, ahead = 3) { channel.foundPosts.size }
-    FeedRows(channel.posts, list, colours, end, Missing.Posts.unless(channel.searched(Category.Posts)), posts.isEmpty()) {
-        items(posts, { it.id }, contentType = { "post" }) { Card(it, channel.name, channel.tapped[it.id] ?: PostTap(it.id), selection, colours, channel::tap, open) }
+    val request = channel.posts.request
+    val light = light(request)
+    // Read only once, or the page would compose again for each frame of a pull.
+    val card = remember(colours) { Snapshot.withoutReadObservation { Colours(colours.fill, colours.inset, colours.chosen, colours.text, colours.secondary, colours.chosen) } }
+    FeedRows(channel.posts, light, list, colours, end, Missing.Posts.unless(channel.searched(Category.Posts)), posts.isEmpty()) {
+        entries(light, request != null, list, posts, { it.id }, "post", { _, row -> CardShape(light, row, colours, card) }) { Card(it, channel.name, channel.tapped[it.id] ?: PostTap(it.id), selection, colours, channel::tap, open) }
     }
 }
 
 @Composable
-private fun Card(post: Post, author: String, tapped: PostTap, selection: Selection<Kept>, colours: Colours, tap: (PostTap) -> Unit, open: (SearchResult) -> Unit) = Column(
-    Modifier.fillMaxWidth().ground(RoundedCornerShape(12.dp)) { colours.fill }.padding(16.dp, 12.dp, 16.dp, 8.dp),
-    Arrangement.spacedBy(8.dp),
-) {
+private fun Card(post: Post, author: String, tapped: PostTap, selection: Selection<Kept>, colours: Colours, tap: (PostTap) -> Unit, open: (SearchResult) -> Unit) = Card(colours) {
     if (post.text.isNotEmpty()) Words(post.text, colours, open)
     if (post.images.isNotEmpty()) Images(post.images, colours)
     post.video?.let { SmallVideo(it, author, selection, colours) { open(it.copy(channel = it.channel ?: author)) } }
     if (post.choices.isNotEmpty()) Choices(post, tapped.choice, colours, open) { tap(tapped.copy(choice = it)) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Thumbs(setOfNotNull(tapped.thumb), post.likes, null, false, colours, { colours.inset }) { tap(tapped.copy(thumb = it.takeIf { it != tapped.thumb })) }
+        Thumbs(setOfNotNull(tapped.thumb), post.likes, null, colours, { colours.inset }) { tap(tapped.copy(thumb = it.takeIf { it != tapped.thumb })) }
         BasicText(post.age.orEmpty(), Modifier.weight(1f), metaType.copy(colours.secondary, textAlign = TextAlign.End), maxLines = 1)
+    }
+}
+
+@Composable
+private inline fun Card(colours: Colours, content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxWidth().ground(RoundedCornerShape(12.dp)) { colours.fill }.padding(16.dp, 12.dp, 16.dp, 8.dp),
+    Arrangement.spacedBy(8.dp),
+    content = content,
+)
+
+@Composable
+private fun CardShape(light: Light, row: Int, colours: Colours, card: Colours) = Card(colours) {
+    Column { for (width in listOf(0.96f, 0.88f, 0.4f)) Bar(light, textType, card, Modifier.fillMaxWidth(width), row) }
+    Row(Modifier.height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.size(128.dp, 36.dp).shape(light, card, 18.dp, row))
+        Spacer(Modifier.weight(1f))
+        Bar(light, metaType, card, Modifier.width(64.dp), row)
     }
 }
 
@@ -128,7 +145,7 @@ private fun Images(images: List<String>, colours: Colours) {
         Arrangement.spacedBy(4.dp),
     ) {
         for (row in images.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (image in row) AsyncImage(image, null, Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(8.dp)).ground { colours.chosen }, contentScale = ContentScale.Crop)
+            for (image in row) RoundedImage(image, 8.dp, { colours.chosen }, Modifier.weight(1f).aspectRatio(1f))
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }

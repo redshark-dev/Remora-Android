@@ -31,8 +31,8 @@
     <string name="chapters">Chapters</string>
     <string name="close">Close</string>
     <string name="share">Share</string>
-    <string name="likes">likes</string>
-    <string name="dislikes">dislikes</string>
+    <string name="likes">Likes</string>
+    <string name="dislikes">Dislikes</string>
     <string name="like">Like</string>
     <string name="dislike">Dislike</string>
     <string name="save">Save</string>
@@ -61,6 +61,7 @@
     <string name="playlists">Playlists</string>
     <string name="podcasts">Podcasts</string>
     <string name="views">Views</string>
+    <string name="age">Age</string>
     <string name="joined">Joined</string>
     <string name="country">Country</string>
     <string name="posts">Posts</string>

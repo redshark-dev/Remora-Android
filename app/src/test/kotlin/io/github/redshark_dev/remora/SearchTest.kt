@@ -64,6 +64,24 @@ class SearchTest {
     }
 
     @Test
+    fun `shapes stand from the search until videos, nothing or an error came, and anew for each try`() {
+        val waited = mutableListOf<Any?>()
+        for (outcome in listOf({ page() }, { throw IOException() }, { page("a", next = "2") })) {
+            val release = CountDownLatch(1)
+            answer = {
+                release.await()
+                outcome()
+            }
+            search.search("q")
+            waited += search.results.request
+            release.countDown()
+            finish()
+            assertEquals(null, search.results.request)
+        }
+        assertEquals(3, waited.filterNotNull().distinct().size)
+    }
+
+    @Test
     fun `a failed page is loaded again and adds only new videos`() {
         answer = { page("a", "b", next = "2") }
         search.search("q")
