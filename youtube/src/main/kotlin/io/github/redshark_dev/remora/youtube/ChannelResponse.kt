@@ -38,7 +38,7 @@ private const val VIDEO =
         "thumbnailViewModel.thumbnailViewModel.image.sources),$LOCKUP)"
 
 internal const val FOUND =
-    "videoRenderer(videoId,title.runs.text,publishedTimeText.simpleText,thumbnail.thumbnails," +
+    "videoRenderer(videoId,title.runs.text,shortViewCountText(simpleText,runs.text),publishedTimeText.simpleText,thumbnail.thumbnails," +
         "badges.metadataBadgeRenderer.label,thumbnailOverlays.thumbnailOverlayTimeStatusRenderer(style,text))"
 
 /** Without it the answer is about 15 times as large. */
@@ -143,13 +143,16 @@ private fun videosIn(answer: JsonElement, named: Boolean = false): Batch<SearchR
     val list = JsonObject(answer.jsonObject - "header")
     val videos = list.all("lockupViewModel").mapNotNull { video ->
         if (video.all("badgeViewModel").any { it.text("badgeText")?.startsWith("Members") == true }) return@mapNotNull null
-        val rows = (video.find("contentMetadataViewModel")?.get("metadataRows") as? JsonArray).orEmpty().mapNotNull { it.find("text") }
+        val rows = (video.find("contentMetadataViewModel")?.get("metadataRows") as? JsonArray).orEmpty()
+            .map { row -> row.all("text").mapNotNull { it.text("content") }.toList() }.filter { it.isNotEmpty() }
+        val (views, times) = rows.lastOrNull().orEmpty().partition(::countsViews)
         SearchResult(
             video.text("contentId") ?: return@mapNotNull null,
             video.find("title")?.text("content") ?: return@mapNotNull null,
-            if (named) rows.takeIf { it.size > 1 }?.first()?.text("content") else null,
-            video.all("text").lastOrNull()?.text("content")?.removePrefix("Streamed "),
-            video.find("thumbnailBadgeViewModel")?.text("text"),
+            if (named) rows.takeIf { it.size > 1 }?.first()?.first() else null,
+            views.firstOrNull(),
+            times.lastOrNull()?.let(::ageOf),
+            video.find("thumbnailBadgeViewModel")?.text("text")?.let(::lengthOf),
             video.image,
         )
     }
@@ -157,6 +160,7 @@ private fun videosIn(answer: JsonElement, named: Boolean = false): Batch<SearchR
         SearchResult(
             short.find("reelWatchEndpoint")?.text("videoId") ?: return@mapNotNull null,
             short.find("primaryText")?.text("content") ?: return@mapNotNull null,
+            null,
             null,
             null,
             null,
@@ -175,8 +179,9 @@ internal fun videoIn(video: JsonObject): SearchResult? {
         video.text("videoId") ?: return null,
         video.words("title") ?: return null,
         null,
-        video.words("publishedTimeText")?.removePrefix("Streamed "),
-        time?.words("text"),
+        video.words("shortViewCountText"),
+        video.words("publishedTimeText")?.let(::ageOf),
+        time?.words("text")?.let(::lengthOf),
         video["thumbnail"]?.let { json.decodeFromJsonElement<Thumbnails>(it) }?.largest,
     )
 }

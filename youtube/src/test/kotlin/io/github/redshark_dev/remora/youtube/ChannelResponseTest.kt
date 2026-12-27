@@ -38,7 +38,7 @@ class ChannelResponseTest {
         assertEquals("17.3M subscribers", page.subscribers)
         assertEquals(listOf("The start of the text", "info"), listOf(page.line, page.info))
         val video = page.videos.items.single()
-        assertEquals(listOf("a", "Title a", "8 days ago", "13:47", "small"), listOf(video.id, video.title, video.age, video.length, video.thumbnail))
+        assertEquals(listOf("a", "Title a", "83K views", "8 days", "13:47", "small"), listOf(video.id, video.title, video.views, video.age, video.length, video.thumbnail))
         assertEquals("next", page.videos.next)
     }
 
@@ -64,12 +64,12 @@ class ChannelResponseTest {
     @Test
     fun `reads the page that follows and the start of another order`() {
         val following = channelVideosIn("""{"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[${video("c", "LIVE", "4.6K watching")}]}}]}""")
-        assertEquals(listOf("c", "4.6K watching", "LIVE", null), following.items.single().let { listOf(it.id, it.age, it.length, following.next) })
+        assertEquals(listOf("c", "4.6K watching", null, "Live", null), following.items.single().let { listOf(it.id, it.views, it.age, it.length, following.next) })
         val other = channelVideosIn(
             """{"onResponseReceivedActions":[{"reloadContinuationItemsCommand":{"continuationItems":[{}]}},
                 {"reloadContinuationItemsCommand":{"continuationItems":[${video("d", "54:42", "84K views", "Streamed 1 month ago")},${more("2")}]}}]}""",
         )
-        assertEquals(listOf("d", "1 month ago", "2"), other.items.single().let { listOf(it.id, it.age, other.next) })
+        assertEquals(listOf("d", "1 month", "2"), other.items.single().let { listOf(it.id, it.age, other.next) })
     }
 
     @Test
@@ -89,14 +89,14 @@ class ChannelResponseTest {
     fun `finds the videos in a search but no Shorts and none for members`() {
         fun found(id: String, style: String = "DEFAULT", badge: String = "CC") =
             """{"itemSectionRenderer":{"contents":[{"videoRenderer":{"videoId":"$id","title":{"runs":[{"text":"A "},{"text":"title"}]},
-                "publishedTimeText":{"simpleText":"Streamed 2 years ago"},"thumbnail":{"thumbnails":[{"url":"small","width":168},{"url":"large","width":336}]},
+                "publishedTimeText":{"simpleText":"Streamed 2 years ago"},"shortViewCountText":{"simpleText":"8.1K views"},"thumbnail":{"thumbnails":[{"url":"small","width":168},{"url":"large","width":336}]},
                 "badges":[{"metadataBadgeRenderer":{"label":"$badge"}}],
                 "thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"style":"$style","text":{"simpleText":"9:06"}}},{}]}}]}}"""
         fun page(items: String) = channelVideosIn(
             """{"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{},{"expandableTabRenderer":{"content":{"sectionListRenderer":{"contents":[$items]}}}}]}}}""",
         )
         val page = page("${found("a")},${found("b", "SHORTS")},${found("c", badge = "Members only")},${more("next")}")
-        assertEquals(listOf("a", "A title", "2 years ago", "9:06", "large"), page.items.single().let { listOf(it.id, it.title, it.age, it.length, it.thumbnail) })
+        assertEquals(listOf("a", "A title", "8.1K views", "2 years", "9:06", "large"), page.items.single().let { listOf(it.id, it.title, it.views, it.age, it.length, it.thumbnail) })
         assertEquals("next", page.next)
         assertEquals(listOf(emptyList<Any>(), null), page("""{"itemSectionRenderer":{"contents":[{}]}}""").let { listOf(it.items, it.next) })
     }
@@ -127,7 +127,7 @@ class ChannelResponseTest {
             """{"contents":[${video("a", "1:00", "3K views", "2 years ago", channel = "Name")},{"continuationItemViewModel":{"continuationCommand":
                 {"innertubeCommand":{"continuationCommand":{"token":"next"}}}}}]}"""
         val page = playlistVideosIn(answer)
-        assertEquals(listOf("a", "Name", "2 years ago", "next"), page.items.single().let { listOf(it.id, it.channel, it.age, page.next) })
+        assertEquals(listOf("a", "Name", "3K views", "2 years", "next"), page.items.single().let { listOf(it.id, it.channel, it.views, it.age, page.next) })
         fun ownerIn(by: String) = playlistPageIn("""{"sidebar":{"playlistSidebarRenderer":{"items":[{},{"playlistSidebarSecondaryInfoRenderer":{"videoOwner":{"videoOwnerRenderer":$by}}}]}},${answer.drop(1)}""")
         val owned = ownerIn(
             """{"thumbnail":{"thumbnails":[{"url":"https://yt3/x=s48-c","width":48},{"url":"https://yt3/x=s176-c","width":176}]},
@@ -157,7 +157,7 @@ class ChannelResponseTest {
                 ${post("video", """"videoRenderer":{"videoId":"v","title":{"runs":[{"text":"A video"}]}}""")},${more("next")}]}}]}""",
         )
         val (image, images, quiz, video) = page.items
-        assertEquals(listOf("image", "1 day ago", "1.4K", listOf("one")), listOf(image.id, image.age, image.likes, image.images))
+        assertEquals(listOf("image", "1 day", "1.4K", listOf("one")), listOf(image.id, image.age, image.likes, image.images))
         assertEquals(
             listOf(listOf("See ", null), listOf("youtu.be/a", "a"), listOf("shop", "https://shop.example"), listOf("@name", "UCname"), listOf("#tag", null)),
             image.text.map { listOf(it.text, it.video ?: it.url ?: it.channel) },
