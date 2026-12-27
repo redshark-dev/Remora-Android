@@ -197,7 +197,7 @@ fun ChannelPage(
                     InnerPage(details, colours) { Info(channel, text, colours, bottom + 16.dp) }
                     // It floats only on the full page, and before that it scrolls away.
                     val passes = Modifier.graphicsLayer { translationY = if (sheet.beside) 0f else (sheet.full - 1) * fold.passed }
-                    Head(channel, subscribed, subscribe, scrolled, colours, passes.then(pull), details::show)
+                    Head(channel, subscribed, subscribe, scrolled, colours, passes.then(pull), details)
                 }
             }
         }
@@ -266,12 +266,12 @@ private fun Banner(channel: OpenChannel, sheet: Sheet, fold: Fold, colours: Colo
 
 /** Belongs to every page of the channel, so what it shows runs behind it. */
 @Composable
-private fun Head(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean) -> Unit, scrolled: Boolean, colours: Colours, modifier: Modifier, details: () -> Unit) =
+private fun Head(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean) -> Unit, scrolled: Boolean, colours: Colours, modifier: Modifier, details: Sheet) =
     Floating(scrolled, colours, modifier) { floating ->
         Row(
             Modifier
                 .weight(1f)
-                .clickable(channel.hasInfo, stringResource(R.string.description), Role.Button, onClick = details)
+                .clickable(channel.hasInfo, stringResource(if (details.open) R.string.close else R.string.description), Role.Button) { if (details.open) details.close() else details.show() }
                 .shrinks(floating) { 4.dp * it },
             Arrangement.spacedBy(12.dp),
             Alignment.CenterVertically,
