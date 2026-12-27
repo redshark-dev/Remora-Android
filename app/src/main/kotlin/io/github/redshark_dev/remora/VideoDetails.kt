@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -74,37 +73,43 @@ val titleStyle = titleType.copy(dark.text)
 val buttonStyle = buttonType.copy(dark.text)
 
 @Composable
-fun VideoDetails(playback: Playback, video: Video, list: LazyGridState, selection: Selection<Kept>, end: Dp, describe: () -> Unit, channel: () -> Unit) =
+fun VideoDetails(playback: Playback, video: Video?, list: LazyGridState, selection: Selection<Kept>, end: Dp, describe: () -> Unit, channel: (Video) -> Unit) =
     Videos(list, dark, PaddingValues(bottom = end), 0.dp) {
         wide("details", "details") { Details(playback, video, describe, channel) }
-        items(playback.about?.related.orEmpty(), { it.id }, contentType = { "video" }) { LargeVideo(it, selection, dark, playback::open) }
+        if (video != null) items(playback.about?.related.orEmpty(), { it.id }, contentType = { "video" }) { LargeVideo(it, selection, dark, playback::open) }
     }
 
 @Composable
-private fun Details(playback: Playback, video: Video, describe: () -> Unit, channel: () -> Unit) =
-    // Both touch areas are 48 dp high and overlap where neither shows anything.
-    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy((-10).dp)) {
+private fun Details(playback: Playback, video: Video?, describe: () -> Unit, channel: (Video) -> Unit) =
+    // The 48 dp touch area of the buttons overlaps the one of the title where neither shows anything.
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy((-6).dp)) {
+        val known = playback.queue.current?.kept()?.result()
         val title = remember { MutableInteractionSource() }
         val pressed by title.collectIsPressedAsState()
         val strength by animateFloatAsState(if (pressed) 0.55f else 1f)
         val description = stringResource(R.string.description)
         Row(
             Modifier
-                .clickable(title, LocalIndication.current, onClickLabel = description, role = Role.Button, onClick = describe)
+                .clickable(title, LocalIndication.current, video != null, onClickLabel = description, role = Role.Button, onClick = describe)
                 .graphicsLayer { alpha = strength }
-                .heightIn(48.dp),
+                .padding(vertical = 12.dp),
             Arrangement.spacedBy(12.dp),
             Alignment.CenterVertically,
         ) {
-            BasicText(video.title, Modifier.weight(1f), titleStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
+            Column(Modifier.weight(1f)) {
+                BasicText(known?.title.orEmpty(), style = titleStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
+                // An empty text keeps the height of the line.
+                val facts = listOfNotNull(playback.about?.views ?: playback.views, playback.about?.age ?: known?.age)
+                Facts(facts.ifEmpty { listOf("") }, dark, Modifier.padding(top = 3.dp))
+            }
             Image(painterResource(R.drawable.ic_more), null, colorFilter = ColorFilter.tint(dark.secondary))
         }
-        Row(Modifier.widthIn(max = 480.dp).height(48.dp), Arrangement.spacedBy(8.dp)) {
+        if (video != null) Row(Modifier.widthIn(max = 480.dp).height(48.dp), Arrangement.spacedBy(8.dp)) {
             Row(Modifier.weight(1f).pill(), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier
                         .weight(1f)
-                        .clickable(onClickLabel = stringResource(R.string.channel), role = Role.Button, onClick = channel)
+                        .clickable(onClickLabel = stringResource(R.string.channel), role = Role.Button) { channel(video) }
                         .height(48.dp)
                         .padding(start = 4.dp, end = 8.dp),
                     Arrangement.spacedBy(8.dp),

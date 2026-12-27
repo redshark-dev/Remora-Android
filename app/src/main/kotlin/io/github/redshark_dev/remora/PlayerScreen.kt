@@ -225,7 +225,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         LaunchedEffect(ratio, window, playback.mini) { fullscreen.orient(playback.mini) }
         val full = fit(Size(window.width.toFloat(), window.height.toFloat()), ratio)
         val inline = remember(upright, ratio, top, bottom) {
-            val beneath = with(density) { (96.dp + 16.dp + BAR).toPx() }
+            val beneath = with(density) { (120.dp + 16.dp + BAR).toPx() }
             val room = Size(upright.width.toFloat(), upright.height - top - beneath - bottom)
             val fitted = fit(room, ratio)
             Rect(Offset(fitted.left, top), fitted.size)
@@ -389,9 +389,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     .then(below)
                     .nestedScroll(remember(mini, density) { Shrinks(mini, density.density) }),
             ) {
-                playback.video?.let {
-                    VideoDetails(playback, it, list, related, edge + underBar(), { sheet.show(Page.Description) }) { openChannel(it.channel, it.author) }
-                }
+                VideoDetails(playback, playback.video, list, related, edge + underBar(), { sheet.show(Page.Description) }) { openChannel(it.channel, it.author) }
             }
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(below)) {
                 if (related.active) Bar(dark, R.drawable.ic_close, R.string.close, related::end, Modifier.padding(bottom = edge)) { Selecting(related, related.actions(), dark) {} }

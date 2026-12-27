@@ -57,8 +57,19 @@ class AboutResponseTest {
         val nothing = aboutIn(answer("", ""))
         assertEquals(listOf(null, null, null, null, null), numbers(nothing))
         assertEquals(emptyList(), nothing.description)
-        val live = aboutIn(answer(""""dateText":{"simpleText":"Started streaming 3 hours ago"},"videoActions":${likes("Like")}""", ""))
-        assertEquals(listOf(null, null, null, null, "3 hours"), numbers(live))
+        fun live(count: String, since: String) = aboutIn(
+            answer(
+                """"viewCount":{"videoViewCountRenderer":{"viewCount":{"runs":[{"text":"$count"},{"text":" watching now"}]}}},
+                "dateText":{"simpleText":"Started streaming $since"},"videoActions":${likes("Like")}""",
+                "",
+            ),
+        )
+        assertEquals(listOf(null, null, null, "5.7K watching", "3 hours"), numbers(live("5,712", "3 hours ago")))
+        assertEquals("Dec 25, 2026", live("370", "on Dec 25, 2026").age)
+        assertEquals(
+            listOf("370 watching", "2K watching", "23K watching", "1.2M watching"),
+            listOf("370", "2,041", "23,724", "1,234,567").map { live(it, "3 hours ago").views },
+        )
         val billions = aboutIn(answer(""""viewCount":{"videoViewCountRenderer":{"extraShortViewCount":{"simpleText":"6.1B"}}}""", ""))
         assertEquals("6.1B views", billions.views)
     }

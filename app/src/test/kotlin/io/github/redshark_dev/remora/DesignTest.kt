@@ -15,7 +15,7 @@ class DesignTest {
         val inVideos = scale + setOf("3", "6", "10")
         assertEquals(
             emptyList(),
-            arguments("padding", "PaddingValues", "spacedBy").filter { (place, value) -> value !in if (place.startsWith("VideoEntry.kt")) inVideos else scale },
+            arguments("padding", "PaddingValues", "spacedBy").filter { (place, value) -> value !in if (place.startsWith("Video")) inVideos else scale },
         )
     }
 

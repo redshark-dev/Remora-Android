@@ -79,6 +79,10 @@ class Playback(private val app: Remora) : Player.Listener {
         private set
     var about by mutableStateOf<About?>(null)
         private set
+
+    /** What the list told that the video was opened from. */
+    var views by mutableStateOf<String?>(null)
+        private set
     var aboutError by mutableStateOf<Message?>(null)
         private set
 
@@ -214,20 +218,25 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     /** Plays 1 video, the queue goes on after it. */
-    fun open(id: String) {
+    fun open(video: SearchResult) {
         mini = false
-        if (id != this.id) return play(queue.playOne(Kept(id, "", "", "", 0, null, 0), now()))
+        if (video.id != id) {
+            play(queue.playOne(video.kept(null), now()))
+            views = video.views
+            return
+        }
         if (error != null) return retry()
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
         player.playWhenReady = true
     }
 
-    /** Plays a list from its first video. What [rest] still has to load is added as it comes. */
-    fun play(list: List<Kept>, rest: Feed<SearchResult>? = null) {
+    /** Plays a list from its first video, seen [views] times. What [rest] still has to load is added as it comes. */
+    fun play(list: List<Kept>, rest: Feed<SearchResult>? = null, views: String? = null) {
         if (list.isEmpty()) return
         filling?.cancel()
         mini = false
         play(queue.play(list, now()))
+        this.views = views
         if (rest == null || rest.rest == Feed.Rest.End) return
         val known = rest.items.size
         filling = scope.launch {
@@ -355,6 +364,7 @@ class Playback(private val app: Remora) : Player.Listener {
         standing = false
         video = null
         about = null
+        views = null
         aboutError = null
         dislikes = null
         listed?.forget()

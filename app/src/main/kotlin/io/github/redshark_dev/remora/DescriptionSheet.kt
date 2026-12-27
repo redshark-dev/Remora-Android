@@ -215,7 +215,7 @@ private fun lines(
         for (passage in about.description) {
             val name = passage.text.substringAfterLast('/').removePrefix("@")
             val link = passage.url?.let { address -> LinkAnnotation.Url(address, linkStyles, if (mayLeadToChannel(address)) { _ -> openAddress(address, name) } else null) }
-                ?: passage.video?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> playback.open(it) } }
+                ?: passage.video?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> playback.open(linked(it)) } }
                 ?: passage.channel?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> openChannel(it, name) } }
                 ?: passage.second?.takeIf { it < video.seconds }?.let { LinkAnnotation.Clickable(passage.text, linkStyles) { _ -> playback.player.seekTo(it * 1_000L) } }
             if (link == null) append(passage.text)

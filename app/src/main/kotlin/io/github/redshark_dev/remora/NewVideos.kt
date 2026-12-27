@@ -48,7 +48,7 @@ private val GAP = 56.dp
 val LazyGridState.scrolled get() = firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0
 
 @Composable
-fun NewVideos(news: News, videos: MutableState<List<SearchResult>?>, channels: Channels, selection: Selection<Kept>, colours: Colours, edges: PaddingValues, overview: () -> Unit, open: (String) -> Unit) {
+fun NewVideos(news: News, videos: MutableState<List<SearchResult>?>, channels: Channels, selection: Selection<Kept>, colours: Colours, edges: PaddingValues, overview: () -> Unit, open: (SearchResult) -> Unit) {
     val list = news.list
     LaunchedEffect(news) {
         news.refresh()

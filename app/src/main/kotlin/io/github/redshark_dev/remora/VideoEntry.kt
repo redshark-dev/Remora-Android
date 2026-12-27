@@ -43,20 +43,21 @@ val LARGE_GAP = 16.dp
 val SMALL_GAP = 14.dp
 
 @Composable
-fun LargeVideo(video: SearchResult, selection: Selection<Kept>, colours: Colours, open: (String) -> Unit) = SwipeableVideo(
+fun LargeVideo(video: SearchResult, selection: Selection<Kept>, colours: Colours, open: (SearchResult) -> Unit) = SwipeableVideo(
     video.id,
     selection,
     colours,
-    { open(video.id) },
+    { open(video) },
     video = { video.kept(null) },
 ) { picture ->
     Column {
         Thumbnail(video, 8.dp, colours, picture)
         BasicText(video.title, Modifier.padding(top = 10.dp), titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
-        if (video.channel != null || video.views != null || video.age != null) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        val facts = listOfNotNull(video.views, video.age)
+        if (video.channel != null || facts.isNotEmpty()) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             video.picture?.let { RoundedImage(it, 12.dp, colours, Modifier.padding(end = 8.dp).size(24.dp)) }
             BasicText(video.channel.orEmpty(), Modifier.weight(1f), metaType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
-            Facts(video, colours, Modifier.padding(start = 12.dp))
+            Facts(facts, colours, Modifier.padding(start = 12.dp))
         }
     }
 }
@@ -83,14 +84,13 @@ fun SmallRow(video: SearchResult, colours: Colours, gone: Boolean, picture: Modi
             BasicText(video.title, style = smallTitleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 2)
             val below = Modifier.padding(top = 3.dp)
             video.channel?.let { BasicText(it, below, metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1) }
-            Facts(video, colours, if (video.channel == null) below else Modifier)
+            Facts(listOfNotNull(video.views, video.age), colours, if (video.channel == null) below else Modifier)
         }
         handle()
     }
 
 @Composable
-private fun Facts(video: SearchResult, colours: Colours, modifier: Modifier) {
-    val facts = listOfNotNull(video.views, video.age)
+fun Facts(facts: List<String>, colours: Colours, modifier: Modifier) {
     if (facts.isNotEmpty()) Row(modifier, Arrangement.spacedBy(12.dp)) {
         for (fact in facts) BasicText(fact, style = metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
     }

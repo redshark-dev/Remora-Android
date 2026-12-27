@@ -104,6 +104,6 @@ class MainActivity : ComponentActivity() {
 
     private fun open(intent: Intent) {
         val link = intent.dataString ?: intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
-        videoId(link)?.let(playback::open)
+        videoId(link)?.let { playback.open(linked(it)) }
     }
 }

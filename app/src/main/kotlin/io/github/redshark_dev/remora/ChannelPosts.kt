@@ -45,11 +45,12 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.Passage
 import io.github.redshark_dev.remora.youtube.Post
+import io.github.redshark_dev.remora.youtube.SearchResult
 
 private const val LINES = 4
 
 @Composable
-fun Posts(channel: OpenChannel, selection: Selection<Kept>, colours: Colours, end: Dp, open: (String) -> Unit) {
+fun Posts(channel: OpenChannel, selection: Selection<Kept>, colours: Colours, end: Dp, open: (SearchResult) -> Unit) {
     LaunchedEffect(channel) { channel.loadPosts() }
     val list = channel.list(Category.Posts)
     val posts = channel.foundPosts
@@ -60,13 +61,13 @@ fun Posts(channel: OpenChannel, selection: Selection<Kept>, colours: Colours, en
 }
 
 @Composable
-private fun Card(post: Post, author: String, tapped: PostTap, selection: Selection<Kept>, colours: Colours, tap: (PostTap) -> Unit, open: (String) -> Unit) = Column(
+private fun Card(post: Post, author: String, tapped: PostTap, selection: Selection<Kept>, colours: Colours, tap: (PostTap) -> Unit, open: (SearchResult) -> Unit) = Column(
     Modifier.fillMaxWidth().ground(RoundedCornerShape(12.dp)) { colours.fill }.padding(16.dp, 12.dp, 16.dp, 8.dp),
     Arrangement.spacedBy(8.dp),
 ) {
     if (post.text.isNotEmpty()) Words(post.text, colours, open)
     if (post.images.isNotEmpty()) Images(post.images, colours)
-    post.video?.let { SmallVideo(it, author, selection, colours) { open(it.id) } }
+    post.video?.let { SmallVideo(it, author, selection, colours) { open(it.copy(channel = it.channel ?: author)) } }
     if (post.choices.isNotEmpty()) Choices(post, tapped.choice, colours, open) { tap(tapped.copy(choice = it)) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Thumbs(setOfNotNull(tapped.thumb), post.likes, null, false, colours, { colours.inset }) { tap(tapped.copy(thumb = it.takeIf { it != tapped.thumb })) }
@@ -76,7 +77,7 @@ private fun Card(post: Post, author: String, tapped: PostTap, selection: Selecti
 
 /** A tap on a text that is cut shows all of it, and the next one cuts it again. */
 @Composable
-private fun Words(passages: List<Passage>, colours: Colours, open: (String) -> Unit) {
+private fun Words(passages: List<Passage>, colours: Colours, open: (SearchResult) -> Unit) {
     var whole by rememberSaveable { mutableStateOf(false) }
     var cut by remember { mutableStateOf(false) }
     val text = remember(passages, colours) {
@@ -85,7 +86,7 @@ private fun Words(passages: List<Passage>, colours: Colours, open: (String) -> U
             for (passage in passages) {
                 val address = passage.url ?: passage.channel?.let { "https://www.youtube.com/channel/$it" }
                 val link = address?.let { LinkAnnotation.Url(it, styles) }
-                    ?: passage.video?.let { LinkAnnotation.Clickable(it, styles) { _ -> open(it) } }
+                    ?: passage.video?.let { LinkAnnotation.Clickable(it, styles) { _ -> open(linked(it)) } }
                 if (link == null) append(passage.text) else withLink(link) { append(passage.text) }
             }
         }
@@ -135,7 +136,7 @@ private fun Images(images: List<String>, colours: Colours) {
 
 /** A quiz tells what is right after 1 answer. A tap on the own choice takes it back. */
 @Composable
-private fun Choices(post: Post, chosen: Int?, colours: Colours, open: (String) -> Unit, choose: (Int?) -> Unit) {
+private fun Choices(post: Post, chosen: Int?, colours: Colours, open: (SearchResult) -> Unit, choose: (Int?) -> Unit) {
     val solved = chosen != null && post.choices.any { it.right }
     val haptics = LocalHapticFeedback.current
     Column(Modifier.ground(RoundedCornerShape(12.dp)) { colours.inset }.padding(horizontal = 12.dp)) {

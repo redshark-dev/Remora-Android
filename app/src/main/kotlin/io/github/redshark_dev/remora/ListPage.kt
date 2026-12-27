@@ -136,7 +136,7 @@ fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp,
     /** While searching these are only the ones found. */
     fun play(videos: List<Kept>) {
         focus.clearFocus()
-        playback.play(videos, list.feed.takeIf { list.query.text.isBlank() })
+        playback.play(videos, list.feed.takeIf { list.query.text.isBlank() }, list.feed?.items?.find { it.id == videos.firstOrNull()?.video }?.views)
     }
     fun whole(use: (List<Kept>) -> Unit) {
         val feed = list.feed ?: return use(list.stored.orEmpty().filterNot(Kept::gone))

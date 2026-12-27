@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
 private val shelves = listOf(R.drawable.ic_new to R.string.new_videos, R.drawable.ic_folder to R.string.lists)
 
 @Composable
-fun LibraryScreen(news: News, colours: Colours, leave: () -> Unit, open: (String) -> Unit) {
+fun LibraryScreen(news: News, colours: Colours, leave: () -> Unit, open: (SearchResult) -> Unit) {
     val mine = LocalMyLists.current
     val pager = rememberPagerState { shelves.size }
     val scope = rememberCoroutineScope()
