@@ -154,8 +154,8 @@ suspend fun Animatable<Float, AnimationVector1D>.hop() = animateTo(0f, spring(0.
 @Composable
 fun Added(on: Boolean, hop: Animatable<Float, AnimationVector1D>, colours: Colours) = Sign(on, hop, Offset(12f, 12f), 7f, adding, colours.text, colours.secondary)
 
-private val adding = listOf(Offset(5f, 12.5f), Offset(9.5f, 17f), Offset(19f, 7.5f))
-private val saving = listOf(Offset(9f, 10f), Offset(11.2f, 12.2f), Offset(15f, 7.8f))
+private val adding = listOf(Offset(4.75f, 12.5f), Offset(9.5f, 17.25f), Offset(19.25f, 7.5f))
+private val saving = listOf(Offset(9f, 10f), Offset(11f, 12f), Offset(15f, 8f))
 
 /** The 2 strokes of a plus swing into the 2 of a check. Measured in the 24 units of the icons. */
 @Composable
