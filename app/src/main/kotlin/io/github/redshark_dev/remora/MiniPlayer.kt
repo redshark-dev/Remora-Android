@@ -10,18 +10,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -52,6 +52,7 @@ class Mini(private val playback: Playback, private val scope: CoroutineScope, pr
     /** What belongs to the large player leaves in the first third, what belongs to the bar comes in the last. */
     val leaving get() = (1 - 3 * way).coerceAtLeast(0f)
     val arriving get() = arriving(way)
+    val arrives by derivedStateOf { arriving > 0 }
 
     /** On a phone held sideways the large player is fullscreen. */
     var sideways = false
@@ -137,24 +138,24 @@ class Shrinks(private val mini: Mini, private val density: Float) : NestedScroll
 /** While it does not [show], it waits outside the window: ready for the next frame, but neither drawn nor touched nor read out. */
 fun Modifier.showWhile(show: () -> Boolean) = graphicsLayer { translationX = if (show()) 0f else 10_000f }
 
-/** The text has the room beside the picture at rest, whose right edge is [slot], and moves with its [edge]. What then runs out of the room fades. */
+/** The text has the room beside the picture at rest, whose right edge is [slot], and moves with its [edge]. What then runs out of the room fades into the [fill] of the bar. */
 @Composable
-fun MiniDetails(playback: Playback, running: Boolean, colours: Colours, slot: () -> Float, edge: () -> Float, modifier: Modifier) {
+fun MiniDetails(playback: Playback, running: Boolean, colours: Colours, fill: () -> Color, slot: () -> Float, edge: () -> Float, modifier: Modifier) {
     val close = CustomAccessibilityAction(stringResource(R.string.close)) { playback.close(); true }
     val over = { edge() - slot() }
     Row(modifier.semantics { customActions = listOf(close) }, verticalAlignment = Alignment.CenterVertically) {
         Column(
-            Modifier.weight(1f).graphicsLayer {
-                clip = true
-                if (over() >= 1f) compositingStrategy = CompositingStrategy.Offscreen
-            }.drawWithContent {
+            Modifier.weight(1f).clipToBounds().drawWithContent {
                 drawContent()
                 val fade = over().coerceAtMost(32.dp.toPx())
-                if (fade >= 1f) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - fade, size.width), blendMode = BlendMode.DstIn)
+                if (fade < 1f) return@drawWithContent
+                val start = size.width - fade
+                val end = fill()
+                drawRect(Brush.horizontalGradient(listOf(end.copy(alpha = 0f), end), start, size.width), Offset(start, 0f))
             }.layout { measurable, constraints ->
                 val gap = 12.dp.toPx()
                 val placed = measurable.measure(Constraints.fixedWidth((constraints.maxWidth - slot() - gap).roundToInt().coerceAtLeast(0)))
-                layout(constraints.maxWidth, placed.height) { placed.place((edge() + gap).roundToInt(), 0) }
+                layout(constraints.maxWidth, placed.height) { placed.placeWithLayer(0, 0) { translationX = (edge() + gap).roundToInt().toFloat() } }
             },
         ) {
             val title = textType.copy(colours.text, fontWeight = FontWeight.SemiBold)
