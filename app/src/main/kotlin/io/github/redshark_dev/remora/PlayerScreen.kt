@@ -1,10 +1,13 @@
 package io.github.redshark_dev.remora
 
 import android.app.PictureInPictureParams
+import android.graphics.Outline as AndroidOutline
 import android.graphics.Paint
 import android.graphics.Rect as WindowRect
 import android.util.Rational
 import android.view.SurfaceView
+import android.view.View
+import android.view.ViewOutlineProvider
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.Animatable
@@ -59,8 +62,10 @@ import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -263,11 +268,12 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         }
         val run = inline.bottom - pinned.bottom + with(density) { TITLE.toPx() }
         // Sheets end below the large video.
+        val covered = { maxOf(asking, 1 - listOf(sheet, channelSheet, queueSheet).minOf { if (it.beside) 1f else it.hidden.coerceIn(0f, 1f) }) }
         val shrunk = {
-            val covered = maxOf(asking, 1 - listOf(sheet, channelSheet, queueSheet).minOf { if (it.beside) 1f else it.hidden.coerceIn(0f, 1f) })
-            maxOf(shrunk(list.layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 }?.offset?.y, run), grown.value) * (1 - covered) * (1 - fullscreen.turn)
+            maxOf(shrunk(list.layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 }?.offset?.y, run), grown.value) * (1 - covered()) * (1 - fullscreen.turn)
         }
         val rest = { lerp(inline, Rect(pinned.topLeft + with(density) { Offset(4.dp.toPx(), 4.dp.toPx() + thumb.top) }, thumb.size), shrunk()) }
+        val rounded = { with(density) { 16.dp.toPx() } * lerp(if (inPictureInPicture) 0f else shrunk(), 1f, mini.way) }
         val leaving = { mini.leaving * (1 - 5 * shrunk()).coerceAtLeast(0f) }
         SideEffect {
             mini.reach = { small().center.y - fullscreen.picture(rest(), 0f).center.y }
@@ -307,7 +313,11 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             if (!showsBelow) return@Box
             Box(
                 Modifier.fillMaxSize()
-                    .graphicsLayer { translationY = (upper().bottom - rest().bottom).roundToInt().toFloat() }
+                    .graphicsLayer {
+                        translationY = (upper().bottom - rest().bottom).roundToInt().toFloat()
+                        // Else a scrolled list shows between the video and a sheet.
+                        alpha = (5 * (1 - covered())).coerceAtMost(1f)
+                    }
                     .then(below)
                     .nestedScroll(remember(mini, density) { Shrinks(mini, density.density) }),
             ) {
@@ -348,8 +358,18 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             }
         }
 
+        val corner = remember { FloatArray(1) }
         AndroidView(
-            { SurfaceView(it).also { view -> player.setVideoSurfaceView(view); fullscreen.surface = view } },
+            {
+                SurfaceView(it).also { view ->
+                    player.setVideoSurfaceView(view)
+                    fullscreen.surface = view
+                    view.clipToOutline = true
+                    view.outlineProvider = object : ViewOutlineProvider() {
+                        override fun getOutline(view: View, outline: AndroidOutline) = outline.setRoundRect(0, 0, view.width, view.height, corner[0])
+                    }
+                }
+            },
             with(density) { Modifier.size(full.width.toDp(), full.height.toDp()) }
                 .layout { measurable, constraints ->
                     val placed = measurable.measure(constraints)
@@ -359,7 +379,9 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                         // Moved by a layer of Compose, the view is laid out again for each frame, which costs a third of the main thread.
                         // Moved by itself, it still catches the touches where Compose has put it, so it stands above the window until the layer takes over in the bar.
                         val moved = if (mini.small) Rect(Offset.Zero, full.size) else to
+                        corner[0] = rounded() * full.width / to.width
                         fullscreen.surface?.run {
+                            invalidateOutline()
                             pivotX = 0f
                             pivotY = 0f
                             scaleX = moved.width / full.width
@@ -387,31 +409,28 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
 
         Box(
             Modifier.fillMaxSize().drawBehind {
-                val covered = visibleId != playback.id || fullscreen.still != null
-                fun poster() {
-                    val image = poster?.intrinsicSize?.takeIf { it.isSpecified } ?: return
-                    val at = picture()
-                    val whole = image * maxOf(at.width / image.width, at.height / image.height)
-                    clipRect(at.left, at.top, at.right, at.bottom) {
-                        translate(at.center.x - whole.width / 2, at.center.y - whole.height / 2) { with(poster) { draw(whole) } }
-                    }
-                }
+                val waits = visibleId != playback.id || fullscreen.still != null
+                val still = poster?.takeIf { it.intrinsicSize.isSpecified }
+                val at = picture()
+                val inner = rounded()
                 clipRect(bottom = if (mini.large) this.size.height else minOf(this.size.height, visible())) {
-                    val at = picture()
-                    if (covered) drawRect(Color.Black, at.topLeft, at.size)
-                    poster()
-                    val share = if (inPictureInPicture) 0f else shrunk()
-                    if (mini.large && share == 0f) return@clipRect
-                    val inner = 16.dp.toPx() * lerp(share, 1f, mini.way)
-                    val hole = at.toAndroidRectF()
-                    corners.color = lerp(lerp(Color.Black, dark.fill, share * mini.leaving), colours.fill, mini.way).toArgb()
-                    drawContext.canvas.nativeCanvas.drawDoubleRoundRect(at.inflate(1f).toAndroidRectF(), 0f, 0f, hole, inner, inner, corners)
-                    if (mini.large) return@clipRect
+                    // The surface ends on whole pixels, up to one further out.
+                    if (waits || still != null) clipPath(Path().apply { addRoundRect(RoundRect(at.inflate(1f), CornerRadius(inner))) }) {
+                        if (waits) drawRect(Color.Black)
+                        still?.run {
+                            val whole = intrinsicSize * maxOf(at.width / intrinsicSize.width, at.height / intrinsicSize.height)
+                            translate(at.center.x - whole.width / 2, at.center.y - whole.height / 2) { draw(whole) }
+                        }
+                    }
+                    if (mini.large || inPictureInPicture) return@clipRect
                     val height = 2.dp.toPx()
                     seconds
                     val played = if (player.duration > 0) player.currentPosition.toFloat() / player.duration else 0f
                     drawRect(Color.White, Offset(at.left, at.bottom - height), Size(at.width * played, height), alpha = mini.arriving)
                     val outer = (CARD_CORNER - CARD_EDGE).toPx() * mini.way
+                    val hole = at.toAndroidRectF()
+                    corners.color = fill().toArgb()
+                    drawContext.canvas.nativeCanvas.drawDoubleRoundRect(at.inflate(1f).toAndroidRectF(), 0f, 0f, hole, inner, inner, corners)
                     corners.color = lerp(fill(), colours.inset, mini.arriving).toArgb()
                     drawContext.canvas.nativeCanvas.drawDoubleRoundRect(frame().toAndroidRectF(), outer, outer, hole, inner, inner, corners)
                 }
