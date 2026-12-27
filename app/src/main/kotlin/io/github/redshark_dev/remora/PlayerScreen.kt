@@ -433,13 +433,18 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     }
                     if (inPictureInPicture) return@clipRect
                     val line = maxOf(mini.arriving, arriving(shrunk()))
-                    if (line > 0) clipPath(Path().apply { addRoundRect(RoundRect(at, CornerRadius(inner))) }) {
+                    val progress = {
                         val height = 2.dp.toPx()
                         seconds
                         val played = if (player.duration > 0) player.currentPosition.toFloat() / player.duration else 0f
                         drawRect(Color.White, Offset(at.left, at.bottom - height), Size(at.width * played, height), alpha = line)
                     }
-                    if (mini.large) return@clipRect
+                    if (mini.large) {
+                        if (line > 0) clipPath(Path().apply { addRoundRect(RoundRect(at, CornerRadius(inner))) }) { progress() }
+                        return@clipRect
+                    }
+                    // The bar drawn next covers its corners.
+                    if (line > 0) progress()
                     val outer = (CARD_CORNER - CARD_EDGE).toPx() * mini.way
                     val hole = at.toAndroidRectF()
                     corners.color = fill().toArgb()
@@ -527,7 +532,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         }
 
         MiniDetails(
-            playback, running, colours, inset, { thumb(Offset.Zero).right }, { picture().right - frame().left },
+            playback, running, colours, inset, { thumb(Offset.Zero).right }, { if (mini.arrives) picture().right - frame().left else 0f },
             Modifier
                 .showWhile { !mini.large }
                 .layout { measurable, constraints ->

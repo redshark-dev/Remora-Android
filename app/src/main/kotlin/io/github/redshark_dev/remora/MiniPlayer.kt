@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,7 @@ class Mini(private val playback: Playback, private val scope: CoroutineScope, pr
     /** What belongs to the large player leaves in the first third, what belongs to the bar comes in the last. */
     val leaving get() = (1 - 3 * way).coerceAtLeast(0f)
     val arriving get() = arriving(way)
+    val arrives by derivedStateOf { arriving > 0 }
 
     /** On a phone held sideways the large player is fullscreen. */
     var sideways = false
