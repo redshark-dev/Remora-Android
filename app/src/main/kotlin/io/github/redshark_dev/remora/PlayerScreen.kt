@@ -105,7 +105,7 @@ import kotlinx.coroutines.launch
 fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     val player = playback.player
     var size by remember(playback.id) { mutableStateOf(player.videoSize) }
-    var playing by remember { mutableStateOf(player.isPlaying) }
+    val playing = playback.playing
     var state by remember { mutableIntStateOf(player.playbackState) }
     var wanted by remember { mutableStateOf(player.playWhenReady) }
     var visibleId by remember { mutableStateOf<String?>(null) }
@@ -116,7 +116,6 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             override fun onEvents(player: Player, events: Player.Events) {
                 // Unknown for a moment when a refused stream is loaded again.
                 if (player.videoSize != VideoSize.UNKNOWN) size = player.videoSize
-                playing = player.isPlaying
                 state = player.playbackState
                 wanted = player.playWhenReady
             }

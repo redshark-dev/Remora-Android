@@ -1,11 +1,13 @@
 package io.github.redshark_dev.remora
 
+import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -46,6 +48,10 @@ class MainActivity : ComponentActivity() {
         val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (playback.id == null || savedInstanceState == null && !fromRecents) open(intent)
         setContent {
+            // Android 13 enters picture-in-picture by itself on Home, but not on back. First, so every other handler goes before it.
+            BackHandler(playback.playing) {
+                if (!enterPictureInPictureMode(PictureInPictureParams.Builder().build())) moveTaskToBack(true)
+            }
             val playing = playback.id != null
             val large = playing && !playback.mini
             LaunchedEffect(large) {
