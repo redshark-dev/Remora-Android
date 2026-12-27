@@ -83,8 +83,9 @@ class PlayerResponseTest {
 
     @Test
     fun `passes on why YouTube refuses a video`() {
-        val refusal = """{"playabilityStatus":{"status":"ERROR","reason":"This video is private"}}"""
-        assertEquals("This video is private", assertFailsWith<Unplayable> { videoIn(refusal) }.message)
+        fun refusal(reason: String) = assertFailsWith<Unplayable> { videoIn("""{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"$reason"}}""") }
+        assertEquals("This video is private", refusal("This video is private").message)
+        assertEquals(listOf(false, true), listOf("This video is private", "Sign in to confirm you’re not a bot").map { refusal(it).passing })
         assertFailsWith<Unplayable> { videoIn(response()) }
     }
 

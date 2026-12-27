@@ -161,7 +161,7 @@ class OpenChannelTest {
         assertEquals(channel.sections, channel.shownSections)
         channel.query.setTextAndPlaceCursorAtEnd("hist big")
         assertEquals(listOf("a"), channel.foundLists.map { it.id })
-        repeat(2) { channel.open(channel.foundLists.single()) }
+        repeat(2) { channel.open(channel.kept(channel.foundLists.single())) }
         settle()
         assertEquals(listOf("first"), channel.openList?.feed?.items?.map { it.id })
         assertEquals(5, requests.size)

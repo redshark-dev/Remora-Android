@@ -9,12 +9,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,12 +24,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -64,9 +68,16 @@ val titleStyle = titleType.copy(dark.text)
 val buttonStyle = buttonType.copy(dark.text)
 
 @Composable
-fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, channel: () -> Unit, modifier: Modifier) =
+fun VideoDetails(playback: Playback, video: Video, list: LazyGridState, selection: Selection<Kept>, end: Dp, describe: () -> Unit, channel: () -> Unit) =
+    Videos(list, dark, PaddingValues(bottom = end), 0.dp) {
+        wide("details", "details") { Details(playback, video, describe, channel) }
+        items(playback.about?.related.orEmpty(), { it.id }, contentType = { "video" }) { Result(it, selection, dark, playback::open) }
+    }
+
+@Composable
+private fun Details(playback: Playback, video: Video, describe: () -> Unit, channel: () -> Unit) =
     // Both touch areas are 48 dp high and overlap where neither shows anything.
-    Column(modifier.fillMaxWidth(), Arrangement.spacedBy((-10).dp)) {
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy((-10).dp)) {
         val title = remember { MutableInteractionSource() }
         val pressed by title.collectIsPressedAsState()
         val strength by animateFloatAsState(if (pressed) 0.55f else 1f)
@@ -75,15 +86,14 @@ fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, channel
             Modifier
                 .clickable(title, LocalIndication.current, onClickLabel = description, role = Role.Button, onClick = describe)
                 .graphicsLayer { alpha = strength }
-                .heightIn(48.dp)
-                .padding(horizontal = 16.dp),
+                .heightIn(48.dp),
             Arrangement.spacedBy(12.dp),
             Alignment.CenterVertically,
         ) {
             BasicText(video.title, Modifier.weight(1f), titleStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
             Image(painterResource(R.drawable.ic_more), null, colorFilter = ColorFilter.tint(dark.secondary))
         }
-        Row(Modifier.padding(horizontal = 16.dp).widthIn(max = 480.dp).height(48.dp), Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.widthIn(max = 480.dp).height(48.dp), Arrangement.spacedBy(8.dp)) {
             Row(Modifier.weight(1f).pill(), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier
@@ -98,7 +108,7 @@ fun VideoDetails(playback: Playback, video: Video, describe: () -> Unit, channel
                     BasicText(video.author, style = buttonStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
                 }
                 Divider { hairline }
-                Subscribe(playback, video)
+                key(video.channel) { Subscribe(playback, video) }
             }
             val waiting = playback.about == null && playback.aboutError == null
             Thumbs(playback.shelves, playback.about?.likes, playback.dislikes, waiting, onSheet, { raised }, { playback.listed?.tap(it) })
@@ -111,24 +121,31 @@ private fun Divider(colour: () -> Color) = Box(Modifier.size(1.dp, 18.dp).ground
 
 @Composable
 private fun Save(playback: Playback) {
-    val scope = rememberCoroutineScope()
-    val hop = remember { Animatable(0f) }
     val label = stringResource(R.string.save)
     Box(
         Modifier
-            .saves(playback) { scope.launch { hop.hop() } }
+            .saves(playback)
             .semantics { contentDescription = label }
             .size(48.dp)
             .drawBehind { drawCircle(raised, 18.dp.toPx()) },
         Alignment.Center,
-    ) { SaveIcon(playback, hop) }
+    ) { SaveIcon(playback) }
 }
 
 @Composable
-fun SaveIcon(playback: Playback, hop: Animatable<Float, AnimationVector1D>) = Box {
+fun SaveIcon(playback: Playback) = Box {
     Image(painterResource(R.drawable.ic_save), null)
-    // A stored video has its check from the start; only a tap moves it.
-    key(playback.shelves == null) { Sign(Shelf.Saved in playback.shelves.orEmpty(), hop, Offset(12f, 9.75f), 2.75f, saving, dark.text, dark.text) }
+    // A stored video has its check from the start; only a choice moves it.
+    key(playback.shelves == null) {
+        val on = Shelf.Saved in playback.shelves.orEmpty()
+        val hop = remember { Animatable(0f) }
+        val before = remember { mutableStateOf(on) }
+        LaunchedEffect(on) {
+            if (on && !before.value) hop.hop()
+            before.value = on
+        }
+        Sign(on, hop, Offset(12f, 9.75f), 2.75f, saving, dark.text, dark.text)
+    }
 }
 
 /** Swings out once and comes back to rest. */
@@ -172,27 +189,13 @@ fun Modifier.shelfButton(shelf: Shelf, chosen: Set<Shelf>?, tap: (Shelf) -> Unit
     }
 }
 
-/** The first tap saves at once. From then on it opens the lists, as holding does from the start. */
+/** Opens the lists to choose from. */
 @Composable
-fun Modifier.saves(playback: Playback, onSaved: () -> Unit): Modifier {
+fun Modifier.saves(playback: Playback): Modifier {
     val mine = LocalMyLists.current
-    val haptics = LocalHapticFeedback.current
     val on = Shelf.Saved in playback.shelves.orEmpty()
-    val lists = stringResource(R.string.save_to)
-    fun ask() {
-        playback.listed?.run { mine.ask(id, video) }
-    }
-    return semantics { selected = on }.combinedClickable(
-        enabled = playback.shelves != null,
-        onClickLabel = lists.takeIf { on },
-        role = Role.Button,
-        onLongClickLabel = lists,
-        onLongClick = ::ask,
-    ) {
-        if (on) return@combinedClickable ask()
-        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        playback.listed?.tap(Shelf.Saved)
-        onSaved()
+    return semantics { selected = on }.clickable(playback.shelves != null, stringResource(R.string.save_to), Role.Button) {
+        playback.listed?.run { mine.ask(ids, videos) }
     }
 }
 

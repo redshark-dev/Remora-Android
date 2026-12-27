@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldState
@@ -46,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -123,7 +125,7 @@ fun BoxScope.SaveTo(mine: MyLists, asked: Listed, colours: Colours, bottom: Dp, 
             Modifier.padding(bottom = edge),
         ) {
             Naming(new, colours) {
-                PillButton(R.drawable.ic_plus, R.string.new_list, colours, new::start)
+                PillButton(R.drawable.ic_plus, R.string.new_list, colours, press = new::start)
             }
         }
     }) {
@@ -135,15 +137,16 @@ fun BoxScope.SaveTo(mine: MyLists, asked: Listed, colours: Colours, bottom: Dp, 
     }
 }
 
-/** The whole pill as 1 button. */
+/** The whole pill as 1 button, [white] if it is what comes next. */
 @Composable
-fun PillButton(@DrawableRes icon: Int, @StringRes text: Int, colours: Colours, press: () -> Unit) = Row(
-    Modifier.clickable(role = Role.Button, onClick = press).fillMaxSize(),
+fun PillButton(@DrawableRes icon: Int, @StringRes text: Int, colours: Colours, white: Boolean = false, press: () -> Unit) = Row(
+    Modifier.fillMaxSize().then(if (white) Modifier.padding(4.dp).clip(CircleShape).ground { colours.text } else Modifier).clickable(role = Role.Button, onClick = press),
     Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
     Alignment.CenterVertically,
 ) {
-    Icon(icon, null, colours.text)
-    BasicText(stringResource(text), style = bodyType.copy(colours.text, fontWeight = titleType.fontWeight))
+    val ink = if (white) colours.background else colours.text
+    Icon(icon, null, ink)
+    BasicText(stringResource(text), style = bodyType.copy(ink, fontWeight = titleType.fontWeight))
 }
 
 @Composable
@@ -166,10 +169,11 @@ private fun Choice(asked: Listed, id: String, name: String, content: Content?, c
             if (icon != null) Icon(icon, null, colours.text)
             else AsyncImage(content?.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
+        val count = content?.count ?: 0
         Column(Modifier.weight(1f)) {
             BasicText(name, style = bodyType.copy(colours.text, fontWeight = titleType.fontWeight), overflow = TextOverflow.Ellipsis, maxLines = 1)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BasicText("%,d".format(content?.count ?: 0), style = metaType.copy(colours.secondary), maxLines = 1)
+                BasicText(pluralStringResource(R.plurals.count, count, count), style = metaType.copy(colours.secondary), maxLines = 1)
                 duration(content?.seconds)?.let { BasicText(it, style = metaType.copy(colours.secondary), maxLines = 1) }
             }
         }

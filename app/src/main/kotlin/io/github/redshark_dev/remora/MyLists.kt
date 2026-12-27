@@ -35,7 +35,7 @@ class MyLists(open: () -> Library) {
 
     val playlists by lazy { library.playlists().shared() }
 
-    /** The video the sheet "Save to" is open for. */
+    /** What the sheet "Save to" is open for. */
     var asked by mutableStateOf<Listed?>(null)
         private set
 
@@ -53,9 +53,9 @@ class MyLists(open: () -> Library) {
 
     fun order(list: String) = library.own().map { all -> all.find { it.id == list }?.order ?: ListOrder.Latest }.distinctUntilChanged()
 
-    fun ask(id: String, video: () -> Kept) {
+    fun ask(ids: List<String>, videos: () -> List<Kept>) {
         forgetAsked()
-        asked = Listed(library, scope, id, video)
+        asked = Listed(library, scope, ids, videos)
     }
 
     fun forgetAsked() {
@@ -73,31 +73,31 @@ class MyLists(open: () -> Library) {
     /** What a swipe to the left offers on every video. One taken out of Saved can [stay] there until the list closes. */
     fun actions(id: String, stay: Boolean = false, video: () -> Kept) = listOf(
         SwipeAction(R.string.saved, {
-            val lists by remember(id) { library.lists(id) }.collectAsState(emptyList())
+            val lists by remember(id) { library.lists(listOf(id)) }.collectAsState(emptyList())
             if (Shelf.Saved.name in lists) R.drawable.ic_saved else R.drawable.ic_save
         }) {
             val kept = video()
-            write { if (stay) mark(Shelf.Saved.name, id, contains(id, Shelf.Saved.name)) else toggle(kept, Shelf.Saved.name, System.currentTimeMillis()) }
+            write { if (stay) mark(Shelf.Saved.name, listOf(id), contains(id, Shelf.Saved.name)) else toggle(kept, Shelf.Saved.name, System.currentTimeMillis()) }
         },
-        SwipeAction(R.string.list, { R.drawable.ic_folder }) { ask(id, video) },
+        SwipeAction(R.string.list, { R.drawable.ic_folder }) { ask(listOf(id)) { listOf(video()) } },
     )
 }
 
-/** A video and the lists it is on. They change at the tap and are stored after it. */
-class Listed(private val library: Library, private val scope: CoroutineScope, val id: String, val video: () -> Kept) {
+/** Videos and the lists all of them are on. The lists change at the tap and are stored after it. */
+class Listed(private val library: Library, private val scope: CoroutineScope, val ids: List<String>, val videos: () -> List<Kept>) {
     /** Unknown until storage has answered. */
     var lists by mutableStateOf<Set<String>?>(null)
         private set
     private var writes = 0
-    private val watching = scope.launch { library.lists(id).collect { if (writes == 0) lists = it.toSet() } }
+    private val watching = scope.launch { library.lists(ids).collect { if (writes == 0) lists = it.toSet() } }
 
     fun change(now: Set<String>) {
         val before = lists ?: return
         lists = now
         writes++
-        val video = video()
+        val videos = videos()
         scope.launch {
-            withContext(storage) { library.change(video, now - before, before - now, System.currentTimeMillis()) }
+            withContext(storage) { library.change(videos, now - before, before - now, System.currentTimeMillis()) }
             writes--
         }
     }

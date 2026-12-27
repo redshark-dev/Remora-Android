@@ -16,7 +16,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -24,6 +27,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -92,6 +96,33 @@ class Mini(private val playback: Playback, private val scope: CoroutineScope, pr
     }
 }
 
+/** Makes the player small once the list in it stands at its start. */
+class Shrinks(private val mini: Mini, private val density: Float) : NestedScrollConnection {
+    /** Whoever scrolls back to the start and goes too far does not mean to leave the player. */
+    private var scrolled = false
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput || mini.large) return Offset.Zero
+        mini.drag(available.y)
+        return available
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        if (consumed.y != 0f) scrolled = true
+        if (scrolled || available.y <= 0) return Offset.Zero
+        mini.drag(available.y)
+        return available
+    }
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        scrolled = false
+        if (mini.large) return Velocity.Zero
+        mini.release(available.y, density)
+        return available
+    }
+}
+
 /** While it does not [show], it waits outside the window: ready for the next frame, but neither drawn nor touched nor read out. */
 fun Modifier.showWhile(show: () -> Boolean) = graphicsLayer { translationX = if (show()) 0f else 10_000f }
 
@@ -101,8 +132,9 @@ fun MiniDetails(playback: Playback, running: Boolean, colours: Colours, modifier
     Row(modifier.semantics { customActions = listOf(close) }, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             val title = textType.copy(colours.text, fontWeight = FontWeight.SemiBold)
-            BasicText(playback.video?.title.orEmpty(), style = title, overflow = TextOverflow.Ellipsis, maxLines = 1)
-            BasicText(playback.video?.author.orEmpty(), style = timeType.copy(colours.secondary, fontWeight = FontWeight.Normal), overflow = TextOverflow.Ellipsis, maxLines = 1)
+            val video = playback.queue.current
+            BasicText(video?.title.orEmpty(), style = title, overflow = TextOverflow.Ellipsis, maxLines = 1)
+            BasicText(video?.channel.orEmpty(), style = timeType.copy(colours.secondary, fontWeight = FontWeight.Normal), overflow = TextOverflow.Ellipsis, maxLines = 1)
         }
         val (icon, label, press) = when {
             playback.error != null -> Triple(R.drawable.ic_retry_small, R.string.try_again, playback::retry)

@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -47,16 +48,15 @@ private val GAP = 56.dp
 val LazyGridState.scrolled get() = firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0
 
 @Composable
-fun NewVideos(news: News, channels: Channels, colours: Colours, edges: PaddingValues, overview: () -> Unit, open: (String) -> Unit) {
+fun NewVideos(news: News, videos: MutableState<List<SearchResult>?>, channels: Channels, selection: Selection<Kept>, colours: Colours, edges: PaddingValues, overview: () -> Unit, open: (String) -> Unit) {
     val list = news.list
-    var videos by remember { mutableStateOf<List<SearchResult>?>(null) }
     LaunchedEffect(news) {
         news.refresh()
         news.videos.conflate().collect { newest ->
             snapshotFlow { list.isScrollInProgress }.first { !it }
             // Otherwise the list holds on to its first video, and newer ones hide above it.
             if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0)
-            videos = newest
+            videos.value = newest
         }
     }
     var message by LocalMessage.current
@@ -72,13 +72,13 @@ fun NewVideos(news: News, channels: Channels, colours: Colours, edges: PaddingVa
     val gap = with(LocalDensity.current) { GAP.toPx() }
     val scope = rememberCoroutineScope()
     val pull = remember(news, haptics, gap, scope) { Pull(news, haptics, gap, scope) }
-    val shown = videos ?: return
+    val shown = videos.value ?: return
     Box(Modifier.fillMaxSize().nestedScroll(pull)) {
         val row = channels.subscribed > 0
         Arc(pull, colours, Modifier.padding(top = edges.calculateTopPadding()))
         Box(Modifier.graphicsLayer { translationY = pull.at }) {
             if (shown.isNotEmpty()) Videos(list, colours, edges, if (row) UNDER_ROW else 8.dp) {
-                items(shown, { it.id }, contentType = { "video" }) { Result(it, colours, open) }
+                items(shown, { it.id }, contentType = { "video" }) { Result(it, selection, colours, open) }
             }
             else {
                 if (news.loading) Waiting(colours)
