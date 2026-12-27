@@ -287,6 +287,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         // The upper half of the card that the bar below draws whole.
         val card = { frame().inflate(with(density) { CARD_EDGE.toPx() } * mini.way) }
         val fill = { lerp(Color.Black, colours.fill, mini.way) }
+        val inset = { lerp(fill(), colours.inset, mini.arriving) }
+        val pinnedFill = { lerp(Color.Black, dark.fill, shrunk()) }
         val upper = { shrink(fullscreen.zoomed(rest()), small(), mini.way, ratio) }
         val picture = { if (inPictureInPicture) full else shrink(fullscreen.picture(rest(), panel()), small(), mini.way, ratio) }
         // It sinks behind the bar, which lies below it.
@@ -348,11 +350,11 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                                 Outline.Rounded(RoundRect(at, CornerRadius((CARD_CORNER - CARD_EDGE).toPx() * share)))
                         }
                     }
-                    .drawBehind { drawRect(lerp(Color.Black, dark.fill, shrunk())) }
+                    .drawBehind { drawRect(pinnedFill()) }
                     .clickable(null, null, onClickLabel = stringResource(R.string.to_start)) { scope.launch { list.animateScrollToItem(0) } },
             ) {
                 MiniDetails(
-                    playback, running, dark, { thumb(Offset.Zero).right }, { picture().right - pinned.left },
+                    playback, running, dark, pinnedFill, { thumb(Offset.Zero).right }, { if (shrunk() > 0) picture().right - pinned.left else 0f },
                     with(density) {
                         Modifier.offset { pinned.topLeft.round() }.size(pinned.width.toDp(), pinned.height.toDp())
                             .graphicsLayer { alpha = arriving(shrunk()) }
@@ -442,7 +444,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     val hole = at.toAndroidRectF()
                     corners.color = fill().toArgb()
                     drawContext.canvas.nativeCanvas.drawDoubleRoundRect(at.inflate(1f).toAndroidRectF(), 0f, 0f, hole, inner, inner, corners)
-                    corners.color = lerp(fill(), colours.inset, mini.arriving).toArgb()
+                    corners.color = inset().toArgb()
                     drawContext.canvas.nativeCanvas.drawDoubleRoundRect(frame().toAndroidRectF(), outer, outer, hole, inner, inner, corners)
                 }
             },
@@ -525,7 +527,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         }
 
         MiniDetails(
-            playback, running, colours, { thumb(Offset.Zero).right }, { picture().right - frame().left },
+            playback, running, colours, inset, { thumb(Offset.Zero).right }, { picture().right - frame().left },
             Modifier
                 .showWhile { !mini.large }
                 .layout { measurable, constraints ->
