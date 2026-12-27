@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.media3.common.PlaybackException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class PlayerTest {
     @Test
@@ -82,6 +83,24 @@ class PlayerTest {
     fun `the video shrinks with the list and stays small once its start is gone`() {
         assertEquals(listOf(0f, 0.5f, 1f, 1f), listOf(0, -100, -200, -900).map { shrunk(it, 200f) })
         assertEquals(1f, shrunk(null, 200f))
+    }
+
+    @Test
+    fun `a tall video loses its top and bottom on the way to a square`() {
+        val large = Rect(0f, 0f, 900f, 1600f)
+        val slot = Rect(0f, 0f, 100f, 100f)
+        assertEquals(listOf(large, slot), listOf(0f, 1f).map { shrink(large, slot, it, 9f / 16) })
+        val half = shrink(large, slot, 0.5f, 9f / 16)
+        assertEquals(850f, half.height)
+        assertTrue(half.width > half.height * 9 / 16)
+        assertEquals(Rect(0f, -50f, 100f, 150f), cover(slot, 0.5f))
+        assertEquals(Rect(-50f, 0f, 150f, 100f), cover(slot, 2f))
+    }
+
+    @Test
+    fun `a wide video keeps its shape on the way`() {
+        val half = shrink(Rect(0f, 0f, 1600f, 900f), Rect(0f, 0f, 160f, 90f), 0.5f, 16f / 9)
+        assertEquals(half, cover(half, 16f / 9))
     }
 
     @Test
