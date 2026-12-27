@@ -87,7 +87,7 @@ class Comparison {
         setup = {
             startActivityAndWait()
             find(By.desc("Library")).click()
-            find(By.textEndsWith(" ago"))
+            find(By.textEndsWith(" views"))
         },
     ) {
         finger.flings()

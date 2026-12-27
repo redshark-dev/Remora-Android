@@ -26,6 +26,17 @@ internal class Text(private val runs: List<Run> = emptyList()) {
     class Run(val text: String)
 }
 
+private val aroundAge = Regex("^(Streamed|Started streaming|Premiered) | ago\\b")
+
+internal fun ageOf(text: String) = text.replace(aroundAge, "")
+
+/** YouTube writes "LIVE" and "Live now". */
+internal fun lengthOf(badge: String) = if (badge.startsWith("live", ignoreCase = true)) "Live" else badge
+
+private val viewers = Regex(".*\\b(views?|watching|waiting)", RegexOption.IGNORE_CASE)
+
+internal fun countsViews(text: String) = viewers.matches(text)
+
 /** The objects of this name at any depth, but not those inside one another. */
 internal fun JsonElement.all(name: String): Sequence<JsonObject> = when (this) {
     is JsonObject -> (this[name] as? JsonObject)?.let { sequenceOf(it) } ?: values.asSequence().flatMap { it.all(name) }

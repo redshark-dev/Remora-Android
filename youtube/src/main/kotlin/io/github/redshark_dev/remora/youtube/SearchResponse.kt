@@ -13,8 +13,11 @@ interface Entry {
 /** A part of a list, [next] leads to the one after it. */
 class Batch<out T : Entry>(val items: List<T>, val next: String?)
 
-/** `length` is a word instead of a time for live streams and premieres. */
-data class SearchResult(override val id: String, val title: String, val channel: String?, val age: String?, val length: String?, val thumbnail: String?) : Entry
+/**
+ * `views` reads "83K views", or "4.6K watching" while it is live, and `age` reads "8 days".
+ * `length` is a word instead of a time for live streams and premieres. `picture` is that of the channel.
+ */
+data class SearchResult(override val id: String, val title: String, val channel: String?, val views: String?, val age: String?, val length: String?, val thumbnail: String?, val picture: String? = null) : Entry
 
 internal fun searchPageIn(response: String): Batch<SearchResult> {
     val answer = json.decodeFromString<SearchResponse>(response)
@@ -25,9 +28,11 @@ internal fun searchPageIn(response: String): Batch<SearchResult> {
             video.videoId,
             video.title.toString(),
             video.shortBylineText?.toString(),
-            video.publishedTimeText?.toString(),
-            video.thumbnailOverlays.firstNotNullOfOrNull { it.time }?.text?.toString(),
+            video.shortViewCountText?.toString(),
+            video.publishedTimeText?.toString()?.let(::ageOf),
+            video.thumbnailOverlays.firstNotNullOfOrNull { it.time }?.text?.toString()?.let(::lengthOf),
             video.thumbnail.largest,
+            video.channelThumbnail.smallest,
         )
     }
     return Batch(videos, sections.flatMap { it.continuations }.firstNotNullOfOrNull { it.next }?.continuation)
@@ -70,7 +75,9 @@ private class SearchResponse(
         val videoId: String,
         val title: Text,
         val shortBylineText: Text? = null,
+        val shortViewCountText: Text? = null,
         val publishedTimeText: Text? = null,
+        val channelThumbnail: Thumbnails = Thumbnails(),
         val thumbnail: Thumbnails = Thumbnails(),
         val thumbnailOverlays: List<Overlay> = emptyList(),
     )

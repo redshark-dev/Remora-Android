@@ -160,17 +160,15 @@ fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, m
                 Icon(if (unfolded) R.drawable.ic_up else R.drawable.ic_more, null, colours.secondary)
             }
         }
-        val width = if (sheet.beside) 120.dp else 100.dp
-        val title = if (sheet.beside) textType else bodyType
         val end = bottom + if (sheet.beside && !selection.active) 16.dp else underBar()
         if (queue.waiting.isEmpty() && !unfolded && playback.filling == null)
             Empty(R.drawable.ic_lists, R.string.queue_empty, colours, Modifier.fillMaxSize().padding(bottom = end))
-        else Rows(list, end, top = 8.dp) {
+        else Rows(list, end, between = SMALL_GAP, top = 8.dp) {
             if (unfolded) items(queue.earlier, Queued::key, contentType = { "earlier" }) {
                 Box(Modifier.animateItem(fadeOutSpec = null)) {
                     Swipeable(mine.actions(it.video, video = it::kept), colours, { playback.jump(it.key) }, playback.queueing { listOf(it.kept()) }, alone = true) { picture ->
                         Box(Modifier.graphicsLayer { alpha = if (it.key == queue.current?.key) 1f else 0.6f }) {
-                            CompactRow(it.kept().result(), colours, false, picture.width(width), title)
+                            SmallRow(it.kept().result(), colours, false, picture)
                         }
                     }
                 }
@@ -187,13 +185,11 @@ fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, m
                     carry,
                     colours,
                     step,
-                    width,
                     if (selection.active) key in selection else null,
                     { selection.tap(key) },
                     { playback.jump(key) },
                     mine.actions(queued.video, video = queued::kept),
                     alone = true,
-                    title = title,
                 ) { gone -> playback.change(playback.queue.mark(listOf(key), gone)) }
             }
         }

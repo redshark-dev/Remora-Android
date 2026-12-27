@@ -77,7 +77,7 @@ val buttonStyle = buttonType.copy(dark.text)
 fun VideoDetails(playback: Playback, video: Video, list: LazyGridState, selection: Selection<Kept>, end: Dp, describe: () -> Unit, channel: () -> Unit) =
     Videos(list, dark, PaddingValues(bottom = end), 0.dp) {
         wide("details", "details") { Details(playback, video, describe, channel) }
-        items(playback.about?.related.orEmpty(), { it.id }, contentType = { "video" }) { Result(it, selection, dark, playback::open) }
+        items(playback.about?.related.orEmpty(), { it.id }, contentType = { "video" }) { LargeVideo(it, selection, dark, playback::open) }
     }
 
 @Composable

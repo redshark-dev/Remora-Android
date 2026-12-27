@@ -29,7 +29,7 @@ class AboutResponseTest {
             ),
         )
         assertEquals(
-            listOf("https://yt3.ggpht.com/a=s176", "1.26M subscribers", "111K", "23M views", "12 years ago"),
+            listOf("https://yt3.ggpht.com/a=s176", "1.26M subscribers", "111K", "23M views", "12 years"),
             listOf(about.avatar, about.subscribers, about.likes, about.views, about.age),
         )
         assertEquals(
@@ -58,26 +58,39 @@ class AboutResponseTest {
         assertEquals(listOf(null, null, null, null, null), numbers(nothing))
         assertEquals(emptyList(), nothing.description)
         val live = aboutIn(answer(""""dateText":{"simpleText":"Started streaming 3 hours ago"},"videoActions":${likes("Like")}""", ""))
-        assertEquals(listOf(null, null, null, null, "3 hours ago"), numbers(live))
+        assertEquals(listOf(null, null, null, null, "3 hours"), numbers(live))
         val billions = aboutIn(answer(""""viewCount":{"videoViewCountRenderer":{"extraShortViewCount":{"simpleText":"6.1B"}}}""", ""))
         assertEquals("6.1B views", billions.views)
     }
 
     @Test
     fun `reads the related videos`() {
-        fun card(id: String, type: String, rows: String) =
+        fun card(id: String, type: String, rows: String, badge: String = "10:35", image: String = "{}") =
             """{"lockupViewModel":{"contentId":"$id","contentType":"LOCKUP_CONTENT_TYPE_$type","contentImage":{"thumbnailViewModel":{"overlays":[
-            {"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"10:35"}}]}}]}},"metadata":{"lockupMetadataViewModel":{
-            "title":{"content":"Title"},"metadata":{"contentMetadataViewModel":{"metadataRows":[$rows]}}}}}}"""
+            {"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"$badge"}}]}}]}},"metadata":{"lockupMetadataViewModel":{
+            "title":{"content":"Title"},"image":$image,"metadata":{"contentMetadataViewModel":{"metadataRows":[$rows]}}}}}}"""
         fun row(vararg parts: String) = """{"metadataParts":[${parts.joinToString()}]}"""
         val channel = row("""{"text":{"content":"Channel"}}""")
         val views = """{"text":{"content":"36M"},"accessibilityLabel":"36 million views"}"""
+        val few = """{"text":{"content":"195 views"},"accessibilityLabel":"195 views"}"""
+        val watching = """{"text":{"content":"6.1K watching"},"accessibilityLabel":"6.1 thousand watching"}"""
+        fun avatar(name: String) = """{"avatarViewModel":{"image":{"sources":[{"url":"$name","width":68}]}}}"""
         val streamed = """{"text":{"content":"7mo ago"},"accessibilityLabel":"Streamed 7 months ago"}"""
-        val cards = listOf(card("a", "VIDEO", "$channel,${row(views, streamed)},{}"), card("b", "PLAYLIST", channel), """{"reelShelfRenderer":{}}""", card("c", "VIDEO", "$channel,${row(views)}"))
+        val cards = listOf(
+            card("a", "VIDEO", "$channel,${row(views, streamed)},{}", image = """{"decoratedAvatarViewModel":{"avatar":${avatar("one")}}}"""),
+            card("b", "PLAYLIST", channel),
+            """{"reelShelfRenderer":{}}""",
+            card("c", "VIDEO", "$channel,${row(few)}", image = """{"avatarStackViewModel":{"avatars":[${avatar("first")},${avatar("second")}]}}"""),
+            card("d", "VIDEO", "$channel,${row(watching)}", "LIVE"),
+        )
         val related = aboutIn(answer("", "", cards.joinToString())).related
         assertEquals(
-            listOf(listOf("a", "Title", "Channel", "7 months ago", "10:35"), listOf("c", "Title", "Channel", null, "10:35")),
-            related.map { listOf(it.id, it.title, it.channel, it.age, it.length) },
+            listOf(
+                listOf("a", "Title", "Channel", "36M views", "7 months", "10:35", "one"),
+                listOf("c", "Title", "Channel", "195 views", null, "10:35", "first"),
+                listOf("d", "Title", "Channel", "6.1K watching", null, "Live", null),
+            ),
+            related.map { listOf(it.id, it.title, it.channel, it.views, it.age, it.length, it.picture) },
         )
     }
 

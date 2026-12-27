@@ -54,9 +54,9 @@ class StorageTest {
     @Test
     fun `reads lengths and ages back from their words`() {
         for (seconds in listOf(7L, 754, 11_045)) assertEquals(seconds, secondsOf(clock(seconds * 1_000)))
-        for (word in listOf(null, "LIVE", "")) assertEquals(0, secondsOf(word))
-        for (age in listOf("1 minute ago", "23 hours ago", "13 days ago", "3 weeks ago", "11 months ago", "2 years ago"))
-            assertEquals(age, age(millisOf("Streamed $age")!!))
+        for (word in listOf(null, "Live", "")) assertEquals(0, secondsOf(word))
+        for (age in listOf("1 minute", "23 hours", "13 days", "3 weeks", "11 months", "2 years"))
+            assertEquals(age, age(millisOf(age)!!))
         assertEquals(null, millisOf("12K watching"))
     }
 

@@ -43,7 +43,7 @@ internal fun postsIn(response: String): Batch<Post> {
         Post(
             post.text("postId") ?: return@mapNotNull null,
             passagesIn(post["contentText"]),
-            post.words("publishedTimeText"),
+            post.words("publishedTimeText")?.let(::ageOf),
             post.words("voteCount"),
             attached?.all("image").orEmpty().mapNotNull { json.decodeFromJsonElement<Thumbnails>(it).atLeast(800) }.toList(),
             (vote?.get("choices") as? JsonArray).orEmpty().mapNotNull { choice ->

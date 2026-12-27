@@ -78,7 +78,7 @@ fun NewVideos(news: News, videos: MutableState<List<SearchResult>?>, channels: C
         Arc(pull, colours, Modifier.padding(top = edges.calculateTopPadding()))
         Box(Modifier.graphicsLayer { translationY = pull.at }) {
             if (shown.isNotEmpty()) Videos(list, colours, edges, if (row) UNDER_ROW else 8.dp) {
-                items(shown, { it.id }, contentType = { "video" }) { Result(it, selection, colours, open) }
+                items(shown, { it.id }, contentType = { "video" }) { LargeVideo(it, selection, colours, open) }
             }
             else {
                 if (news.loading) Waiting(colours)
