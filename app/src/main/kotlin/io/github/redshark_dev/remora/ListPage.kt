@@ -449,7 +449,7 @@ private fun <T> Entries(
             entries(light, waits, list.state, shown, id, "video", { index, row -> SmallShape(light, index, row, colours, channel = true) }) { row(it) }
             if (!waits) wide("rest") { rest(Modifier.fillMaxWidth()) }
         }
-        if (waits) rest(Modifier.fillMaxSize().padding(top = top, bottom = end))
+        if (waits) rest(Modifier.padding(bottom = end).underHead(list.state, top))
     }
     if (!selecting) floated()
 }

@@ -39,11 +39,13 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.sqrt
@@ -141,6 +143,14 @@ fun light(request: Any?): Light {
 @Composable
 fun Late(light: Light, colours: Colours, retry: () -> Unit) {
     if (light.slow) Box(Modifier.graphicsLayer { alpha = light.late }) { Retry(bodyType.copy(colours.text), retry) }
+}
+
+/** Fills what the first item of [list] leaves free, but never more than below [top]. */
+fun Modifier.underHead(list: LazyGridState, top: Dp) = layout { measurable, constraints ->
+    val head = list.layoutInfo.run { visibleItemsInfo.find { it.index == 0 }?.run { offset.y + size.height - viewportStartOffset } }
+    val start = maxOf(head ?: 0, top.roundToPx())
+    val placed = measurable.measure(Constraints.fixed(constraints.maxWidth, (constraints.maxHeight - start).coerceAtLeast(0)))
+    layout(constraints.maxWidth, constraints.maxHeight) { placed.place(0, start) }
 }
 
 /** [content] that comes over its [shape], unless it is there from the start. */

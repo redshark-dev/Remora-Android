@@ -48,7 +48,6 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -58,7 +57,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.redshark_dev.remora.youtube.Video
@@ -79,12 +77,7 @@ fun VideoDetails(playback: Playback, video: Video?, list: LazyGridState, selecti
         entries(light, request != null, list, playback.about?.related.orEmpty(), { it.id }, "video", { index, row -> LargeShape(light, index, row, dark) }) { LargeVideo(it, selection, dark, playback::open) }
     }
     if (request != null || error != null) Box(
-        Modifier.padding(bottom = edges.calculateBottomPadding()).layout { measurable, constraints ->
-            val details = list.layoutInfo.run { visibleItemsInfo.find { it.index == 0 }?.run { offset.y + size.height - viewportStartOffset } }
-            val top = maxOf(details ?: 0, (edges.calculateTopPadding() + UNDER_ROW).roundToPx())
-            val placed = measurable.measure(Constraints.fixed(constraints.maxWidth, (constraints.maxHeight - top).coerceAtLeast(0)))
-            layout(constraints.maxWidth, constraints.maxHeight) { placed.place(0, top) }
-        },
+        Modifier.padding(bottom = edges.calculateBottomPadding()).underHead(list, edges.calculateTopPadding() + UNDER_ROW),
         Alignment.Center,
     ) {
         if (error == null) Late(light, dark, playback::loadAbout)
