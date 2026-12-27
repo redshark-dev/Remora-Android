@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.roundToIntSize
@@ -327,7 +328,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     .nestedScroll(remember(mini, density) { Shrinks(mini, density.density) }),
             ) {
                 val edges = with(density) { PaddingValues(top = safe.getTop(this).toDp(), bottom = edge + underBar()) }
-                val start = with(density) { inline.bottom.toDp() } - edges.calculateTopPadding()
+                // On the way out of picture-in-picture the window is still small for a moment.
+                val start = (with(density) { inline.bottom.toDp() } - edges.calculateTopPadding()).coerceAtLeast(0.dp)
                 VideoDetails(playback, playback.video, list, related, edges, start, { 1 - shrunk() }, { sheet.show(Page.Description) }) { openChannel(it.channel, it.author) }
             }
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(below)) {
