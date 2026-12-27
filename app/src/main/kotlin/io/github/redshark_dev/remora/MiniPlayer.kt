@@ -16,10 +16,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -27,8 +29,10 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -43,7 +47,7 @@ class Mini(private val playback: Playback, private val scope: CoroutineScope, pr
 
     /** What belongs to the large player leaves in the first third, what belongs to the bar comes in the last. */
     val leaving get() = (1 - 3 * way).coerceAtLeast(0f)
-    val arriving get() = (3 * way - 2).coerceAtLeast(0f)
+    val arriving get() = arriving(way)
 
     /** On a phone held sideways the large player is fullscreen. */
     var sideways = false
@@ -96,6 +100,9 @@ class Mini(private val playback: Playback, private val scope: CoroutineScope, pr
     }
 }
 
+/** How far the text of a bar is there while the video is on its [way]. */
+fun arriving(way: Float) = (3 * way - 2).coerceAtLeast(0f)
+
 /** Makes the player small once the list in it stands at its start. */
 class Shrinks(private val mini: Mini, private val density: Float) : NestedScrollConnection {
     /** Whoever scrolls back to the start and goes too far does not mean to leave the player. */
@@ -126,11 +133,18 @@ class Shrinks(private val mini: Mini, private val density: Float) : NestedScroll
 /** While it does not [show], it waits outside the window: ready for the next frame, but neither drawn nor touched nor read out. */
 fun Modifier.showWhile(show: () -> Boolean) = graphicsLayer { translationX = if (show()) 0f else 10_000f }
 
+/** The text has the room beside the picture at rest, whose right edge is [slot], and moves with its [edge]. */
 @Composable
-fun MiniDetails(playback: Playback, running: Boolean, colours: Colours, modifier: Modifier) {
+fun MiniDetails(playback: Playback, running: Boolean, colours: Colours, slot: () -> Float, edge: () -> Float, modifier: Modifier) {
     val close = CustomAccessibilityAction(stringResource(R.string.close)) { playback.close(); true }
     Row(modifier.semantics { customActions = listOf(close) }, verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+        Column(
+            Modifier.weight(1f).clipToBounds().layout { measurable, constraints ->
+                val gap = 12.dp.toPx()
+                val placed = measurable.measure(Constraints.fixedWidth((constraints.maxWidth - slot() - gap).roundToInt().coerceAtLeast(0)))
+                layout(constraints.maxWidth, placed.height) { placed.place((edge() + gap).roundToInt(), 0) }
+            },
+        ) {
             val title = textType.copy(colours.text, fontWeight = FontWeight.SemiBold)
             val video = playback.queue.current
             BasicText(video?.title.orEmpty(), style = title, overflow = TextOverflow.Ellipsis, maxLines = 1)
