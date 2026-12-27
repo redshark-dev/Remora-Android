@@ -86,6 +86,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -216,7 +217,8 @@ fun Screen(
     list: @Composable BoxScope.(edges: PaddingValues) -> Unit,
 ) {
     val edges = WindowInsets.safeDrawing
-    Box(modifier.fillMaxSize().background(colours.background).windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal))) {
+    // With a hardware keyboard Android always focuses something. Without a place of its own that is the field that was just left.
+    Box(modifier.fillMaxSize().focusTarget().background(colours.background).windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal))) {
         val free = edges.asPaddingValues()
         list(PaddingValues(top = free.calculateTopPadding(), bottom = free.calculateBottomPadding() + underBar()))
         Bar(colours, icon, label, leave, Modifier.windowInsetsPadding(edges.only(WindowInsetsSides.Bottom)), pill = pill)
