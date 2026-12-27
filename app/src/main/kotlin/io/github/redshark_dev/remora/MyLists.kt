@@ -118,7 +118,8 @@ private fun Set<Shelf>.names() = map { it.name }.toSet()
 fun SearchResult.kept(author: String?) =
     Kept(id, "", title, channel ?: author.orEmpty(), secondsOf(length), thumbnail, 0, age?.let(::millisOf)?.let { System.currentTimeMillis() - it })
 
-fun Kept.result() = SearchResult(video, title, channel, published?.let { age(System.currentTimeMillis() - it) }, clock(seconds * 1_000).takeIf { seconds > 0 }, thumbnail)
+/** Without the views, which are out of date after some weeks. */
+fun Kept.result() = SearchResult(video, title, channel, null, published?.let { age(System.currentTimeMillis() - it) }, clock(seconds * 1_000).takeIf { seconds > 0 }, thumbnail)
 
 fun List<Kept>.arranged(order: ListOrder) = when (order) {
     ListOrder.Mine -> sortedBy(Kept::position)
@@ -135,7 +136,7 @@ fun <T> List<T>.matching(query: CharSequence, text: (T) -> String): List<T> {
     return filter { item -> text(item).let { text -> words.all { text.contains(it, ignoreCase = true) } } }
 }
 
-/** The other way round of [clock], 0 for a word such as "LIVE". */
+/** The other way round of [clock], 0 for a word such as "Live". */
 fun secondsOf(clock: String?): Long = clock.orEmpty().split(':').fold(0L) { all, part -> all * 60 + (part.toLongOrNull() ?: return 0) }
 
 /** Null when no length is known. */

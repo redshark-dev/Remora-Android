@@ -65,8 +65,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -339,8 +337,9 @@ private fun Videos(channel: OpenChannel, category: Category, selection: Selectio
         orders.takeIf { !shorts && channel.orders.size > 1 && !searched },
         if (shorts) 104.dp else 328.dp,
         if (shorts) 8.dp else 16.dp,
+        if (shorts) 12.dp else SMALL_GAP,
     ) {
-        items(videos, { it.id }, contentType = { "video" }) { if (shorts) Short(it, channel.name, selection, colours, open) else CompactVideo(it, channel.name, selection, colours) { open(it.id) } }
+        items(videos, { it.id }, contentType = { "video" }) { if (shorts) Short(it, channel.name, selection, colours, open) else SmallVideo(it, channel.name, selection, colours) { open(it.id) } }
     }
 }
 
@@ -356,12 +355,13 @@ fun FeedRows(
     heading: (@Composable () -> Unit)? = null,
     width: Dp = 328.dp,
     gap: Dp = 16.dp,
+    between: Dp = 12.dp,
     content: LazyGridScope.() -> Unit,
 ) = if (none && heading == null) {
     // Scrolls without rows too, to unfold the banner and to pull the sheet.
     Rest(feed, missing, colours, Modifier.fillMaxSize().scrollable(rememberScrollableState { 0f }, Orientation.Vertical).padding(top = UNDER_ROW, bottom = end), true)
 } else {
-    Rows(list, end, width, gap) {
+    Rows(list, end, width, gap, between) {
         heading?.let { wide("heading") { it() } }
         content()
         wide("rest") { Rest(feed, missing, colours, Modifier.fillMaxWidth(), none) }
@@ -369,14 +369,14 @@ fun FeedRows(
 }
 
 @Composable
-fun Rows(list: LazyGridState, end: Dp, width: Dp = 328.dp, gap: Dp = 16.dp, top: Dp = UNDER_ROW, content: LazyGridScope.() -> Unit) {
+fun Rows(list: LazyGridState, end: Dp, width: Dp = 328.dp, gap: Dp = 16.dp, between: Dp = 12.dp, top: Dp = UNDER_ROW, content: LazyGridScope.() -> Unit) {
     ClosesSwipe(list)
     LazyVerticalGrid(
         GridCells.Adaptive(width),
         Modifier.fillMaxSize(),
         list,
         PaddingValues(16.dp, top, 16.dp, end),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(between),
         horizontalArrangement = Arrangement.spacedBy(gap),
         content = content,
     )
@@ -385,37 +385,6 @@ fun Rows(list: LazyGridState, end: Dp, width: Dp = 328.dp, gap: Dp = 16.dp, top:
 /** Takes the whole width, also where the rows lie next to each other. */
 fun LazyGridScope.wide(type: String, key: Any? = null, content: @Composable LazyGridItemScope.() -> Unit) =
     item(key, { GridItemSpan(maxLineSpan) }, type, content)
-
-@Composable
-fun CompactVideo(
-    video: SearchResult,
-    author: String,
-    selection: Selection<Kept>,
-    colours: Colours,
-    actions: List<SwipeAction>? = null,
-    gone: Boolean = false,
-    open: () -> Unit,
-) = SwipeableVideo(video.id, selection, colours, open, left = actions, video = { video.kept(author) }) {
-    CompactRow(video, colours, gone, (if (gone) Modifier else it).width(148.dp))
-}
-
-@Composable
-@Suppress("ModifierParameter")
-fun CompactRow(video: SearchResult, colours: Colours, gone: Boolean, picture: Modifier, title: TextStyle = bodyType, handle: @Composable () -> Unit = {}) =
-    Row(Modifier.graphicsLayer { alpha = if (gone) FADED else 1f }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Thumbnail(video, 4.dp, colours, picture)
-        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-            BasicText(video.title, style = title.copy(colours.text, fontWeight = FontWeight.SemiBold), overflow = TextOverflow.Ellipsis, maxLines = 2)
-            val style = metaType.copy(colours.secondary)
-            val channel = video.channel
-            if (channel == null) video.age?.let { BasicText(it, style = style, maxLines = 1) }
-            else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BasicText(channel, Modifier.weight(1f), style, overflow = TextOverflow.Ellipsis, maxLines = 1)
-                video.age?.let { BasicText(it.removeSuffix(" ago"), style = style, maxLines = 1) }
-            }
-        }
-        handle()
-    }
 
 @Composable
 private fun Short(short: SearchResult, author: String, selection: Selection<Kept>, colours: Colours, open: (String) -> Unit) = SwipeableVideo(

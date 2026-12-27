@@ -66,7 +66,7 @@ private fun Card(post: Post, author: String, tapped: PostTap, selection: Selecti
 ) {
     if (post.text.isNotEmpty()) Words(post.text, colours, open)
     if (post.images.isNotEmpty()) Images(post.images, colours)
-    post.video?.let { CompactVideo(it, author, selection, colours) { open(it.id) } }
+    post.video?.let { SmallVideo(it, author, selection, colours) { open(it.id) } }
     if (post.choices.isNotEmpty()) Choices(post, tapped.choice, colours, open) { tap(tapped.copy(choice = it)) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Thumbs(setOfNotNull(tapped.thumb), post.likes, null, false, colours, { colours.inset }) { tap(tapped.copy(thumb = it.takeIf { it != tapped.thumb })) }
