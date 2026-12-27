@@ -18,7 +18,7 @@ class Remora : Application(), SingletonImageLoader.Factory {
     val http by lazy {
         if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7) HttpEngine.Builder(this).setEnableBrotli(true).build() else null
     }
-    val youtube by lazy { YouTube(::connect) }
+    val youtube by lazy { YouTube(connect = ::connect) }
     val storage by lazy { Room.databaseBuilder(this, Storage::class.java, "remora.db").build() }
     val lists by lazy { MyLists { storage.library() } }
     val playback by lazy { Playback(this) }
