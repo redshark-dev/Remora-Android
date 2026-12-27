@@ -1,14 +1,18 @@
 package io.github.redshark_dev.remora
 
 import android.app.PictureInPictureParams
+import android.graphics.Outline as AndroidOutline
 import android.graphics.Paint
 import android.graphics.Rect as WindowRect
 import android.util.Rational
 import android.view.SurfaceView
+import android.view.View
+import android.view.ViewOutlineProvider
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -17,6 +21,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -50,14 +55,17 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -89,6 +97,7 @@ import androidx.media3.common.VideoSize
 import coil3.compose.rememberAsyncImagePainter
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -167,6 +176,13 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     val queueSheet = remember { Sheet(scope) }
     val related = remember(playback.id) { selection { playback.about?.related.orEmpty().map { it.kept(null) } } }
     val list = remember(playback.id) { LazyGridState() }
+    val head = remember { VideoHead() }
+    // The next video starts at the start of its list, so the picture grows there from where it is.
+    val grown = remember(playback.id) { Animatable(head.last) }
+    LaunchedEffect(grown) { grown.animateTo(0f, spring(stiffness = 400f)) }
+    LaunchedEffect(playback.mini) { if (playback.mini) list.requestScrollToItem(0) }
+    val lists = LocalMyLists.current
+    val asking by animateFloatAsState(if (lists.asked == null) 0f else 1f, spring(stiffness = 400f))
     val openChannel = { id: String, name: String ->
         playback.openChannel(id, name)
         channelSheet.show()
@@ -246,16 +262,29 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         }
         val thumb = with(density) { fit(Size(86.dp.toPx(), 48.dp.toPx()), ratio) }
         val small = { with(density) { Rect(bar().topLeft + Offset(4.dp.toPx(), 4.dp.toPx() + thumb.top), thumb.size) } }
+        val pinned = with(density) {
+            val edge = 16.dp.toPx()
+            Rect(Offset(edge, inline.top + 4.dp.toPx()), Size(upright.width - 2 * edge, BAR.toPx()))
+        }
+        val run = inline.bottom - pinned.bottom + with(density) { TITLE.toPx() }
+        // Sheets end below the large video.
+        val covered = { maxOf(asking, 1 - listOf(sheet, channelSheet, queueSheet).minOf { if (it.beside) 1f else it.hidden.coerceIn(0f, 1f) }) }
+        val shrunk = {
+            maxOf(shrunk(list.layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 }?.offset?.y, run), grown.value) * (1 - covered()) * (1 - fullscreen.turn)
+        }
+        val rest = { lerp(inline, Rect(pinned.topLeft + with(density) { Offset(4.dp.toPx(), 4.dp.toPx() + thumb.top) }, thumb.size), shrunk()) }
+        val rounded = { with(density) { 16.dp.toPx() } * lerp(if (inPictureInPicture) 0f else shrunk(), 1f, mini.way) }
+        val leaving = { mini.leaving * (1 - 5 * shrunk()).coerceAtLeast(0f) }
         SideEffect {
-            mini.reach = { small().center.y - fullscreen.picture(inline, 0f).center.y }
+            mini.reach = { small().center.y - fullscreen.picture(rest(), 0f).center.y }
             mini.depth = with(density) { ABOVE.toPx() }
         }
         val frame = { lerp(window.toSize().toRect(), bar(), mini.way) }
         // The upper half of the card that the bar below draws whole.
         val card = { frame().inflate(with(density) { CARD_EDGE.toPx() } * mini.way) }
         val fill = { lerp(Color.Black, colours.fill, mini.way) }
-        val upper = { lerp(fullscreen.zoomed(inline), small(), mini.way) }
-        val picture = { if (inPictureInPicture) full else lerp(fullscreen.picture(inline, panel()), small(), mini.way) }
+        val upper = { lerp(fullscreen.zoomed(rest()), small(), mini.way) }
+        val picture = { if (inPictureInPicture) full else lerp(fullscreen.picture(rest(), panel()), small(), mini.way) }
         // It sinks behind the bar, which lies below it.
         val visible = { if (sunk() > 0) floor() else Float.POSITIVE_INFINITY }
 
@@ -267,26 +296,101 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             },
         )
 
+        val edge = with(density) { bottom.toDp() }
+        val standing = with(density) { Modifier.align(Alignment.Center).requiredSize(upright.width.toDp(), upright.height.toDp()) }
+            .graphicsLayer { rotationZ = if (sideways) -fullscreen.degrees else 0f }
+        val below = Modifier.graphicsLayer { alpha = (1 - 3 * fullscreen.turn).coerceAtLeast(0f) * mini.leaving }
+        val showsBelow = !inPictureInPicture && (!fullscreen.on || fullscreen.still != null)
+        Box(
+            Modifier.showWhile { !mini.small }.then(standing)
+                .draggable(
+                    rememberDraggableState { if (!mini.large || it > 0) mini.drag(it) },
+                    Orientation.Vertical,
+                    enabled = showsBelow,
+                    onDragStopped = { if (!mini.large) mini.release(it, density.density) },
+                )
+        ) {
+            if (!showsBelow) return@Box
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer {
+                        translationY = (upper().bottom - rest().bottom).roundToInt().toFloat()
+                        // Else a scrolled list shows between the video and a sheet.
+                        alpha = (5 * (1 - covered())).coerceAtMost(1f)
+                    }
+                    .then(below)
+                    .nestedScroll(remember(mini, density) { Shrinks(mini, density.density) }),
+            ) {
+                val edges = with(density) { PaddingValues(top = safe.getTop(this).toDp(), bottom = edge + underBar()) }
+                val start = with(density) { inline.bottom.toDp() } - edges.calculateTopPadding()
+                VideoDetails(playback, playback.video, list, related, edges, start, { 1 - shrunk() }, { sheet.show(Page.Description) }) { openChannel(it.channel, it.author) }
+            }
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(below)) {
+                if (related.active) Bar(dark, R.drawable.ic_close, R.string.close, related::end, Modifier.padding(bottom = edge)) { Selecting(related, related.actions(), dark) {} }
+                else QueueButton(playback.queue.coming.size, queueSheet, Modifier.align(Alignment.BottomCenter).padding(bottom = edge + 8.dp))
+            }
+            Box(
+                Modifier
+                    .showWhile { shrunk() > 0 }
+                    .then(below)
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val share = shrunk()
+                        val at = lerp(Rect(0f, 0f, upright.width.toFloat(), inline.bottom), pinned, share)
+                        shadowElevation = 8.dp.toPx() * share
+                        clip = true
+                        shape = object : Shape {
+                            override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
+                                Outline.Rounded(RoundRect(at, CornerRadius((CARD_CORNER - CARD_EDGE).toPx() * share)))
+                        }
+                    }
+                    .drawBehind { drawRect(lerp(Color.Black, dark.fill, shrunk())) }
+                    .clickable(null, null, onClickLabel = stringResource(R.string.to_start)) { scope.launch { list.animateScrollToItem(0) } },
+            ) {
+                MiniDetails(
+                    playback, running, dark,
+                    with(density) {
+                        Modifier.offset { pinned.topLeft.round() }.size(pinned.width.toDp(), pinned.height.toDp())
+                            .graphicsLayer { alpha = (3 * shrunk() - 2).coerceAtLeast(0f) }
+                            .padding(start = 4.dp + thumb.width.toDp() + 12.dp)
+                    },
+                )
+            }
+        }
+
+        val corner = remember { FloatArray(1) }
         AndroidView(
-            { SurfaceView(it).also { view -> player.setVideoSurfaceView(view); fullscreen.surface = view } },
+            {
+                SurfaceView(it).also { view ->
+                    player.setVideoSurfaceView(view)
+                    fullscreen.surface = view
+                    view.clipToOutline = true
+                    view.outlineProvider = object : ViewOutlineProvider() {
+                        override fun getOutline(view: View, outline: AndroidOutline) = outline.setRoundRect(0, 0, view.width, view.height, corner[0])
+                    }
+                }
+            },
             with(density) { Modifier.size(full.width.toDp(), full.height.toDp()) }
                 .layout { measurable, constraints ->
                     val placed = measurable.measure(constraints)
                     layout(placed.width, placed.height) {
                         val to = picture()
+                        head.last = shrunk()
                         // Moved by a layer of Compose, the view is laid out again for each frame, which costs a third of the main thread.
-                        // Moved by itself, it still catches the touches where Compose has put it, so the layer takes over in the bar.
+                        // Moved by itself, it still catches the touches where Compose has put it, so it stands above the window until the layer takes over in the bar.
                         val moved = if (mini.small) Rect(Offset.Zero, full.size) else to
+                        corner[0] = rounded() * full.width / to.width
                         fullscreen.surface?.run {
+                            invalidateOutline()
                             pivotX = 0f
                             pivotY = 0f
                             scaleX = moved.width / full.width
                             scaleY = moved.height / full.height
                             translationX = moved.left
-                            translationY = moved.top
+                            translationY = moved.top + if (mini.small) 0f else full.height
                         }
-                        if (!fullscreen.moving && (mini.large || mini.small)) bounds = to.toAndroidRectF().toRect()
-                        if (!mini.small) placed.place(0, 0) else placed.placeWithLayer(0, 0) {
+                        if (!fullscreen.moving && (mini.small || mini.large && shrunk() % 1 == 0f)) bounds = to.toAndroidRectF().toRect()
+                        if (!mini.small) placed.place(0, -placed.height) else placed.placeWithLayer(0, 0) {
                             transformOrigin = TransformOrigin(0f, 0f)
                             scaleX = to.width / full.width
                             scaleY = to.height / full.height
@@ -305,30 +409,25 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
 
         Box(
             Modifier.fillMaxSize().drawBehind {
-                val covered = visibleId != playback.id || fullscreen.still != null
-                fun poster() {
-                    val image = poster?.intrinsicSize?.takeIf { it.isSpecified } ?: return
-                    val at = picture()
-                    val whole = image * maxOf(at.width / image.width, at.height / image.height)
-                    clipRect(at.left, at.top, at.right, at.bottom) {
-                        translate(at.center.x - whole.width / 2, at.center.y - whole.height / 2) { with(poster) { draw(whole) } }
+                val waits = visibleId != playback.id || fullscreen.still != null
+                val still = poster?.takeIf { it.intrinsicSize.isSpecified }
+                val at = picture()
+                val inner = rounded()
+                clipRect(bottom = if (mini.large) this.size.height else minOf(this.size.height, visible())) {
+                    // The surface ends on whole pixels, up to one further out.
+                    if (waits || still != null) clipPath(Path().apply { addRoundRect(RoundRect(at.inflate(1f), CornerRadius(inner))) }) {
+                        if (waits) drawRect(Color.Black)
+                        still?.run {
+                            val whole = intrinsicSize * maxOf(at.width / intrinsicSize.width, at.height / intrinsicSize.height)
+                            translate(at.center.x - whole.width / 2, at.center.y - whole.height / 2) { draw(whole) }
+                        }
                     }
-                }
-                if (mini.large || inPictureInPicture) {
-                    if (covered) drawRect(Color.Black)
-                    poster()
-                    return@drawBehind
-                }
-                clipRect(bottom = minOf(this.size.height, visible())) {
-                    val at = picture()
-                    if (covered) drawRect(Color.Black, at.topLeft, at.size)
-                    poster()
+                    if (mini.large || inPictureInPicture) return@clipRect
                     val height = 2.dp.toPx()
                     seconds
                     val played = if (player.duration > 0) player.currentPosition.toFloat() / player.duration else 0f
                     drawRect(Color.White, Offset(at.left, at.bottom - height), Size(at.width * played, height), alpha = mini.arriving)
                     val outer = (CARD_CORNER - CARD_EDGE).toPx() * mini.way
-                    val inner = outer - 4.dp.toPx() * mini.way
                     val hole = at.toAndroidRectF()
                     corners.color = fill().toArgb()
                     drawContext.canvas.nativeCanvas.drawDoubleRoundRect(at.inflate(1f).toAndroidRectF(), 0f, 0f, hole, inner, inner, corners)
@@ -338,27 +437,15 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             },
         )
 
-        val edge = with(density) { bottom.toDp() }
-        val standing = with(density) { Modifier.align(Alignment.Center).requiredSize(upright.width.toDp(), upright.height.toDp()) }
-            .graphicsLayer { rotationZ = if (sideways) -fullscreen.degrees else 0f }
-        val below = Modifier.graphicsLayer { alpha = (1 - 3 * fullscreen.turn).coerceAtLeast(0f) * mini.leaving }
-        val showsBelow = !inPictureInPicture && (!fullscreen.on || fullscreen.still != null)
         Box(
             Modifier.showWhile { !mini.small }.then(standing)
-                .draggable(
-                    rememberDraggableState { if (!mini.large || it > 0) mini.drag(it) },
-                    Orientation.Vertical,
-                    enabled = showsBelow,
-                    onDragStopped = { if (!mini.large) mini.release(it, density.density) },
-                )
-                .drawWithContent {
-                    drawContent()
+                .drawBehind {
                     val still = fullscreen.still
-                    if (inPictureInPicture || still == null && dim == 0f) return@drawWithContent
+                    if (inPictureInPicture || still == null && dim == 0f) return@drawBehind
                     val turn = if (sideways && still == null) 1f else fullscreen.turn
                     val from = upper()
-                    val dim = dim * mini.leaving
-                    val symbol = symbol * mini.leaving
+                    val dim = dim * leaving()
+                    val symbol = symbol * leaving()
                     val room = if (fullscreen.turns) Size(this.size.height, this.size.width) else this.size
                     val to = fit(room.copy(width = room.width - panel()), ratio, fullscreen.bars.value)
                     val side = fullscreen.degrees / 90
@@ -380,22 +467,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                         }
                     }
                 },
-        ) {
-            if (!showsBelow) return@Box
-            val height = with(density) { (upright.height - inline.bottom).toDp() }
-            Box(
-                Modifier.fillMaxWidth().height(height)
-                    .graphicsLayer { translationY = upper().bottom.roundToInt().toFloat() }
-                    .then(below)
-                    .nestedScroll(remember(mini, density) { Shrinks(mini, density.density) }),
-            ) {
-                VideoDetails(playback, playback.video, list, related, edge + underBar(), { sheet.show(Page.Description) }) { openChannel(it.channel, it.author) }
-            }
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(below)) {
-                if (related.active) Bar(dark, R.drawable.ic_close, R.string.close, related::end, Modifier.padding(bottom = edge)) { Selecting(related, related.actions(), dark) {} }
-                else QueueButton(playback.queue.coming.size, queueSheet, Modifier.align(Alignment.BottomCenter).padding(bottom = edge + 8.dp))
-            }
-        }
+        )
 
         if (inPictureInPicture) return@BoxWithConstraints
         val reach = with(density) { if (fullscreen.on) fullscreen.room else inline.top.coerceAtLeast(24.dp.toPx()) }
@@ -406,7 +478,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         }
         else with(density) { Modifier.offset { inline.topLeft.round() }.size(inline.width.toDp(), inline.height.toDp()) }
         Box(
-            Modifier.showWhile { !mini.small }.then(stage).notes(controls).draggable(
+            Modifier.showWhile { !mini.small && shrunk() < 0.2f }.then(stage).notes(controls).draggable(
                 rememberDraggableState {
                     val shrinks = !fullscreen.on && !fullscreen.moving && (!mini.large || it > 0 && fullscreen.pull == 0f)
                     if (shrinks) mini.drag(it) else fullscreen.drag(it / reach)
@@ -427,7 +499,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     scaleY = zoom
                     translationX = at.center.x - inline.center.x
                     translationY = at.bottom - inline.bottom + fullscreen.shift
-                    alpha = settled.value * (if (fullscreen.on) 3 * fullscreen.turn - 2 else 1 - 3 * fullscreen.turn).coerceAtLeast(0f) * mini.leaving
+                    alpha = settled.value * (if (fullscreen.on) 3 * fullscreen.turn - 2 else 1 - 3 * fullscreen.turn).coerceAtLeast(0f) * leaving()
                 },
             ) {
                 val beside = fullscreen.on && window.width > window.height
@@ -464,7 +536,6 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                 .padding(start = 4.dp + with(density) { thumb.width.toDp() } + 12.dp),
         )
 
-        val lists = LocalMyLists.current
         val asked = lists.asked
         if (!sheet.visible && !channelSheet.visible && !queueSheet.visible && asked == null) return@BoxWithConstraints
         // A tall video leaves too little room to read, so the sheet covers a part of it.
@@ -494,3 +565,13 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         else if (queueSheet.visible) SaveTo(lists, asked, onSheet, edge, true, low)
     }
 }
+
+/** From the start of the title below the video to the buttons under it. */
+private val TITLE = 56.dp
+
+private class VideoHead {
+    var last = 0f
+}
+
+/** How far the video has shrunk, from 0 to 1. [first] is where the first thing below it stands, null once that is gone, [run] the way to the bar. */
+fun shrunk(first: Int?, run: Float) = if (first == null) 1f else (-first / run).coerceIn(0f, 1f)

@@ -70,17 +70,18 @@ val titleStyle = titleType.copy(dark.text)
 val buttonStyle = buttonType.copy(dark.text)
 
 @Composable
-fun VideoDetails(playback: Playback, video: Video?, list: LazyGridState, selection: Selection<Kept>, end: Dp, describe: () -> Unit, channel: (Video) -> Unit) {
+fun VideoDetails(playback: Playback, video: Video?, list: LazyGridState, selection: Selection<Kept>, edges: PaddingValues, start: Dp, standing: () -> Float, describe: () -> Unit, channel: (Video) -> Unit) {
     val request = playback.asking
     val light = light(request)
     val error = playback.aboutError
-    Videos(list, dark, PaddingValues(bottom = end), 0.dp) {
-        wide("details", "details") { Details(playback, video, light, describe, channel) }
+    Videos(list, dark, edges, start) {
+        wide("details", "details") { Details(playback, video, light, standing, describe, channel) }
         entries(light, request != null, list, playback.about?.related.orEmpty(), { it.id }, "video", { index, row -> LargeShape(light, index, row, dark) }) { LargeVideo(it, selection, dark, playback::open) }
     }
     if (request != null || error != null) Box(
-        Modifier.padding(bottom = end).layout { measurable, constraints ->
-            val top = list.layoutInfo.visibleItemsInfo.find { it.index == 0 }?.run { offset.y + size.height } ?: 0
+        Modifier.padding(bottom = edges.calculateBottomPadding()).layout { measurable, constraints ->
+            val details = list.layoutInfo.run { visibleItemsInfo.find { it.index == 0 }?.run { offset.y + size.height - viewportStartOffset } }
+            val top = maxOf(details ?: 0, (edges.calculateTopPadding() + UNDER_ROW).roundToPx())
             val placed = measurable.measure(Constraints.fixed(constraints.maxWidth, (constraints.maxHeight - top).coerceAtLeast(0)))
             layout(constraints.maxWidth, constraints.maxHeight) { placed.place(0, top) }
         },
@@ -95,7 +96,7 @@ fun VideoDetails(playback: Playback, video: Video?, list: LazyGridState, selecti
 }
 
 @Composable
-private fun Details(playback: Playback, video: Video?, light: Light, describe: () -> Unit, channel: (Video) -> Unit) =
+private fun Details(playback: Playback, video: Video?, light: Light, standing: () -> Float, describe: () -> Unit, channel: (Video) -> Unit) =
     // The 48 dp touch area of the buttons overlaps the one of the title where neither shows anything.
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy((-6).dp)) {
         val known = playback.queue.current?.kept()?.result()
@@ -108,7 +109,7 @@ private fun Details(playback: Playback, video: Video?, light: Light, describe: (
         Row(
             Modifier
                 .clickable(title, LocalIndication.current, video != null, onClickLabel = description, role = Role.Button, onClick = describe)
-                .graphicsLayer { alpha = strength }
+                .graphicsLayer { alpha = strength * standing() }
                 .padding(vertical = 12.dp),
             Arrangement.spacedBy(12.dp),
             Alignment.CenterVertically,
