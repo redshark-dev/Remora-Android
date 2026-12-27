@@ -68,17 +68,20 @@ val UNDER_ROW = 76.dp
 fun Floating(scrolled: Boolean, colours: Colours, modifier: Modifier, content: @Composable RowScope.(floating: () -> Float) -> Unit) {
     val floating by animateFloatAsState(if (scrolled) 1f else 0f, spring(stiffness = 250f))
     Box(modifier.padding(16.dp, 8.dp).fillMaxWidth().height(56.dp).graphicsLayer { translationY = -4.dp.toPx() * floating }, Alignment.CenterStart) {
-        Spacer(
-            Modifier.fillMaxWidth().height(48.dp).graphicsLayer {
-                alpha = filled(floating)
-                shadowElevation = 8.dp.toPx() * floating
-                shape = CircleShape
-                clip = true
-            }.ground { colours.fill },
-        )
+        Backdrop(colours, Modifier.fillMaxWidth().height(48.dp)) { floating }
         Row(verticalAlignment = Alignment.CenterVertically) { content { floating } }
     }
 }
+
+@Composable
+fun Backdrop(colours: Colours, modifier: Modifier, floating: () -> Float) = Spacer(
+    modifier.graphicsLayer {
+        alpha = filled(floating())
+        shadowElevation = 8.dp.toPx() * floating()
+        shape = CircleShape
+        clip = true
+    }.ground { colours.fill },
+)
 
 /** How grey the bar is on its way: ahead of its shape, so nothing shows through. */
 private fun filled(floating: Float) = 1 - (1 - floating) * (1 - floating)

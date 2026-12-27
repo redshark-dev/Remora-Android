@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -24,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -44,15 +44,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -60,8 +66,10 @@ import androidx.compose.ui.util.lerp
 import io.github.redshark_dev.remora.youtube.Owner
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.YouTube
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /** The videos of a [playlist] come from YouTube through [feed], those of every other list from this device. */
 class OpenList(val id: String, val playlist: KeptPlaylist? = null, val feed: Feed<SearchResult>? = null) {
@@ -80,6 +88,8 @@ class OpenList(val id: String, val playlist: KeptPlaylist? = null, val feed: Fee
 
     val shownStored by derivedStateOf { stored?.found { "${it.title} ${it.channel}" } }
     val shownLoaded by derivedStateOf { feed?.items.orEmpty().found { "${it.title} ${it.channel}" } }
+
+    val selection = selection { if (feed == null) shownStored.orEmpty().filterNot(Kept::gone) else shownLoaded.map { it.kept(playlist?.channel) } }
 
     var editing by mutableStateOf<Editing?>(null)
         private set
@@ -123,9 +133,7 @@ fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp,
     val mine = LocalMyLists.current
     val playback = LocalPlayback.current
     val editing = list.editing != null
-    val selection = remember(list) {
-        selection { if (list.feed == null) list.shownStored.orEmpty().filterNot(Kept::gone) else list.shownLoaded.map { it.kept(list.playlist?.channel) } }
-    }
+    val selection = list.selection
     val selecting = selection.active
     val edge = max(bottom, WindowInsets.ime.asPaddingValues().calculateBottomPadding())
     fun endSearch() {
@@ -152,8 +160,8 @@ fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp,
     LaunchedEffect(list) { snapshotFlow { list.query.text.toString() }.drop(1).collect { list.state.requestScrollToItem(0) } }
     Box(Modifier.fillMaxSize()) {
         val end = edge + underBar()
-        if (list.playlist != null && list.feed != null) FromYouTube(list, list.playlist, list.feed, selection, colours, top, end, openChannel, ::play)
-        else FromHere(list, selection, colours, top, end, ::endSearch, ::play)
+        if (list.playlist != null && list.feed != null) FromYouTube(list, list.playlist, list.feed, colours, top, end, openChannel, ::play)
+        else FromHere(list, colours, top, end, ::endSearch, ::play)
         if (selecting) SelectedHead(selection, colours, Modifier.padding(top = top - 8.dp))
         Bar(
             colours,
@@ -200,7 +208,7 @@ fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp,
 private enum class Pill { Play, Search, Edit }
 
 @Composable
-private fun FromHere(list: OpenList, selection: Selection<Kept>, colours: Colours, top: Dp, end: Dp, endSearch: () -> Unit, play: (List<Kept>) -> Unit) {
+private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSearch: () -> Unit, play: (List<Kept>) -> Unit) {
     val mine = LocalMyLists.current
     LaunchedEffect(list) { mine.videos(list.id).collect { list.stored = it } }
     val own = mine.own.collectAsState().value ?: return
@@ -216,13 +224,14 @@ private fun FromHere(list: OpenList, selection: Selection<Kept>, colours: Colour
         list,
         shown,
         { it.video },
-        selection.active,
+        list.selection.active,
         colours,
         top,
         end,
         {
             Head(
-                { Name(name, 1, colours) },
+                name,
+                1,
                 facts(there.size, there.sumOf { it.seconds }),
                 colours,
                 {
@@ -232,7 +241,10 @@ private fun FromHere(list: OpenList, selection: Selection<Kept>, colours: Colour
                         list.state.requestScrollToItem(0)
                     }
                 },
-            ) {
+            )
+        },
+        {
+            Floated(list, name, 1, colours, top) {
                 if (shelf == null) Box(
                     Modifier.clickable(role = Role.Button) {
                         endSearch()
@@ -247,7 +259,7 @@ private fun FromHere(list: OpenList, selection: Selection<Kept>, colours: Colour
         // In Saved the button takes a video out, so it stays there to be brought back.
         fun back() = mine.write { mark(list.id, listOf(video.video), false) }
         val left = if (video.gone && shelf == null) listOf(SwipeAction(R.string.bring_back, { R.drawable.ic_undo }, ::back)) else mine.actions(video.video, shelf == Shelf.Saved) { video }
-        SmallVideo(video.result(), video.channel, selection, colours, left, video.gone) {
+        SmallVideo(video.result(), video.channel, list.selection, colours, left, video.gone) {
             if (video.gone && shelf == null) back() else play(shown.dropWhile { it !== video }.filter { it === video || !it.gone })
         }
     }
@@ -285,8 +297,9 @@ private fun Edited(list: OpenList, editing: Editing, colours: Colours, top: Dp, 
         end,
         {
             val there = editing.videos.filterNot { it.gone }
-            Head({ NameField(editing.name, colours) }, facts(there.size, there.sumOf { it.seconds }), colours)
+            Head("", 1, facts(there.size, there.sumOf { it.seconds }), colours)
         },
+        { Floated(list, null, 1, colours, top) { } },
         { if (editing.videos.isEmpty()) Empty(R.drawable.ic_new, R.string.no_videos, colours, it) },
     ) { video ->
         val step = { by: Int ->
@@ -305,66 +318,92 @@ private fun Edited(list: OpenList, editing: Editing, colours: Colours, top: Dp, 
 }
 
 @Composable
-private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<SearchResult>, selection: Selection<Kept>, colours: Colours, top: Dp, end: Dp, openChannel: ((Owner) -> Unit)?, play: (List<Kept>) -> Unit) {
+private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<SearchResult>, colours: Colours, top: Dp, end: Dp, openChannel: ((Owner) -> Unit)?, play: (List<Kept>) -> Unit) {
     val mine = LocalMyLists.current
-    val haptics = LocalHapticFeedback.current
-    val playlists by mine.playlists.collectAsState()
-    val stored = playlists?.find { it.id == list.id }
-    val kept = list.kept ?: (stored != null && !stored.gone)
-    val whole = feed.rest == Feed.Rest.End
-    val known = stored ?: playlist
-    val counted = pluralStringResource(R.plurals.count, feed.items.size, feed.items.size)
-    val count = if (whole && known.count?.filter(Char::isDigit) != "${feed.items.size}") counted else known.count
-    val seconds = if (whole) remember(feed.items) { feed.items.sumOf { secondsOf(it.length) } } else known.seconds
-    LaunchedEffect(whole, stored != null) { if (whole && stored != null) mine.write { loaded(list.id, count, seconds) } }
+    val stored = mine.playlists.collectAsState().value?.find { it.id == list.id }
+    val (count, seconds) = extent(playlist, feed, stored)
+    LaunchedEffect(feed.rest, stored != null) { if (feed.rest == Feed.Rest.End && stored != null) mine.write { loaded(list.id, count, seconds) } }
     // Searching and selecting everything go through all of it, so they load the rest.
-    LoadAhead(feed, list.state) { if (list.query.text.isBlank() && !selection.whole) feed.items.size else 0 }
+    LoadAhead(feed, list.state) { if (list.query.text.isBlank() && !list.selection.whole) feed.items.size else 0 }
     val shown = list.shownLoaded
+    val owner = list.owner
+    val channel = owner?.name ?: playlist.channel
+    val visit: (() -> Unit)? = openChannel?.let { open -> { owner?.let(open) } }
     Entries(
         list,
         shown,
         { it.id },
-        selection.active,
+        list.selection.active,
         colours,
         top,
         end,
         {
-            val owner = list.owner
-            val by: (@Composable () -> Unit)? = (owner?.name ?: playlist.channel)?.let { name ->
+            val by: (@Composable () -> Unit)? = channel?.let { name ->
                 {
                     // Its touch area is taller than the line.
                     Row(
                         Modifier.height(24.dp).wrapContentHeight(unbounded = true)
-                            .clickable(owner != null && openChannel != null, role = Role.Button) { owner?.let { openChannel?.invoke(it) } }
+                            .clickable(owner != null && visit != null, role = Role.Button) { visit?.invoke() }
                             .height(48.dp),
                         Arrangement.spacedBy(8.dp),
                         Alignment.CenterVertically,
                     ) {
-                        Picture(name, owner?.picture, 24.dp, colours)
+                        if (visit == null) Picture(name, owner?.picture, 24.dp, colours) else Spacer(Modifier.size(24.dp))
                         BasicText(name, style = metaType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
                     }
                 }
             }
-            Head({ Name(playlist.title, 2, colours) }, listOfNotNull(count, duration(seconds)), colours, by = by) {
-                Box(
-                    Modifier.toggleable(kept, role = Role.Checkbox) { on ->
-                        haptics.performHapticFeedback(if (on) HapticFeedbackType.Confirm else HapticFeedbackType.ContextClick)
-                        list.kept = on
-                        mine.write { put((stored ?: playlist.copy(since = System.currentTimeMillis())).copy(count = count, seconds = seconds, gone = !on)) }
-                    }.size(48.dp),
-                    Alignment.Center,
-                ) { Icon(if (kept) R.drawable.ic_saved else R.drawable.ic_save, stringResource(R.string.keep), colours.text) }
-            }
+            val mark: @Composable () -> Unit = { Bookmark(list, colours) }
+            Head(playlist.title, 2, listOfNotNull(count, duration(seconds)), colours, by = by, mark = mark.takeIf { visit == null })
+        },
+        {
+            if (visit != null) Floated(
+                list, playlist.title, 2, colours, top,
+                channel?.let {
+                    {
+                        Box(Modifier.clickable(owner != null, stringResource(R.string.channel), Role.Button, onClick = visit).size(48.dp), Alignment.Center) { Picture(it, owner?.picture, 36.dp, colours) }
+                    }
+                },
+            ) { Bookmark(list, colours) }
         },
         { Rest(feed, Missing.Videos.unless(feed.items.isNotEmpty()), colours, it, shown.isEmpty()) },
     ) { video ->
-        SmallVideo(video.copy(channel = video.channel ?: playlist.channel), playlist.channel.orEmpty(), selection, colours) {
+        SmallVideo(video.copy(channel = video.channel ?: playlist.channel), playlist.channel.orEmpty(), list.selection, colours) {
             play(shown.dropWhile { it !== video }.map { it.kept(playlist.channel) })
         }
     }
 }
 
-/** What stands instead of videos or after them is [rest]. */
+/** How many videos a playlist has and how long they take, as far as that is known. */
+@Composable
+private fun extent(playlist: KeptPlaylist, feed: Feed<SearchResult>, stored: KeptPlaylist?): Pair<String?, Long?> {
+    val whole = feed.rest == Feed.Rest.End
+    val known = stored ?: playlist
+    val counted = pluralStringResource(R.plurals.count, feed.items.size, feed.items.size)
+    val count = if (whole && known.count?.filter(Char::isDigit) != "${feed.items.size}") counted else known.count
+    return count to if (whole) remember(feed.items) { feed.items.sumOf { secondsOf(it.length) } } else known.seconds
+}
+
+/** Keeps a list from YouTube. */
+@Composable
+fun Bookmark(list: OpenList, colours: Colours) {
+    val playlist = list.playlist ?: return
+    val mine = LocalMyLists.current
+    val haptics = LocalHapticFeedback.current
+    val stored = mine.playlists.collectAsState().value?.find { it.id == list.id }
+    val kept = list.kept ?: (stored != null && !stored.gone)
+    val (count, seconds) = extent(playlist, list.feed ?: return, stored)
+    Box(
+        Modifier.toggleable(kept, role = Role.Checkbox) { on ->
+            haptics.performHapticFeedback(if (on) HapticFeedbackType.Confirm else HapticFeedbackType.ContextClick)
+            list.kept = on
+            mine.write { put((stored ?: playlist.copy(since = System.currentTimeMillis())).copy(count = count, seconds = seconds, gone = !on)) }
+        }.size(48.dp),
+        Alignment.Center,
+    ) { Icon(if (kept) R.drawable.ic_saved else R.drawable.ic_save, stringResource(R.string.keep), colours.text) }
+}
+
+/** What stands instead of videos or after them is [rest]. [floated] is the part of the [head] that never scrolls away. */
 @Composable
 private fun <T> Entries(
     list: OpenList,
@@ -375,44 +414,44 @@ private fun <T> Entries(
     top: Dp,
     end: Dp,
     head: @Composable () -> Unit,
+    floated: @Composable () -> Unit,
     rest: @Composable (Modifier) -> Unit,
     row: @Composable LazyGridItemScope.(T) -> Unit,
-) = if (shown.isEmpty()) {
-    // Scrolls without rows too, to unfold the banner of a channel.
-    Column(Modifier.fillMaxSize().scrollable(rememberScrollableState { 0f }, Orientation.Vertical).padding(16.dp, top, 16.dp, end)) {
-        head()
-        rest(Modifier.weight(1f).fillMaxWidth())
-    }
-} else {
-    Rows(list.state, end, between = SMALL_GAP, top = top) {
-        wide("heading") {
-            val covered by animateFloatAsState(if (selecting) 1f else 0f, spring(stiffness = 700f))
-            Box(
-                // Only as high as what covers it.
-                Modifier.layout { measurable, constraints ->
-                    val placed = measurable.measure(constraints)
-                    layout(placed.width, lerp(placed.height, 40.dp.roundToPx(), covered)) { placed.place(0, 0) }
-                },
-            ) {
-                head()
-                if (selecting) Spacer(Modifier.matchParentSize().pointerInput(Unit) {}.ground { colours.background })
-            }
+) {
+    if (shown.isEmpty()) {
+        // Scrolls without rows too, to unfold the banner of a channel.
+        Column(Modifier.fillMaxSize().scrollable(rememberScrollableState { 0f }, Orientation.Vertical).padding(16.dp, top, 16.dp, end)) {
+            head()
+            rest(Modifier.weight(1f).fillMaxWidth())
         }
-        items(shown, id, contentType = { "video" }) { row(it) }
-        wide("rest") { rest(Modifier.fillMaxWidth()) }
+    } else {
+        Rows(list.state, end, between = SMALL_GAP, top = top) {
+            wide("heading") {
+                val covered by animateFloatAsState(if (selecting) 1f else 0f, spring(stiffness = 700f))
+                Box(
+                    // Only as high as what covers it.
+                    Modifier.layout { measurable, constraints ->
+                        val placed = measurable.measure(constraints)
+                        layout(placed.width, lerp(placed.height, 40.dp.roundToPx(), covered)) { placed.place(0, 0) }
+                    },
+                ) {
+                    head()
+                    if (selecting) Spacer(Modifier.matchParentSize().pointerInput(Unit) {}.ground { colours.background })
+                }
+            }
+            items(shown, id, contentType = { "video" }) { row(it) }
+            wide("rest") { rest(Modifier.fillMaxWidth()) }
+        }
     }
+    if (!selecting) floated()
 }
 
+/** Only says what the list is, who made it and in which [order]. [mark] is an icon for the list itself. Without one, name and icon are [Floated] and only their place is held here. */
 @Composable
-private fun RowScope.Name(name: String, lines: Int, colours: Colours) =
-    BasicText(name, Modifier.weight(1f, fill = false), nameType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = lines)
-
-/** Only says what the list is, who made it and in which [order]. [mark] is an icon for the list itself. */
-@Composable
-private fun Head(name: @Composable RowScope.() -> Unit, facts: List<String>, colours: Colours, order: @Composable () -> Unit = {}, by: (@Composable () -> Unit)? = null, mark: @Composable () -> Unit = {}) = Column(Modifier.padding(bottom = 4.dp)) {
-    Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        name()
-        mark()
+private fun Head(name: String, lines: Int, facts: List<String>, colours: Colours, order: @Composable () -> Unit = {}, by: (@Composable () -> Unit)? = null, mark: (@Composable () -> Unit)? = null) = Column(Modifier.padding(bottom = 4.dp)) {
+    Row(if (mark == null) Modifier.heightIn(min = 48.dp).graphicsLayer { alpha = 0f }.clearAndSetSemantics {} else Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Name(name, lines, colours, Modifier.weight(1f, fill = false))
+        mark?.invoke() ?: Spacer(Modifier.width(48.dp))
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
@@ -422,6 +461,71 @@ private fun Head(name: @Composable RowScope.() -> Unit, facts: List<String>, col
         order()
     }
 }
+
+@Composable
+private fun Name(name: String, lines: Int, colours: Colours, modifier: Modifier = Modifier, cut: (Boolean) -> Unit = {}) =
+    BasicText(name, modifier, nameType.copy(colours.text), onTextLayout = { cut(it.lineCount > 1 || it.hasVisualOverflow) }, overflow = TextOverflow.Ellipsis, maxLines = lines)
+
+/** The name and the icon of a list stay in their place while it scrolls, and become a bar. The [picture] comes up from the line below. Without a [name] it is being typed. */
+@Composable
+private fun Floated(list: OpenList, name: String?, lines: Int, colours: Colours, top: Dp, picture: (@Composable () -> Unit)? = null, mark: @Composable () -> Unit) {
+    val scrolled by remember(list) { derivedStateOf { list.state.scrolled } }
+    val floating by animateFloatAsState(if (scrolled) 1f else 0f, spring(stiffness = 250f))
+    val scope = rememberCoroutineScope()
+    var cut by remember(name) { mutableStateOf(false) }
+    Layout(
+        listOf<@Composable () -> Unit>(
+            { Backdrop(colours, Modifier.clickable(scrolled, stringResource(R.string.to_start), Role.Button) { scope.launch { list.state.animateScrollToItem(0) } }) { floating } },
+            {
+                if (name != null) Name(name, lines, colours) { cut = it }
+                else list.editing?.let { NameField(it.name, colours) }
+            },
+            { if (cut && name != null) Box(Modifier.clearAndSetSemantics {}) { Name(name, 1, colours) } },
+            mark,
+            { picture?.invoke() },
+        ),
+        Modifier.padding(16.dp, top, 16.dp, 0.dp).scrollable(list.state, Orientation.Vertical, reverseDirection = true),
+    ) { (backdrop, full, short, mark, picture), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val width = constraints.maxWidth
+        val bar = 48.dp.roundToPx()
+        val start = if (picture.isEmpty()) 16.dp.toPx() else 52.dp.toPx()
+        val ground = backdrop.first().measure(Constraints.fixed(width, bar))
+        val icon = mark.firstOrNull()?.measure(loose)
+        val room = width - (icon?.width ?: 0)
+        val whole = full.first().measure(loose.copy(maxWidth = room))
+        val line = short.firstOrNull()?.measure(loose.copy(maxWidth = ((room - start) / IN_BAR).roundToInt()))
+        val channel = picture.firstOrNull()?.measure(loose)
+        val height = maxOf(bar, whole.height)
+        layout(width, height) {
+            ground.place(0, 0)
+            fun name(placed: Placeable, strength: () -> Float) = placed.placeWithLayer(0, (height - placed.height) / 2) {
+                transformOrigin = TransformOrigin(0f, 0.5f)
+                scaleX = lerp(1f, IN_BAR, floating)
+                scaleY = scaleX
+                translationX = start * floating
+                translationY = (bar - height) / 2f * floating
+                alpha = strength()
+            }
+            name(whole) { if (line == null) 1f else 1 - floating }
+            line?.let { name(it) { floating } }
+            icon?.placeWithLayer(whole.width, (height - bar) / 2) {
+                translationX = (room - whole.width) * floating
+                translationY = (bar - height) / 2f * floating
+            }
+            channel?.placeWithLayer(0, 0) {
+                transformOrigin = TransformOrigin(0f, 0f)
+                scaleX = lerp(24 / 36f, 1f, floating)
+                scaleY = scaleX
+                translationX = lerp(-4f, -2f, floating).dp.toPx()
+                translationY = (height - 4.dp.toPx()) * (1 - floating)
+            }
+        }
+    }
+}
+
+/** How large the name of a list is in the bar, as the other bars there have it. */
+private const val IN_BAR = 0.655f
 
 @Composable
 private fun facts(count: Int, seconds: Long) = listOfNotNull(pluralStringResource(R.plurals.count, count, count), duration(seconds))
