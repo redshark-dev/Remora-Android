@@ -67,6 +67,7 @@
     <string name="more">Show more</string>
     <string name="less">Show less</string>
     <string name="larger">Enlarge</string>
+    <string name="to_start">Back to the start</string>
     <string name="smaller">Reduce</string>
     <string name="right">Right answer</string>
     <string name="wrong">Wrong answer</string>

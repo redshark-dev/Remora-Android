@@ -79,6 +79,12 @@ class PlayerTest {
     }
 
     @Test
+    fun `the video shrinks with the list and stays small once its start is gone`() {
+        assertEquals(listOf(0f, 0.5f, 1f, 1f), listOf(0, -100, -200, -900).map { shrunk(it, 200f) })
+        assertEquals(1f, shrunk(null, 200f))
+    }
+
+    @Test
     fun `only a network that does not answer counts as no connection`() {
         val cases = listOf(
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED to true,
