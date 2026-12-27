@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -437,7 +438,7 @@ private fun BoxScope.Progress(
             if (chapter != null) {
                 Row(Modifier.weight(1f, fill = false), Arrangement.spacedBy(4.dp)) {
                     BasicText(chapter.title, Modifier.weight(1f, fill = false), timeStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
-                    Image(painterResource(R.drawable.ic_more), null, Modifier.size(18.dp).graphicsLayer { rotationZ = if (beside) -90f else 0f })
+                    Image(painterResource(R.drawable.ic_more), null, Modifier.height(18.dp).requiredSize(20.dp).graphicsLayer { rotationZ = if (beside) -90f else 0f })
                 }
             }
         }
@@ -559,7 +560,7 @@ private fun BoxScope.Preview(
     ) {
         if (duration() >= MAGNIFIABLE) Box(Modifier.clearAndSetSemantics {}, Alignment.Center) {
             Row(Modifier.graphicsLayer { alpha = 1 - lens() }, verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.ic_more), null, Modifier.size(18.dp).graphicsLayer { rotationZ = 180f })
+                Image(painterResource(R.drawable.ic_more), null, Modifier.graphicsLayer { rotationZ = 180f })
                 BasicText(stringResource(R.string.pull_to_zoom), style = timeStyle, maxLines = 1)
             }
             BasicText(stringResource(R.string.zoomed, MAGNIFIED), Modifier.graphicsLayer { alpha = lens() }, timeStyle)

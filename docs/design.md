@@ -12,7 +12,7 @@ The team picked these values and layouts from drafts in #8.
 - **Colour:** black, white and neutral greys. The accent is the text colour itself and marks 1 thing at a time, such as the progress or the text cursor. Red only for errors.
 - **Type:** the system font, few sizes with clear steps, 2 weights. Digits of equal width only where numbers run, never in a list of videos: Android measures such text without its cache, and scrolling stutters.
 - **Shape:** grey fills without borders, small radii. Only the floating bar and the grey buttons in the player are fully round. Inner radius = outer radius minus padding.
-- **Icons:** 1 set in 1 stroke style; only play and pause over the video are filled, with soft corners. Never unicode symbols as icons, and no dot between 2 texts: a gap separates them.
+- **Icons:** 1 set in 1 stroke style, drawn by the rules under [Icons](#icons). Never unicode symbols as icons, and no dot between 2 texts: a gap separates them.
 - **Press:** whatever is pressed shrinks a little and springs back. A switch changes at the tap and never waits for storage.
 - **Feedback:** at the place it concerns. Only what went wrong is told at the top. Undo instead of "Are you sure?".
 - **Motion:** what a finger moves follows it exactly and keeps its speed on release. Everything else is short. Respect the system setting that turns animations off.
@@ -58,7 +58,16 @@ Size / line height in sp. Weights are 400 and 600.
 - Spacing comes from 4, 8, 12, 16, 24 dp. Only the parts of a video in a list stand closer or wider, see "List". The screen edge is 16 dp. `DesignTest` checks spacing, radii and that type sizes come from `Theme.kt`.
 - Radius: 16 dp the edge of the sheet, 12 dp images in the list and cards, 10 dp fields and buttons, 4 dp the duration. The card with the mini player has 28 dp like the bar, the mini player on it 20 dp and its video 16 dp.
 - Icons are 24 dp, 20 dp in fields, suggestions and grey buttons, 32 dp for the retry arrow and 40 dp for play and pause over the video, 20 dp in the mini player.
-- Every line is 1.75 dp on the screen with round ends, whatever the size of the icon: icons, chevrons, the loading arc. An icon drawn at another size than its viewport needs its stroke scaled back.
+
+## Icons
+
+1. Grid of 24 with about 3 free on each side. Circles and narrow shapes may be a little larger, so that all look the same size.
+2. Every line is 1.75 dp on the screen, with round ends and joins, whatever the size of the icon: icons, chevrons, the loading arc. An icon drawn at another size than its viewport needs its stroke scaled back.
+3. 2 radii: 3.25 for large shapes, 2.25 for small ones. No box has sharp corners.
+4. Lines are horizontal, vertical or at 45° where the motif allows it.
+5. Between 2 lines at least the width of 1 line stays free, except in very small details.
+6. The same part has the same shape everywhere: plus, play triangle, arrowheads. Pairs such as "Next" and "Last" are exact mirrors.
+7. Filled is what is saved, the hand of a chosen thumb (#112), and play and pause over the video and on "Play".
 
 ## Screens
 
