@@ -133,7 +133,7 @@ private fun Details(playback: Playback, video: Video?, light: Light, standing: (
                     Arrangement.spacedBy(8.dp),
                     Alignment.CenterVertically,
                 ) {
-                    RoundedImage(playback.picture ?: about?.avatar, 14.dp, { hairline }, Modifier.size(28.dp))
+                    key(playback.id) { RoundedImage(playback.picture ?: about?.avatar, 14.dp, { hairline }, Modifier.size(28.dp)) }
                     BasicText(video?.author ?: known?.channel.orEmpty(), style = buttonStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
                 }
                 Divider { hairline }

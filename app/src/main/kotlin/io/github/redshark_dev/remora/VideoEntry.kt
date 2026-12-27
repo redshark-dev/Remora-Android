@@ -164,10 +164,11 @@ fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifie
         video.length?.let { Badge(it, edge) }
     }
 
-/** Comes in by itself once it is loaded, but stands at once if it was stored. */
+/** Comes in by itself once it is loaded, but stands at once if it was stored. Another [link] takes over once it is there. */
 @Composable
 fun RoundedImage(link: String?, corner: Dp, fill: () -> Color, modifier: Modifier) {
     var coming by remember(link) { mutableStateOf<Animatable<Float, AnimationVector1D>?>(null) }
+    var shown by remember { mutableStateOf<Brush?>(null) }
     coming?.let { LaunchedEffect(it) { it.animateTo(1f, comes) } }
     AsyncImage(
         link,
@@ -177,10 +178,13 @@ fun RoundedImage(link: String?, corner: Dp, fill: () -> Color, modifier: Modifie
             when (it) {
                 is State.Success -> {
                     if (it.result.dataSource == DataSource.NETWORK) coming = Animatable(0f)
-                    it.copy(Rounded(fill, corner, Cropped(it.result.image.toBitmap().asImageBitmap()), coming))
+                    val before = shown
+                    val picture = Cropped(it.result.image.toBitmap().asImageBitmap())
+                    shown = picture
+                    it.copy(Rounded(fill, corner, picture, coming, before))
                 }
-                is State.Loading -> it.copy(Rounded(fill, corner))
-                is State.Error -> it.copy(Rounded(fill, corner))
+                is State.Loading -> it.copy(Rounded(fill, corner, shown))
+                is State.Error -> it.copy(Rounded(fill, corner, shown))
                 State.Empty -> it
             }
         },
@@ -189,13 +193,13 @@ fun RoundedImage(link: String?, corner: Dp, fill: () -> Color, modifier: Modifie
 }
 
 /** Clipping a picture instead costs the GPU more than drawing it. */
-private class Rounded(private val fill: () -> Color, private val corner: Dp, private val picture: Brush? = null, private val coming: Animatable<Float, AnimationVector1D>? = null) : Painter() {
+private class Rounded(private val fill: () -> Color, private val corner: Dp, private val picture: Brush? = null, private val coming: Animatable<Float, AnimationVector1D>? = null, private val before: Brush? = null) : Painter() {
     override val intrinsicSize = Size.Unspecified
 
     override fun DrawScope.onDraw() {
         val radius = CornerRadius(corner.toPx())
         val came = if (picture == null) 0f else coming?.value ?: 1f
-        if (came < 1) drawRoundRect(fill(), cornerRadius = radius)
+        if (came < 1) if (before == null) drawRoundRect(fill(), cornerRadius = radius) else drawRoundRect(before, cornerRadius = radius)
         if (picture != null) drawRoundRect(picture, cornerRadius = radius, alpha = came)
     }
 }
