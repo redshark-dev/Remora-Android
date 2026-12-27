@@ -117,6 +117,10 @@ class Playback(private val app: Remora) : Player.Listener {
     var standing by mutableStateOf(false)
         private set
 
+    /** Whether the streams of the video are still asked for, so the player has nothing yet. */
+    var loading by mutableStateOf(false)
+        private set
+
     private var small by mutableStateOf(false)
 
     /** Whether it is the bar above the search instead of the whole screen. */
@@ -160,7 +164,7 @@ class Playback(private val app: Remora) : Player.Listener {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) = Unit
         override fun onServiceDisconnected(name: ComponentName) = Unit
     }
-    private var loading: Job? = null
+    private var request: Job? = null
     private var loadingAbout: Job? = null
     private var refusedAt = -1L
 
@@ -324,6 +328,8 @@ class Playback(private val app: Remora) : Player.Listener {
     private fun play(now: Queue, skipping: Boolean = false) {
         skipped = skipping
         reset()
+        // Before the player is emptied: without anything to play the service would leave the foreground.
+        loading = true
         player.stop()
         player.clearMediaItems()
         change(now)
@@ -341,7 +347,8 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     private fun reset() {
-        loading?.cancel()
+        request?.cancel()
+        loading = false
         loadingAbout?.cancel()
         preparing?.cancel()
         upcoming = null
@@ -399,8 +406,9 @@ class Playback(private val app: Remora) : Player.Listener {
         error = null
         standing = false
         if (about == null) loadAbout()
-        loading?.cancel()
-        loading = scope.launch(Dispatchers.Main.immediate) {
+        request?.cancel()
+        loading = true
+        request = scope.launch(Dispatchers.Main.immediate) {
             try {
                 val (loaded, source) = streams(id)
                 // Read only now: the finger may have moved on since the last stream was refused.
@@ -408,6 +416,7 @@ class Playback(private val app: Remora) : Player.Listener {
                 upcoming = null
                 player.setMediaSource(source, position)
                 player.prepare()
+                loading = false
                 show(id, loaded)
                 prepareNext()
             } catch (e: Unplayable) {
@@ -416,6 +425,7 @@ class Playback(private val app: Remora) : Player.Listener {
                 fail(Message(app.getString(R.string.playback_failed)))
             } catch (_: IOException) {
                 offline = true
+                loading = false
                 error = Message(app.getString(R.string.no_connection))
             }
         }
@@ -456,6 +466,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private fun fail(reason: Message) {
         offline = false
+        loading = false
         error = reason
     }
 
@@ -559,10 +570,16 @@ class Playback(private val app: Remora) : Player.Listener {
             skipped = false
             change(queue.copy(current = queue.current?.copy(played = true)))
         }
-        // Bound, not started: a video that finishes loading after the app was left must not start a service.
         // Not earlier: creating the session delays the first picture.
-        if (isPlaying) app.bindService(Intent(app, PlaybackService::class.java), service, Context.BIND_AUTO_CREATE)
+        if (isPlaying) bind()
     }
+
+    /** The app is about to lose the screen. In battery saver only a foreground service keeps its network. */
+    fun leave() {
+        if (loading) bind()
+    }
+
+    private fun bind() = app.bindService(Intent(app, PlaybackService::class.java), service, Context.BIND_AUTO_CREATE)
 
     override fun onPlayerErrorChanged(error: PlaybackException?) {
         if (error == null) {
