@@ -57,6 +57,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -361,7 +363,7 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
                 list, playlist.title, 2, colours, top,
                 channel?.let {
                     {
-                        Box(Modifier.clickable(owner != null, stringResource(R.string.channel), Role.Button, onClick = visit).size(48.dp), Alignment.Center) { Picture(it, owner?.picture, 36.dp, colours) }
+                        Box(Modifier.clickable(owner != null, stringResource(R.string.channel), Role.Button, onClick = visit).semantics { contentDescription = it }.size(48.dp), Alignment.Center) { Picture(it, owner?.picture, 36.dp, colours) }
                     }
                 },
             ) { Bookmark(list, colours) }
@@ -472,10 +474,11 @@ private fun Floated(list: OpenList, name: String?, lines: Int, colours: Colours,
     val scrolled by remember(list) { derivedStateOf { list.state.scrolled } }
     val floating by animateFloatAsState(if (scrolled) 1f else 0f, spring(stiffness = 250f))
     val scope = rememberCoroutineScope()
+    val toStart = stringResource(R.string.to_start)
     var cut by remember(name) { mutableStateOf(false) }
     Layout(
         listOf<@Composable () -> Unit>(
-            { Backdrop(colours, Modifier.clickable(scrolled, stringResource(R.string.to_start), Role.Button) { scope.launch { list.state.animateScrollToItem(0) } }) { floating } },
+            { Backdrop(colours, if (scrolled) Modifier.clickable(role = Role.Button) { scope.launch { list.state.animateScrollToItem(0) } }.semantics { contentDescription = toStart } else Modifier) { floating } },
             {
                 if (name != null) Name(name, lines, colours) { cut = it }
                 else list.editing?.let { NameField(it.name, colours) }

@@ -68,6 +68,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -290,7 +292,7 @@ private fun Head(channel: OpenChannel, subscribed: Boolean?, subscribe: (Boolean
             Arrangement.spacedBy(12.dp),
             Alignment.CenterVertically,
         ) {
-            Picture(channel.name, channel.picture, 52.dp, colours, if (listed) Modifier.clickable(onClickLabel = stringResource(R.string.lists), role = Role.Button, onClick = list::close) else Modifier)
+            Picture(channel.name, channel.picture, 52.dp, colours, if (listed) Modifier.clickable(onClickLabel = stringResource(R.string.lists), role = Role.Button, onClick = list::close).semantics { contentDescription = channel.name } else Modifier)
             Crossfade(listed, animationSpec = tween(150)) { listed ->
                 if (listed) Box(Modifier.height(52.dp), Alignment.CenterStart) { BasicText(channel.openList?.playlist?.title.orEmpty(), style = titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1) }
                 else Column(Modifier.height(52.dp), Arrangement.Center) {
