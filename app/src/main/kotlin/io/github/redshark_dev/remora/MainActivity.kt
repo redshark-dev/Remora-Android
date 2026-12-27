@@ -85,6 +85,11 @@ class MainActivity : ComponentActivity() {
         playback.visible = true
     }
 
+    override fun onPause() {
+        super.onPause()
+        playback.leave()
+    }
+
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) playback.visible = false
