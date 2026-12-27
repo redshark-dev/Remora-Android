@@ -157,6 +157,8 @@ fun NameField(name: TextFieldState, colours: Colours) {
     )
 }
 
+private val CROSS = 36.dp
+
 @Composable
 fun LazyGridItemScope.MovableVideo(
     key: Any,
@@ -197,10 +199,10 @@ fun LazyGridItemScope.MovableVideo(
             mark = select.takeUnless { gone },
         ) { picture ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (cross) Box(Modifier.clickable(role = Role.Button) { mark(!gone) }.size(36.dp, 48.dp), Alignment.CenterStart) {
+                if (cross) Box(Modifier.clickable(role = Role.Button) { mark(!gone) }.size(CROSS, 48.dp), Alignment.CenterStart) {
                     Icon(if (gone) R.drawable.ic_undo else R.drawable.ic_close, stringResource(if (gone) R.string.bring_back else R.string.remove), colours.secondary)
                 }
-                SmallRow(video, colours, gone, picture) {
+                SmallRow(video, colours, gone, picture, if (cross) CROSS else 0.dp) {
                     if (gone) Spacer(Modifier.width(48.dp)) else Box(
                         Modifier.size(48.dp).pointerInput(carry, key) {
                             detectDragGestures({ carry.take(key) }, carry::release, carry::release) { change, by ->

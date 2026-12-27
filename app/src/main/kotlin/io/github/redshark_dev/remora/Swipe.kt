@@ -75,6 +75,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 private val SLOT = 58.dp
+
+/** Of a button without another one beside it. It grows with the text, for its label can have 2 words. */
+private val LONE = labelType.fontSize * 6.25f
 private val CIRCLE = 36.dp
 private val ENTRY = 22.dp
 
@@ -102,12 +105,12 @@ fun restOf(from: Float, offset: Float, velocity: Float, left: Float, right: Floa
     }
 }
 
-/** How wide a button is. On something narrow 2 of them leave a part of it to be seen. */
-fun Density.slot(width: Int) = minOf(SLOT.toPx(), width * 0.42f)
+/** How wide so many buttons are together. On something narrow 2 of them leave a part of it to be seen. */
+fun Density.slots(buttons: Int, width: Int) = minOf(if (buttons == 1) LONE.toPx() else buttons * SLOT.toPx(), buttons * width * 0.42f)
 
 /** From where letting go runs the first of so many buttons. */
 fun Density.fullAt(buttons: Int, width: Int): Float {
-    val all = buttons * slot(width)
+    val all = slots(buttons, width)
     return maxOf(all + minOf(STRETCH.toPx(), (width - all) / 2), width * FULL)
 }
 
@@ -158,10 +161,10 @@ private class Swipe(private val scope: CoroutineScope, private val density: Dens
 
     fun actions(side: Float) = if (side < 0) left else right
 
-    private fun all(actions: List<SwipeAction>) = actions.size * density.slot(width)
+    private fun all(actions: List<SwipeAction>) = density.slots(actions.size, width)
 
     /** How far it is from all [buttons] being uncovered to running the first one. */
-    fun filled(buttons: Int) = part(abs(offset), buttons * density.slot(width), density.fullAt(buttons, width))
+    fun filled(buttons: Int) = part(abs(offset), density.slots(buttons, width), density.fullAt(buttons, width))
 
     fun start() {
         settling?.cancel()
@@ -292,7 +295,7 @@ private fun BoxScope.Beside(swipe: Swipe, colours: Colours) {
             Column(
                 Modifier
                     .layout { measurable, constraints ->
-                        val slot = slot(constraints.maxWidth).roundToInt()
+                        val slot = (slots(actions.size, constraints.maxWidth) / actions.size).roundToInt()
                         val placed = measurable.measure(Constraints.fixed(slot, constraints.maxHeight))
                         layout(constraints.maxWidth, constraints.maxHeight) {
                             placed.place(if (side < 0) constraints.maxWidth - slot * (fromEdge + 1) else slot * fromEdge, 0)
@@ -339,7 +342,7 @@ private fun BoxScope.Inside(swipe: Swipe) {
                 }
             }
             .drawBehind {
-                val shown = part(abs(swipe.offset), 0f, actions.size * slot(swipe.width))
+                val shown = part(abs(swipe.offset), 0f, slots(actions.size, swipe.width))
                 drawRoundRect(Color.Black, cornerRadius = CornerRadius(12.dp.toPx()), alpha = 0.67f * shown)
             },
         Alignment.Center,
@@ -350,7 +353,7 @@ private fun BoxScope.Inside(swipe: Swipe) {
                 Modifier
                     .graphicsLayer {
                         val filled = swipe.filled(actions.size)
-                        val entered = part(abs(swipe.offset), 8.dp.toPx(), actions.size * slot(swipe.width))
+                        val entered = part(abs(swipe.offset), 8.dp.toPx(), slots(actions.size, swipe.width))
                         val place = side * ((actions.size - 1) / 2f - index) * (CIRCLE + 12.dp).toPx()
                         alpha = if (first) entered else entered * (1 - part(filled, 0f, 0.5f))
                         translationX = if (first) place * (1 - filled) else place

@@ -83,6 +83,7 @@ fun LargeShape(light: Light, index: Int, row: Int, colours: Colours) = Large(
 }
 
 private const val PICTURE = 16f / 9
+private val SMALL = 148.dp
 private val widths = listOf(0.92f, 0.7f, 0.84f, 0.6f)
 
 private fun Modifier.channelPicture() = padding(end = 8.dp).size(24.dp)
@@ -114,12 +115,13 @@ fun SmallVideo(
     SmallRow(video, colours, gone, if (gone) Modifier else it)
 }
 
+/** The picture loses [cut] of its width and keeps its height, so that what stands before it moves nothing. */
 @Composable
 @Suppress("ModifierParameter")
-fun SmallRow(video: SearchResult, colours: Colours, gone: Boolean, picture: Modifier, handle: @Composable () -> Unit = {}) =
+fun SmallRow(video: SearchResult, colours: Colours, gone: Boolean, picture: Modifier, cut: Dp = 0.dp, handle: @Composable () -> Unit = {}) =
     Small(
         Modifier.graphicsLayer { alpha = if (gone) FADED else 1f },
-        { Thumbnail(video, 4.dp, colours, picture then it) },
+        { Thumbnail(video, 4.dp, colours, picture.width(SMALL - cut), PICTURE * ((SMALL - cut) / SMALL)) },
         { BasicText(video.title, style = smallTitleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 2) },
         { below ->
             video.channel?.let { BasicText(it, below, metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1) }
@@ -131,7 +133,7 @@ fun SmallRow(video: SearchResult, colours: Colours, gone: Boolean, picture: Modi
 @Composable
 fun SmallShape(light: Light, index: Int, row: Int, colours: Colours, channel: Boolean = false) = Small(
     Modifier,
-    { Spacer(it.aspectRatio(PICTURE).shape(light, colours, 12.dp)) },
+    { Spacer(Modifier.width(SMALL).aspectRatio(PICTURE).shape(light, colours, 12.dp)) },
     { Bar(light, smallTitleType, colours, Modifier.fillMaxWidth(widths[index % widths.size]), row) },
     { below ->
         if (channel) Bar(light, metaType, colours, below.width(88.dp), row)
@@ -140,10 +142,10 @@ fun SmallShape(light: Light, index: Int, row: Int, colours: Colours, channel: Bo
 )
 
 @Composable
-private inline fun Small(modifier: Modifier, picture: @Composable (Modifier) -> Unit, title: @Composable () -> Unit, below: @Composable (Modifier) -> Unit, handle: @Composable () -> Unit = {}) =
-    Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        picture(Modifier.width(148.dp))
-        Column(Modifier.weight(1f)) {
+private inline fun Small(modifier: Modifier, picture: @Composable () -> Unit, title: @Composable () -> Unit, below: @Composable (Modifier) -> Unit, handle: @Composable () -> Unit = {}) =
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        picture()
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
             title()
             below(Modifier.padding(top = 3.dp))
         }
