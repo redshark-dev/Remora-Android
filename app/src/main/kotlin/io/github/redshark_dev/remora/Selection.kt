@@ -125,7 +125,7 @@ private fun DrawScope.mark(marked: Boolean, radius: Float, middle: Offset, colou
     val check = Path().apply {
         moveTo(middle.x - radius * 0.42f, middle.y + radius * 0.02f)
         relativeLineTo(radius * 0.3f, radius * 0.3f)
-        relativeLineTo(radius * 0.54f, -radius * 0.58f)
+        relativeLineTo(radius * 0.56f, -radius * 0.56f)
     }
     drawPath(check, colours.background, style = Stroke(line.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
