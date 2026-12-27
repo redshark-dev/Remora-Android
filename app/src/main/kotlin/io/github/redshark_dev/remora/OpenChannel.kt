@@ -49,7 +49,10 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
     private val shown = mutableSetOf<Inner>()
     private var token by mutableStateOf<String?>(null)
     val hasInfo get() = token != null
-    private var loadingInfo: Job? = null
+    private var loadingInfo by mutableStateOf<Job?>(null)
+
+    /** What [info] waits for, another one for each try. */
+    val askingInfo get() = if (info == null && infoFailure == null) loadingInfo ?: this else null
 
     /** Only those the channel has, `null` until that is known. */
     var categories by mutableStateOf<List<Category>?>(null)

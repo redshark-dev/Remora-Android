@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -72,21 +71,29 @@ fun NewVideos(news: News, videos: MutableState<List<SearchResult>?>, channels: C
     val gap = with(LocalDensity.current) { GAP.toPx() }
     val scope = rememberCoroutineScope()
     val pull = remember(news, haptics, gap, scope) { Pull(news, haptics, gap, scope) }
+    // The storage tells of the last videos up to 500 ms after they loaded.
+    var held by remember { mutableStateOf<Any?>(null) }
+    LaunchedEffect(news.loading) {
+        if (news.loading == null) delay(600)
+        held = news.loading
+    }
     val shown = videos.value ?: return
+    val request = (news.loading ?: held).takeIf { shown.isEmpty() && channels.subscribed > 0 }
+    val light = light(request)
     Box(Modifier.fillMaxSize().nestedScroll(pull)) {
         val row = channels.subscribed > 0
         Arc(pull, colours, Modifier.padding(top = edges.calculateTopPadding()))
         Box(Modifier.graphicsLayer { translationY = pull.at }) {
-            if (shown.isNotEmpty()) Videos(list, colours, edges, if (row) UNDER_ROW else 8.dp) {
-                items(shown, { it.id }, contentType = { "video" }) { LargeVideo(it, selection, colours, open) }
+            Videos(list, colours, edges, if (row) UNDER_ROW else 8.dp) {
+                entries(light, request != null, list, shown, { it.id }, "video", { index, row -> LargeShape(light, index, row, colours) }) { LargeVideo(it, selection, colours, open) }
             }
-            else {
-                if (news.loading) Waiting(colours)
-                else if (channels.subscribed == 0) Empty(R.drawable.ic_new, R.string.no_subscriptions, colours, Modifier.fillMaxSize())
-                else if (news.failed.isNotEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Retry(bodyType.copy(colours.secondary), news::retry) }
-                else Empty(R.drawable.ic_new, R.string.no_videos, colours, Modifier.fillMaxSize())
+            if (shown.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) {
+                if (request != null) Late(light, colours, news::startOver)
+                else if (!row) Empty(R.drawable.ic_new, R.string.no_subscriptions, colours, Modifier)
+                else if (news.failed.isNotEmpty()) Retry(bodyType.copy(colours.text), news::retry)
+                else Empty(R.drawable.ic_new, R.string.no_videos, colours, Modifier)
             }
-            if (row) ChannelsRow(channels, colours, if (shown.isEmpty()) null else list, Modifier.padding(top = edges.calculateTopPadding()), overview)
+            if (row) ChannelsRow(channels, colours, list, Modifier.padding(top = edges.calculateTopPadding()), overview)
         }
     }
 }
@@ -102,16 +109,6 @@ private fun Arc(pull: Pull, colours: Colours, modifier: Modifier) {
         },
         Alignment.Center,
     ) { Spinner(24.dp, colours.text) }
-}
-
-@Composable
-private fun Waiting(colours: Colours) {
-    var long by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(1_000)
-        long = true
-    }
-    if (long) Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner(64.dp, colours.text) }
 }
 
 /** Pulling the list down past its start opens a gap; let go of beyond [enough], it loads and stays open meanwhile. */
@@ -145,7 +142,7 @@ private class Pull(
         settling = scope.launch {
             if (load) {
                 settle(enough)
-                snapshotFlow { news.loading }.first { !it }
+                snapshotFlow { news.loading }.first { it == null }
             }
             settle(0f)
         }

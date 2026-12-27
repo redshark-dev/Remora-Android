@@ -13,6 +13,7 @@ import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.YouTube
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import org.xml.sax.SAXException
 
@@ -33,8 +35,10 @@ class Channels(val all: List<SubscribedChannel>) {
 
 /** Loads the new videos of the subscribed channels into the storage. */
 class News(private val youtube: YouTube, private val subscriptions: Subscriptions, private val posts: PostTaps) : ViewModel() {
-    var loading by mutableStateOf(false)
+    /** What the videos wait for, another one for each try. */
+    var loading by mutableStateOf<Any?>(null)
         private set
+    private var job: Job? = null
     /** Channels whose videos did not load. */
     var failed by mutableStateOf(emptySet<String>())
         private set
@@ -71,6 +75,12 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     fun retry() {
         val again = failed
         load { subscriptions.loadedUntil(Long.MAX_VALUE).filter(again::contains) }
+    }
+
+    fun startOver() {
+        job?.cancel()
+        loading = null
+        reload()
     }
 
     fun subscribed(channel: String, stored: SubscribedChannel?) = tapped[channel] ?: (stored != null && stored.left == null)
@@ -111,17 +121,17 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     }
 
     private fun load(told: Set<String> = emptySet(), channels: () -> List<String>) {
-        if (loading) return
-        loading = true
-        viewModelScope.launch {
-            val outcomes = withContext(threads) { channels() }.map { async(threads) { it to load(it) } }.awaitAll()
+        if (loading != null) return
+        loading = Any()
+        job = viewModelScope.launch {
+            val outcomes = withContext(threads) { channels() }.map { async { it to runInterruptible(threads) { load(it) } } }.awaitAll()
             failed = outcomes.mapNotNullTo(mutableSetOf()) { (channel, outcome) -> channel.takeIf { outcome != Outcome.Loaded } }
             val untold = failed - told
             if (untold.isNotEmpty()) {
                 val name = untold.singleOrNull()?.let { withContext(threads) { subscriptions.subscription(it)?.name } }
                 failure = Failure(untold.size, name, outcomes.all { it.second == Outcome.Unreachable })
             }
-            loading = false
+            loading = null
         }
     }
 

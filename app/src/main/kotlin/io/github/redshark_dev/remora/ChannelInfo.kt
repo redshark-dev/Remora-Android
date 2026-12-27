@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -34,7 +35,13 @@ import io.github.redshark_dev.remora.youtube.ChannelInfo
 @Composable
 fun Info(channel: OpenChannel, text: ScrollState, colours: Colours, end: Dp) = Column(Modifier.fillMaxSize().verticalScroll(text).padding(top = UNDER_ROW, bottom = end)) {
     val info = channel.info
-    if (info == null) return@Column Waiting(channel, colours)
+    val light = light(channel.askingInfo)
+    if (info == null) Waiting(channel, light, colours)
+    else Entering(light, 0, { Words(light, bodyType, colours, Modifier.padding(horizontal = 16.dp)) }) { Column { All(info, colours) } }
+}
+
+@Composable
+private fun All(info: ChannelInfo, colours: Colours) {
     val facts = listOfNotNull(
         info.videos?.let { R.string.videos to it.substringBefore(' ') },
         info.views?.let { R.string.views to compact(it.filter(Char::isDigit).toLong()) },
@@ -63,12 +70,12 @@ private fun <T> Rows(rows: List<T>, text: Dp, colours: Colours, row: @Composable
 }
 
 @Composable
-private fun Waiting(channel: OpenChannel, colours: Colours) = Box(Modifier.fillMaxWidth(), Alignment.Center) {
-    val style = bodyType.copy(colours.secondary)
-    val failure = channel.infoFailure ?: return@Box BasicText(stringResource(R.string.loading), Modifier.padding(16.dp), style)
+private fun Waiting(channel: OpenChannel, light: Light, colours: Colours) = Box(Modifier.fillMaxWidth(), Alignment.Center) {
+    Words(light, bodyType, colours, Modifier.padding(horizontal = 16.dp).graphicsLayer { alpha = if (channel.infoFailure == null) 1f else 0f })
+    val failure = channel.infoFailure ?: return@Box Late(light, colours, channel::loadInfo)
     val reason = stringResource(failure)
     ShowAtTop(remember { Message(reason) })
-    Retry(style, channel::loadInfo)
+    Retry(bodyType.copy(colours.text), channel::loadInfo)
 }
 
 @Composable

@@ -317,6 +317,8 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
     val count = if (whole && known.count?.filter(Char::isDigit) != "${feed.items.size}") counted else known.count
     val seconds = if (whole) remember(feed.items) { feed.items.sumOf { secondsOf(it.length) } } else known.seconds
     LaunchedEffect(whole, stored != null) { if (whole && stored != null) mine.write { loaded(list.id, count, seconds) } }
+    val request = feed.request
+    val light = light(request)
     // Searching and selecting everything go through all of it, so they load the rest.
     LoadAhead(feed, list.state) { if (list.query.text.isBlank() && !selection.whole) feed.items.size else 0 }
     val shown = list.shownLoaded
@@ -356,7 +358,9 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
                 ) { Icon(if (kept) R.drawable.ic_saved else R.drawable.ic_save, stringResource(R.string.keep), colours.text) }
             }
         },
-        { Rest(feed, Missing.Videos.unless(feed.items.isNotEmpty()), colours, it, shown.isEmpty()) },
+        { Rest(feed, light, Missing.Videos.unless(feed.items.isNotEmpty()), colours, it, shown.isEmpty()) },
+        light,
+        request != null,
     ) { video ->
         SmallVideo(video.copy(channel = video.channel ?: playlist.channel), playlist.channel.orEmpty(), selection, colours) {
             play(shown.dropWhile { it !== video }.map { it.kept(playlist.channel) })
@@ -376,8 +380,10 @@ private fun <T> Entries(
     end: Dp,
     head: @Composable () -> Unit,
     rest: @Composable (Modifier) -> Unit,
+    light: Light = light(null),
+    waits: Boolean = false,
     row: @Composable LazyGridItemScope.(T) -> Unit,
-) = if (shown.isEmpty()) {
+) = if (shown.isEmpty() && !waits) {
     // Scrolls without rows too, to unfold the banner of a channel.
     Column(Modifier.fillMaxSize().scrollable(rememberScrollableState { 0f }, Orientation.Vertical).padding(16.dp, top, 16.dp, end)) {
         head()
@@ -398,9 +404,10 @@ private fun <T> Entries(
                 if (selecting) Spacer(Modifier.matchParentSize().pointerInput(Unit) {}.ground { colours.background })
             }
         }
-        items(shown, id, contentType = { "video" }) { row(it) }
-        wide("rest") { rest(Modifier.fillMaxWidth()) }
+        entries(light, waits, list.state, shown, id, "video", { index, row -> SmallShape(light, index, row, colours, channel = true) }) { row(it) }
+        if (!waits) wide("rest") { rest(Modifier.fillMaxWidth()) }
     }
+    if (waits) rest(Modifier.fillMaxSize().padding(top = top, bottom = end)) else Unit
 }
 
 @Composable

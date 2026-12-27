@@ -53,7 +53,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
@@ -120,7 +119,7 @@ private val RING = 2.dp
 fun Picture(name: String, link: String?, size: Dp, colours: Colours, modifier: Modifier = Modifier) =
     Box(modifier.size(size).clip(CircleShape).ground { colours.fill }, Alignment.Center) {
         if (link == null) BasicText(name.take(1).uppercase(), style = buttonType.copy(colours.secondary), modifier = Modifier.clearAndSetSemantics {})
-        else AsyncImage(link, null, Modifier.fillMaxSize())
+        else RoundedImage(link, size / 2, { colours.fill }, Modifier.fillMaxSize())
     }
 
 /** The bar of the screen stands over it, so it has none itself. */

@@ -64,7 +64,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.SerializationException
 
 internal fun isOffline(code: Int) =
     code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
@@ -83,14 +82,22 @@ class Playback(private val app: Remora) : Player.Listener {
     /** What the list told that the video was opened from. */
     var views by mutableStateOf<String?>(null)
         private set
+
+    /** Of the channel, if the list knew it. */
+    var picture by mutableStateOf<String?>(null)
+        private set
     var aboutError by mutableStateOf<Message?>(null)
         private set
+
+    /** What [about] waits for, another one for each try. */
+    val asking get() = if (about == null && aboutError == null) loadingAbout ?: this else null
 
     /** Times past the end belong to something else. */
     val chapters by derivedStateOf {
         val seconds = video?.seconds ?: 0
         about?.chapters.orEmpty().takeIf { it.lastOrNull()?.let { last -> last.second < seconds } == true }.orEmpty()
     }
+    /** Empty if there is no telling. */
     var dislikes by mutableStateOf<String?>(null)
         private set
 
@@ -169,7 +176,7 @@ class Playback(private val app: Remora) : Player.Listener {
         override fun onServiceDisconnected(name: ComponentName) = Unit
     }
     private var request: Job? = null
-    private var loadingAbout: Job? = null
+    private var loadingAbout by mutableStateOf<Job?>(null)
     private var refusedAt = -1L
 
     /** The start of the next video, already in the player behind the current one. */
@@ -223,6 +230,7 @@ class Playback(private val app: Remora) : Player.Listener {
         if (video.id != id) {
             play(queue.playOne(video.kept(null), now()))
             views = video.views
+            picture = video.picture
             return
         }
         if (error != null) return retry()
@@ -296,7 +304,7 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     private suspend fun Feed<SearchResult>.follow(known: Int, each: (List<SearchResult>) -> Unit) {
-        val state = snapshotFlow { rest }.first { it != Feed.Rest.Loading }
+        val state = snapshotFlow { rest }.first { it !is Feed.Rest.Loading }
         each(items.drop(known))
         if (state is Feed.Rest.Failed) throw IOException()
         follow((state as? Feed.Rest.More)?.token, each)
@@ -365,6 +373,7 @@ class Playback(private val app: Remora) : Player.Listener {
         video = null
         about = null
         views = null
+        picture = null
         aboutError = null
         dislikes = null
         listed?.forget()
@@ -540,15 +549,16 @@ class Playback(private val app: Remora) : Player.Listener {
                     val count = withContext(Dispatchers.IO) { youtube.dislikes(id) }
                     dislikes = compact(count)
                 } catch (_: IOException) {
-                    // The button works without a number.
-                } catch (_: SerializationException) {
+                    dislikes = ""
+                } catch (_: IllegalArgumentException) {
+                    dislikes = ""
                 }
             }
             try {
                 about = withContext(Dispatchers.IO) { youtube.about(id) }
             } catch (_: IOException) {
                 aboutError = Message(app.getString(R.string.loading_failed))
-            } catch (_: SerializationException) {
+            } catch (_: IllegalArgumentException) {
                 aboutError = Message(app.getString(R.string.loading_failed))
             }
         }

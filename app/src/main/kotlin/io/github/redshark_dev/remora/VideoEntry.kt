@@ -1,20 +1,31 @@
 package io.github.redshark_dev.remora
 
 import android.graphics.Matrix
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -24,17 +35,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter.State
+import coil3.decode.DataSource
 import coil3.toBitmap
 import io.github.redshark_dev.remora.youtube.SearchResult
 
@@ -50,16 +62,43 @@ fun LargeVideo(video: SearchResult, selection: Selection<Kept>, colours: Colours
     { open(video) },
     video = { video.kept(null) },
 ) { picture ->
-    Column {
-        Thumbnail(video, 8.dp, colours, picture)
-        BasicText(video.title, Modifier.padding(top = 10.dp), titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
-        val facts = listOfNotNull(video.views, video.age)
-        if (video.channel != null || facts.isNotEmpty()) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            video.picture?.let { RoundedImage(it, 12.dp, colours, Modifier.padding(end = 8.dp).size(24.dp)) }
-            BasicText(video.channel.orEmpty(), Modifier.weight(1f), metaType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
-            Facts(facts, colours, Modifier.padding(start = 12.dp))
-        }
+    Large(
+        { Thumbnail(video, 8.dp, colours, picture) },
+        { BasicText(video.title, it, titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1) },
+    ) {
+        video.picture?.let { RoundedImage(it, 12.dp, { colours.fill }, Modifier.channelPicture()) }
+        BasicText(video.channel.orEmpty(), Modifier.weight(1f), metaType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
+        Facts(listOfNotNull(video.views, video.age), colours, Modifier.padding(start = 12.dp))
     }
+}
+
+@Composable
+fun LargeShape(light: Light, index: Int, row: Int, colours: Colours) = Large(
+    { Spacer(Modifier.fillMaxWidth().aspectRatio(PICTURE).shape(light, colours, 12.dp)) },
+    { Bar(light, titleType, colours, it.fillMaxWidth(widths[index % widths.size]), row) },
+) {
+    Spacer(Modifier.channelPicture().shape(light, colours, 12.dp, row))
+    Box(Modifier.weight(1f)) { Bar(light, metaType, colours, Modifier.width(if (index % 2 == 0) 88.dp else 120.dp), row) }
+    Bar(light, metaType, colours, Modifier.width(92.dp), row)
+}
+
+private const val PICTURE = 16f / 9
+private val widths = listOf(0.92f, 0.7f, 0.84f, 0.6f)
+
+private fun Modifier.channelPicture() = padding(end = 8.dp).size(24.dp)
+
+@Composable
+private inline fun Large(picture: @Composable () -> Unit, title: @Composable (Modifier) -> Unit, below: @Composable RowScope.() -> Unit) = Column {
+    picture()
+    title(Modifier.padding(top = 10.dp))
+    Row(Modifier.padding(top = 6.dp).heightIn(24.dp), verticalAlignment = Alignment.CenterVertically) { below() }
+}
+
+/** Of a title that holds the place of 2 lines. */
+@Composable
+fun TitleShape(light: Light, style: TextStyle, index: Int, row: Int, colours: Colours) = Column {
+    Bar(light, style, colours, Modifier.fillMaxWidth(widths[index % widths.size]), row)
+    Bar(light, style, colours, Modifier.fillMaxWidth(0.5f), row)
 }
 
 @Composable
@@ -78,13 +117,35 @@ fun SmallVideo(
 @Composable
 @Suppress("ModifierParameter")
 fun SmallRow(video: SearchResult, colours: Colours, gone: Boolean, picture: Modifier, handle: @Composable () -> Unit = {}) =
-    Row(Modifier.graphicsLayer { alpha = if (gone) FADED else 1f }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Thumbnail(video, 4.dp, colours, picture.width(148.dp))
-        Column(Modifier.weight(1f)) {
-            BasicText(video.title, style = smallTitleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 2)
-            val below = Modifier.padding(top = 3.dp)
+    Small(
+        Modifier.graphicsLayer { alpha = if (gone) FADED else 1f },
+        { Thumbnail(video, 4.dp, colours, picture then it) },
+        { BasicText(video.title, style = smallTitleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 2) },
+        { below ->
             video.channel?.let { BasicText(it, below, metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1) }
             Facts(listOfNotNull(video.views, video.age), colours, if (video.channel == null) below else Modifier)
+        },
+        handle,
+    )
+
+@Composable
+fun SmallShape(light: Light, index: Int, row: Int, colours: Colours, channel: Boolean = false) = Small(
+    Modifier,
+    { Spacer(it.aspectRatio(PICTURE).shape(light, colours, 12.dp)) },
+    { Bar(light, smallTitleType, colours, Modifier.fillMaxWidth(widths[index % widths.size]), row) },
+    { below ->
+        if (channel) Bar(light, metaType, colours, below.width(88.dp), row)
+        Bar(light, metaType, colours, (if (channel) Modifier else below).width(112.dp), row)
+    },
+)
+
+@Composable
+private inline fun Small(modifier: Modifier, picture: @Composable (Modifier) -> Unit, title: @Composable () -> Unit, below: @Composable (Modifier) -> Unit, handle: @Composable () -> Unit = {}) =
+    Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        picture(Modifier.width(148.dp))
+        Column(Modifier.weight(1f)) {
+            title()
+            below(Modifier.padding(top = 3.dp))
         }
         handle()
     }
@@ -97,32 +158,46 @@ fun Facts(facts: List<String>, colours: Colours, modifier: Modifier) {
 }
 
 @Composable
-fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifier, shape: Float = 16f / 9) =
+fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifier, shape: Float = PICTURE) =
     Box(modifier.aspectRatio(shape)) {
-        RoundedImage(video.thumbnail, 12.dp, colours, Modifier.fillMaxSize())
+        RoundedImage(video.thumbnail, 12.dp, { colours.fill }, Modifier.fillMaxSize())
         video.length?.let { Badge(it, edge) }
     }
 
+/** Comes in by itself once it is loaded, but stands at once if it was stored. */
 @Composable
-private fun RoundedImage(link: String?, corner: Dp, colours: Colours, modifier: Modifier) = AsyncImage(
-    link,
-    null,
-    modifier,
-    transform = {
-        when (it) {
-            is State.Success -> it.copy(Rounded(Cropped(it.result.image.toBitmap().asImageBitmap()), corner))
-            is State.Loading -> it.copy(Rounded(SolidColor(colours.fill), corner))
-            is State.Error -> it.copy(Rounded(SolidColor(colours.fill), corner))
-            State.Empty -> it
-        }
-    },
-    contentScale = ContentScale.Crop,
-)
+fun RoundedImage(link: String?, corner: Dp, fill: () -> Color, modifier: Modifier) {
+    var coming by remember(link) { mutableStateOf<Animatable<Float, AnimationVector1D>?>(null) }
+    coming?.let { LaunchedEffect(it) { it.animateTo(1f, comes) } }
+    AsyncImage(
+        link,
+        null,
+        modifier,
+        transform = {
+            when (it) {
+                is State.Success -> {
+                    if (it.result.dataSource == DataSource.NETWORK) coming = Animatable(0f)
+                    it.copy(Rounded(fill, corner, Cropped(it.result.image.toBitmap().asImageBitmap()), coming))
+                }
+                is State.Loading -> it.copy(Rounded(fill, corner))
+                is State.Error -> it.copy(Rounded(fill, corner))
+                State.Empty -> it
+            }
+        },
+        contentScale = ContentScale.Crop,
+    )
+}
 
 /** Clipping a picture instead costs the GPU more than drawing it. */
-private class Rounded(private val brush: Brush, private val corner: Dp) : Painter() {
+private class Rounded(private val fill: () -> Color, private val corner: Dp, private val picture: Brush? = null, private val coming: Animatable<Float, AnimationVector1D>? = null) : Painter() {
     override val intrinsicSize = Size.Unspecified
-    override fun DrawScope.onDraw() = drawRoundRect(brush, cornerRadius = CornerRadius(corner.toPx()))
+
+    override fun DrawScope.onDraw() {
+        val radius = CornerRadius(corner.toPx())
+        val came = if (picture == null) 0f else coming?.value ?: 1f
+        if (came < 1) drawRoundRect(fill(), cornerRadius = radius)
+        if (picture != null) drawRoundRect(picture, cornerRadius = radius, alpha = came)
+    }
 }
 
 private class Cropped(private val image: ImageBitmap) : ShaderBrush() {

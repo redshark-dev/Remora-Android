@@ -77,28 +77,28 @@ const val DIGITS = "tnum"
 /** How thick every line is on the screen. */
 val line = 1.75.dp
 
-/** [chosen] marks the current one of several on the [fill]. */
-open class Colours(open val background: Color, open val fill: Color, open val chosen: Color, val text: Color, val secondary: Color) {
+/** [chosen] marks the current one of several on the [fill], [glint] is the light that runs over it. */
+open class Colours(open val background: Color, open val fill: Color, open val chosen: Color, val text: Color, val secondary: Color, val glint: Color) {
     /** What lies on a card. */
     val inset get() = lerp(fill, chosen, 0.5f)
 }
 
 /** On the [way] from one to the other. Read while composing, they would compose everything again for each frame. */
-class Between(private val from: Colours, private val to: Colours, private val way: () -> Float) : Colours(from.background, from.fill, from.chosen, to.text, to.secondary) {
+class Between(private val from: Colours, private val to: Colours, private val way: () -> Float) : Colours(from.background, from.fill, from.chosen, to.text, to.secondary, to.glint) {
     override val background get() = lerp(from.background, to.background, way())
     override val fill get() = lerp(from.fill, to.fill, way())
     override val chosen get() = lerp(from.chosen, to.chosen, way())
 }
 
-val dark = Colours(Color.Black, Color(0xFF1C1C1C), Color(0xFF3A3A3A), Color.White, Color(0xFFA3A3A3))
+val dark = Colours(Color.Black, Color(0xFF1C1C1C), Color(0xFF3A3A3A), Color.White, Color(0xFFA3A3A3), Color(0xFF323232))
 /** Buttons and cards on the fill or the background of the player. */
 val raised = Color(0xFF2E2E2E)
 
 /** Thin lines on [raised]. */
 val hairline = Color(0xFF555555)
 /** What floats above a sheet. */
-val onSheet = Colours(dark.fill, raised, hairline, dark.text, dark.secondary)
-private val light = Colours(Color.White, Color(0xFFF0F0F0), Color(0xFFC8C8C8), Color(0xFF0A0A0A), Color(0xFF666666))
+val onSheet = Colours(dark.fill, raised, hairline, dark.text, dark.secondary, Color(0xFF444444))
+private val light = Colours(Color.White, Color(0xFFF0F0F0), Color(0xFFC8C8C8), Color(0xFF0A0A0A), Color(0xFF666666), Color(0xFFDCDCDC))
 
 @Composable
 fun systemColours() = if (isSystemInDarkTheme()) dark else light

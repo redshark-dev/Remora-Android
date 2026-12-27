@@ -61,11 +61,11 @@ class MainActivity : ComponentActivity() {
             }
             CompositionLocalProvider(LocalIndication provides Press, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalPlayback provides playback, LocalSunk provides sunk::floatValue) {
                 Box(Modifier.showWhile { !playing || !mini.large && !inPictureInPicture }) {
-                    CompositionLocalProvider(LocalJoined provides playing) {
+                    CompositionLocalProvider(LocalJoined provides playing, LocalSeen provides { playback.id == null || !mini.large }) {
                         SearchScreen(search, { news }, playback::open)
                     }
                 }
-                if (playing) PlayerScreen(playback, mini, inPictureInPicture)
+                if (playing) CompositionLocalProvider(LocalSeen provides { !mini.small }) { PlayerScreen(playback, mini, inPictureInPicture) }
                 if (!large) app.lists.asked?.let {
                     val bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
                     Box(Modifier.fillMaxSize()) { SaveTo(app.lists, it, systemColours(), bottom, true, Modifier.align(Alignment.BottomCenter).fillMaxHeight(0.66f)) }

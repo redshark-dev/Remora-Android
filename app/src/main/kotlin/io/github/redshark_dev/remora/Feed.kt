@@ -22,9 +22,12 @@ class Feed<T : Entry>(private val scope: CoroutineScope, @param:StringRes privat
         private set
     private var loading: Job? = null
 
+    /** What the first items wait for, another one for each try. */
+    val request get() = if (items.isNotEmpty() || rest is Rest.End || rest is Rest.Failed) null else rest ?: this
+
     /** What follows the loaded items. */
     sealed interface Rest {
-        data object Loading : Rest
+        class Loading(val retry: () -> Unit) : Rest
         data object End : Rest
         class More(val token: String) : Rest
         class Failed(@param:StringRes val reason: Int, val retry: () -> Unit) : Rest
@@ -39,7 +42,7 @@ class Feed<T : Entry>(private val scope: CoroutineScope, @param:StringRes privat
 
     private fun load(page: () -> Batch<T>) {
         loading?.cancel()
-        rest = Rest.Loading
+        rest = Rest.Loading { load(page) }
         loading = scope.launch {
             rest = try {
                 val loaded = scope.request(page)
