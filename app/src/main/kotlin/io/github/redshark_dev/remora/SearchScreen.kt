@@ -149,6 +149,7 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
     val start = rememberLazyGridState()
     val inField = remember { FocusRequester() }
     val home = LocalHome.current
+    val watched = LocalWatched.current
     val focus = LocalFocusManager.current
     var typing by remember { mutableStateOf(false) }
     fun submit() {
@@ -170,7 +171,11 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
     shelf?.let { return LibraryScreen(it, news(), history(), colours, { library(null) }, open) }
     val scope = rememberCoroutineScope()
     val settings = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it) })) { Sheet(scope) }
-    LaunchedEffect(settings.open) { if (!settings.open) home.forget() }
+    LaunchedEffect(settings.open) {
+        if (settings.open) return@LaunchedEffect
+        watched.clear()
+        home.forget()
+    }
     val empty = search.results.rest == null
     BackHandler(!empty) {
         field.clearText()

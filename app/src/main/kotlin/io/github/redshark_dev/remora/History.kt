@@ -97,6 +97,9 @@ interface History {
     @Query("DELETE FROM history WHERE id = :id")
     fun remove(id: String)
 
+    @Query("DELETE FROM history")
+    fun clear()
+
     @Transaction
     fun remove(ids: List<String>) = ids.forEach(::remove)
 
@@ -133,6 +136,7 @@ enum class Switch(val initially: Boolean) {
     OfferOther(true),
     PauseHistory(false),
     HideWatched(true),
+    SmallWindow(true),
     OnlyOnce(false),
     HideShorts(false),
     ShowDislikes(true),

@@ -135,11 +135,12 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     LaunchedEffect(size) { if (size != VideoSize.UNKNOWN) slot.animateTo(ratio.coerceAtLeast(1f), spring(stiffness = 400f)) }
     var bounds by remember { mutableStateOf(WindowRect()) }
     val activity = LocalActivity.current!!
-    DisposableEffect(activity, playing, ratio, bounds) {
+    val leaving = playing && LocalSettings.current[Switch.SmallWindow]
+    DisposableEffect(activity, leaving, ratio, bounds) {
         // Android refuses windows that are narrower or wider than this.
         val window = Rational((ratio.coerceIn(0.42f, 2.39f) * 1000).toInt(), 1000)
         val params = PictureInPictureParams.Builder().setAspectRatio(window).setSourceRectHint(bounds)
-        activity.setPictureInPictureParams(params.setAutoEnterEnabled(playing).build())
+        activity.setPictureInPictureParams(params.setAutoEnterEnabled(leaving).build())
         onDispose { activity.setPictureInPictureParams(params.setAutoEnterEnabled(false).build()) }
     }
 

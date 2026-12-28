@@ -115,7 +115,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-private const val SKIP_SECONDS = 10
 private const val OFFER_MS = 5_000L
 private val shade = Color(0x80000000)
 private val noteStyle = bodyType.copy(Color.White, fontWeight = FontWeight.SemiBold, fontFeatureSettings = DIGITS, shadow = Shadow(shade, blurRadius = 12f))
@@ -179,6 +178,7 @@ class Controls(shown: Boolean) {
 @Composable
 fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, mini: Mini, loaded: () -> List<LongRange>, covered: () -> Float, beside: Boolean, showQueue: () -> Unit, showChapters: () -> Unit) {
     val player = playback.player
+    val settings = LocalSettings.current
     var fast by remember { mutableStateOf(false) }
     var skipped by remember { mutableIntStateOf(0) }
     LaunchedEffect(ended) { if (ended) controls.shown = true }
@@ -220,8 +220,9 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                 // The first tap already showed or hid them.
                 if (player.playWhenReady) controls.shown = false else if (controls.toggled) controls.shown = !controls.shown
                 controls.toggled = false
-                skipped = (if (skipped * side > 0) skipped else 0) + side * SKIP_SECONDS
-                player.seekTo(skipTo(player.currentPosition, player.duration, side * SKIP_SECONDS))
+                val jump = side * settings[doubleTap].seconds
+                skipped = (if (skipped * side > 0) skipped else 0) + jump
+                player.seekTo(skipTo(player.currentPosition, player.duration, jump))
             }
             else -> {
                 controls.shown = !controls.shown
@@ -258,7 +259,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                         if (player.isPlaying) {
                             fast = true
                             controls.shown = false
-                            player.setPlaybackSpeed(2f)
+                            player.setPlaybackSpeed(settings[holding].speed)
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         }
                     },
@@ -336,7 +337,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             Alignment.CenterVertically,
         ) {
-            BasicText(stringResource(R.string.double_speed), style = noteStyle)
+            BasicText(stringResource(settings[holding].label), style = noteStyle)
             Chevrons(2, back = false) { 0.5f + 0.5f * cos(2 * PI.toFloat() * (time - it / 3f)) }
         }
     }
