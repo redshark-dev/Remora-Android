@@ -106,7 +106,6 @@ import androidx.compose.ui.util.lerp
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import io.github.redshark_dev.remora.youtube.Chapter
-import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.Storyboard
 import io.github.redshark_dev.remora.youtube.Video
 import kotlin.math.PI
@@ -177,7 +176,7 @@ class Controls(shown: Boolean) {
 }
 
 @Composable
-fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, mini: Mini, loaded: () -> List<LongRange>, left: () -> Float, covered: () -> Float, beside: Boolean, showQueue: () -> Unit, showChapters: () -> Unit) {
+fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, mini: Mini, loaded: () -> List<LongRange>, covered: () -> Float, beside: Boolean, showQueue: () -> Unit, showChapters: () -> Unit) {
     val player = playback.player
     val settings = LocalSettings.current
     var fast by remember { mutableStateOf(false) }
@@ -348,7 +347,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         if (it != null) Offered(it, playback)
     }
     AnimatedContent(playback.following, Modifier.align(Alignment.Center), { fadeIn(blink) togetherWith fadeOut(blink) using null }, Alignment.Center) {
-        if (it != null) Following(it.video, playback, left)
+        if (it != null) Following(it, playback)
     }
     AnimatedContent(failed, Modifier.align(Alignment.Center), { fadeIn() togetherWith fadeOut() using null }, Alignment.Center) {
         if (it == null) return@AnimatedContent
@@ -380,16 +379,16 @@ private fun Offered(offer: Playback.Offer, playback: Playback) {
 
 /** Above and below the ring is the same room, so it stands in the middle of the video. */
 @Composable
-private fun Following(video: SearchResult, playback: Playback, left: () -> Float) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Following(following: Playback.Following, playback: Playback) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
     Column(
         Modifier.heightIn(min = 56.dp).padding(start = 16.dp, end = 16.dp, bottom = 8.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         Arrangement.Bottom,
         Alignment.CenterHorizontally,
     ) {
         BasicText(stringResource(R.string.next), style = metaType.copy(noteStyle.color, shadow = noteStyle.shadow))
-        BasicText(video.title, style = noteStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
+        BasicText(following.video.title, style = noteStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
     }
-    Box(Modifier.clickable(role = Role.Button, onClick = playback::follow).size(64.dp).drawBehind { countdown(Color.White, left()) }, Alignment.Center) {
+    Box(Modifier.clickable(role = Role.Button, onClick = playback::follow).size(64.dp).drawBehind { countdown(Color.White, following.left) }, Alignment.Center) {
         Image(painterResource(R.drawable.ic_next), stringResource(R.string.next_video))
     }
     Box(Modifier.heightIn(min = 56.dp)) {

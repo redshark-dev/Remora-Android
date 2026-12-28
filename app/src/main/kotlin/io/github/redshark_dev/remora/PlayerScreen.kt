@@ -43,7 +43,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -159,8 +158,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     val poster = if (thumbnail != null && visibleId != playback.id) rememberAsyncImagePainter(thumbnail) else null
     val following = playback.following
     val coming = following?.let { rememberAsyncImagePainter(it.video.thumbnail) }
-    var left by remember { mutableFloatStateOf(1f) }
-    LaunchedEffect(following) { following?.time?.run { runDown(last - first, first) { left = it } } }
+    LaunchedEffect(following) { following?.run { runDown(time.last - time.first, time.first) { left = it } } }
     val ended = state == Player.STATE_ENDED
     val running = wanted && !ended
     val controls = remember { Controls(shown = !wanted) }
@@ -368,7 +366,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     .clickable(null, null, onClickLabel = stringResource(R.string.to_start)) { scope.launch { list.animateScrollToItem(0) } },
             ) {
                 MiniDetails(
-                    playback, running, dark, pinnedFill, { thumb(Offset.Zero).right }, { if (shrunk() > 0) picture().right - pinned.left else 0f }, { left },
+                    playback, running, dark, pinnedFill, { thumb(Offset.Zero).right }, { if (shrunk() > 0) picture().right - pinned.left else 0f },
                     with(density) {
                         Modifier.offset { pinned.topLeft.round() }.size(pinned.width.toDp(), pinned.height.toDp())
                             .graphicsLayer { alpha = arriving(shrunk()) }
@@ -443,7 +441,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     if (waits || still != null || next != null && line > 0) clipPath(Path().apply { addRoundRect(RoundRect(at.inflate(1f), CornerRadius(inner))) }) {
                         if (waits) drawRect(Color.Black)
                         for ((shown, alpha) in listOf(still to 1f, next to line)) shown?.run {
-                            val whole = intrinsicSize * maxOf(at.width / intrinsicSize.width, at.height / intrinsicSize.height)
+                            // A thumbnail in 4:3 has black bars above and below.
+                            val whole = intrinsicSize * maxOf(at.width / intrinsicSize.width, at.height / minOf(intrinsicSize.height, intrinsicSize.width * 9 / 16))
                             translate(at.center.x - whole.width / 2, at.center.y - whole.height / 2) { draw(whole, alpha) }
                         }
                     }
@@ -536,7 +535,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                 },
             ) {
                 val beside = fullscreen.on && window.width > window.height
-                PlayerControls(playback, running, loading, ended, controls, fullscreen, mini, { loaded }, { left }, { 1 - listOf(sheet, channelSheet, queueSheet).minOf { if (it.beside) 1f else it.hidden }.coerceAtLeast(0f) }, beside, {
+                PlayerControls(playback, running, loading, ended, controls, fullscreen, mini, { loaded }, { 1 - listOf(sheet, channelSheet, queueSheet).minOf { if (it.beside) 1f else it.hidden }.coerceAtLeast(0f) }, beside, {
                     sheet.close()
                     if (queueSheet.open) queueSheet.close() else queueSheet.show(beside = beside)
                 }) {
@@ -547,7 +546,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         }
 
         MiniDetails(
-            playback, running, colours, inset, { thumb(Offset.Zero).right }, { if (mini.arrives) picture().right - frame().left else 0f }, { left },
+            playback, running, colours, inset, { thumb(Offset.Zero).right }, { if (mini.arrives) picture().right - frame().left else 0f },
             Modifier
                 .showWhile { !mini.large }
                 .layout { measurable, constraints ->

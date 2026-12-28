@@ -18,6 +18,7 @@ import androidx.annotation.OptIn
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -681,7 +682,9 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     /** Both ends of [time] are times of [SystemClock.uptimeMillis]. */
-    data class Following(val video: SearchResult, val time: LongRange)
+    data class Following(val video: SearchResult, val time: LongRange) {
+        var left by mutableFloatStateOf(1f)
+    }
 
     /** [since] is a time of [SystemClock.uptimeMillis]. */
     class Offer(val place: Long, val since: Long)
