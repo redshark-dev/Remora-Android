@@ -15,17 +15,24 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
+private const val FORBIDDEN = 403
+private const val PARTIAL = 206
+
+/** Also a refused visitor gets the first 60 to 75 s, so shorter videos prove nothing. */
+private const val PROOF_S = 120
+
 /** [passing] if it says nothing about the video, so another one would fare no better. */
 class Unplayable(reason: String, val passing: Boolean = false) : Exception(reason)
 
 /** Reached, but without the answer asked for. */
-class Refused(reason: String) : IOException(reason)
+class Refused(reason: String, val code: Int) : IOException(reason)
 
 class Video(
     val title: String,
@@ -36,15 +43,79 @@ class Video(
     val thumbnail: String?,
     val storyboard: Storyboard?,
     val dash: String,
+    internal val visitor: String,
     private val servers: List<String>,
+    private val streams: List<String>,
+    private val youtube: YouTube,
+    private val id: String,
 ) {
     private val fastest = AtomicReference<String>()
+    private val turn = ReentrantLock()
+
+    /** Its streams take the place of these once YouTube refused them. */
+    @Volatile
+    private var successor: Video? = null
+    private var hopeless: Refused? = null
+
+    /** Finds out in advance whether YouTube serves the end, unless its visitor is known to be good. Blocks. */
+    fun check() = renewing {
+        val now = successor ?: this
+        if (seconds >= PROOF_S && !youtube.trusts(now.visitor) && !youtube.serves(now)) renew(now)
+    }
+
+    /**
+     * Opens the stream of this [address]. If that is refused with 403, the video goes on with the streams of another
+     * answer. [open] releases what it began when it fails or is interrupted. Blocks.
+     */
+    fun <T> open(address: String, close: (T) -> Unit, open: (String) -> T): T {
+        val now = successor ?: this
+        return try {
+            now.ask(translated(address, now), close, open)
+        } catch (e: Refused) {
+            if (e.code != FORBIDDEN) throw e
+            val next = renewing { successor.takeIf { it !== now && it != null } ?: renew(now) }
+            next.ask(translated(address, next), close, open)
+        }
+    }
+
+    private fun renew(refused: Video): Video {
+        hopeless?.let { throw it }
+        try {
+            return youtube.renewed(id, refused).also { successor = it }
+        } catch (e: Refused) {
+            hopeless = e
+            throw e
+        }
+    }
+
+    private fun <T> renewing(block: () -> T): T {
+        turn.lockInterruptibly()
+        try {
+            return block()
+        } finally {
+            turn.unlock()
+        }
+    }
+
+    private fun translated(address: String, to: Video): String {
+        if (to === this) return address
+        val stream = to.streams.find { streamOf(it) == streamOf(address) } ?: return address
+        return stream.on(to.servers.getOrElse(servers.indexOf(URI(address).host)) { to.servers.first() })
+    }
+
+    internal fun <T> askEnd(ask: (String, Long) -> T): T? {
+        val stream = streams.first()
+        val length = queryOf(stream)["clen"]?.toLong() ?: return null
+        return ask(stream, {}) { ask(it, length - 1) }
+    }
+
+    private fun <T> ask(address: String, close: (T) -> Unit, open: (String) -> T) = race(URI(address).host, close) { open(address.on(it)) }
 
     /**
      * Asks all servers at once until one has answered, then only that one. It trades places with the assigned one, so
-     * every server stays reachable as a fallback. [open] releases what it began when it fails or is interrupted. Blocks.
+     * every server stays reachable as a fallback.
      */
-    fun <T> open(host: String, close: (T) -> Unit, open: (String) -> T): T {
+    private fun <T> race(host: String, close: (T) -> Unit, open: (String) -> T): T {
         val known = fastest.get()
         if (known != null || host !in servers) {
             return open(
@@ -66,7 +137,7 @@ class Video(
                     if (!first.complete(answer)) close(answer)
                 } catch (e: Exception) {
                     failures += e
-                    if (left.decrementAndGet() == 0) first.completeExceptionally(failures.first())
+                    if (left.decrementAndGet() == 0) first.completeExceptionally(failures.find { it is Refused && it.code == FORBIDDEN } ?: failures.first())
                 }
             }
         }
@@ -83,28 +154,82 @@ class Video(
     }
 }
 
+/** Outlives the app. */
+interface Memory {
+    /** One that YouTube served a video to its end. */
+    var visitor: String?
+}
+
 /** All calls block. */
-class YouTube(private val limit: Long = LIMIT_MS, private val country: () -> String = { "US" }, private val connect: (URL) -> URLConnection = URL::openConnection) {
+class YouTube(
+    private val limit: Long = LIMIT_MS,
+    private val country: () -> String = { "US" },
+    private val memory: Memory = object : Memory {
+        override var visitor: String? = null
+    },
+    private val connect: (URL) -> URLConnection = URL::openConnection,
+) {
     private var visitor: String? = null
 
     /** YouTube answers requests without a visitor with a bot check. */
     @Synchronized
-    fun visitor() = visitor ?: visitorIn(post("visitor_id", null)).also { visitor = it }
+    fun visitor() = visitor ?: (memory.visitor ?: visitorIn(post("visitor_id", null))).also { visitor = it }
 
-    /** YouTube refuses some visitors every stream past its beginning. Asking again does not help them, only another visitor does. */
     @Synchronized
-    fun forgetVisitor() {
-        visitor = null
+    internal fun trusts(visitor: String) = memory.visitor == visitor
+
+    @Synchronized
+    private fun trust(visitor: String) {
+        if (visitor == this.visitor) memory.visitor = visitor
     }
 
-    fun video(id: String) = videoIn(
-        post("player", visitor()) {
-            put("videoId", id)
-            put("contentCheckOk", true)
-            put("racyCheckOk", true)
-        },
-        ::connectTo,
-    )
+    @Synchronized
+    private fun forget(visitor: String) {
+        if (visitor != this.visitor) return
+        this.visitor = null
+        memory.visitor = null
+    }
+
+    fun video(id: String): Video {
+        val visitor = visitor()
+        try {
+            val answer = post("player", visitor) {
+                put("videoId", id)
+                put("contentCheckOk", true)
+                put("racyCheckOk", true)
+            }
+            return videoIn(answer, id, visitor, this, ::connectTo)
+        } catch (e: Refused) {
+            if (e.code in 400..499) forget(visitor)
+            throw e
+        } catch (e: Unplayable) {
+            if (e.passing) forget(visitor)
+            throw e
+        }
+    }
+
+    /** Asks for the last byte. YouTube refuses it to some visitors, with new addresses too. */
+    internal fun serves(video: Video): Boolean {
+        try {
+            video.askEnd { url, last -> answer(url, PARTIAL) { setRequestProperty("Range", "bytes=$last-$last") } } ?: return true
+        } catch (e: Refused) {
+            if (e.code == FORBIDDEN) return false
+            throw e
+        }
+        if (video.seconds >= PROOF_S) trust(video.visitor)
+        return true
+    }
+
+    /** Addresses also grow old or belong to another network, so a good visitor gets new ones before it is given up. */
+    internal fun renewed(id: String, refused: Video): Video {
+        if (!trusts(refused.visitor)) forget(refused.visitor)
+        repeat(RENEWALS) {
+            val next = video(id)
+            if (serves(next)) return next
+            forget(next.visitor)
+        }
+        throw Refused("YouTube refused $RENEWALS visitors in a row", FORBIDDEN)
+    }
 
     fun about(id: String) = aboutIn(post("next", null, ABOUT_FIELDS, WEB) { put("videoId", id) })
 
@@ -226,14 +351,14 @@ class YouTube(private val limit: Long = LIMIT_MS, private val country: () -> Str
     }
 
     /** A connection waits for the start of an answer as long as it takes, so the limit stands outside of it. */
-    private fun answer(url: String, send: HttpURLConnection.() -> Unit = {}): String {
+    private fun answer(url: String, expected: Int = 200, send: HttpURLConnection.() -> Unit = {}): String {
         val connection = connect(URI(url).toURL()) as HttpURLConnection
         val answer = FutureTask {
             connection.connectTimeout = TIMEOUT_MS
             connection.readTimeout = TIMEOUT_MS
             connection.setRequestProperty("User-Agent", USER_AGENT)
             connection.send()
-            if (connection.responseCode != 200) throw Refused("${connection.url.path} answered ${connection.responseCode}")
+            if (connection.responseCode != expected) throw Refused("${connection.url.path} answered ${connection.responseCode}", connection.responseCode)
             connection.inputStream.use { it.readBytes().decodeToString() }
         }
         thread(isDaemon = true, block = answer::run)
@@ -257,6 +382,7 @@ class YouTube(private val limit: Long = LIMIT_MS, private val country: () -> Str
         private const val TIMEOUT_MS = 10_000
         private const val LIMIT_MS = 30_000L
         private const val SERVER_TIMEOUT_MS = 3_000
+        private const val RENEWALS = 3
 
         // The search filter "Type: Video", a protobuf in Base64.
         private const val VIDEOS_ONLY = "EgIQAQ=="

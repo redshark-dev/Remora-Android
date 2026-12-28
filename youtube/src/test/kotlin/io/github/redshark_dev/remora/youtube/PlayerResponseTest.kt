@@ -106,7 +106,7 @@ class PlayerResponseTest {
         assertEquals(false, videoIn(response("""{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"",$STREAM}""", seconds = 30)).short)
     }
 
-    private fun videoIn(response: String) = videoIn(response) {}
+    private fun videoIn(response: String) = videoIn(response, "aqz-KE-bpKQ", "v", YouTube()) {}
 
     private fun response(vararg formats: String, seconds: Int = 313) =
         """{"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"T","author":"A","channelId":"UCa","lengthSeconds":"$seconds","thumbnail":{"thumbnails":[
