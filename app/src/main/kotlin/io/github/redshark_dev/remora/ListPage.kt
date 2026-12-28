@@ -128,9 +128,9 @@ fun openPlaylist(youtube: YouTube, scope: CoroutineScope, playlist: KeptPlaylist
         }
     }
 
-/** A swipe on a video belongs to the video, everywhere else it moves the [page]. On the page of a channel there is no [openChannel]. */
+/** A swipe on a video belongs to the video, everywhere else it moves the [page]. */
 @Composable
-fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp, openChannel: ((Owner) -> Unit)? = null) {
+fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp) {
     val focus = LocalFocusManager.current
     val mine = LocalMyLists.current
     val playback = LocalPlayback.current
@@ -162,7 +162,7 @@ fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp,
     LaunchedEffect(list) { snapshotFlow { list.query.text.toString() }.drop(1).collect { list.state.requestScrollToItem(0) } }
     Box(Modifier.fillMaxSize()) {
         val end = edge + underBar()
-        if (list.playlist != null && list.feed != null) FromYouTube(list, list.playlist, list.feed, colours, top, end, openChannel, ::play)
+        if (list.playlist != null && list.feed != null) FromYouTube(list, list.playlist, list.feed, colours, top, end, ::play)
         else FromHere(list, colours, top, end, ::endSearch, ::play)
         if (selecting) SelectedHead(selection, colours, Modifier.padding(top = top - 8.dp))
         Bar(
@@ -260,8 +260,9 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
     ) { video ->
         // In Saved the button takes a video out, so it stays there to be brought back.
         fun back() = mine.write { mark(list.id, listOf(video.video), false) }
-        val left = if (video.gone && shelf == null) listOf(SwipeAction(R.string.bring_back, { R.drawable.ic_undo }, ::back)) else mine.actions(video.video, shelf == Shelf.Saved) { video }
-        SmallVideo(video.result(), video.channel, list.selection, colours, left, video.gone) {
+        val swipes = swipesOf(video.video, shelf == Shelf.Saved) { video }
+        val sides = if (video.gone && shelf == null) Swipes(swipes.right, listOf(SwipeAction(R.string.bring_back, { R.drawable.ic_undo }, ::back))) else swipes
+        SmallVideo(video.result(), video.channel, list.selection, colours, sides, video.gone) {
             if (video.gone && shelf == null) back() else play(shown.dropWhile { it !== video }.filter { it === video || !it.gone })
         }
     }
@@ -320,7 +321,7 @@ private fun Edited(list: OpenList, editing: Editing, colours: Colours, top: Dp, 
 }
 
 @Composable
-private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<SearchResult>, colours: Colours, top: Dp, end: Dp, openChannel: ((Owner) -> Unit)?, play: (List<Kept>) -> Unit) {
+private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<SearchResult>, colours: Colours, top: Dp, end: Dp, play: (List<Kept>) -> Unit) {
     val mine = LocalMyLists.current
     val stored = mine.playlists.collectAsState().value?.find { it.id == list.id }
     val (count, seconds) = extent(playlist, feed, stored)
@@ -331,7 +332,7 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
     val shown = list.shownLoaded
     val owner = list.owner
     val channel = owner?.name ?: playlist.channel
-    val visit: (() -> Unit)? = openChannel?.let { open -> { owner?.let(open) } }
+    val visit: (() -> Unit)? = LocalOpenChannel.current?.let { open -> { owner?.let(open) } }
     Entries(
         list,
         shown,

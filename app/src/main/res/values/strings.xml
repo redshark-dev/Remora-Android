@@ -96,6 +96,11 @@
     <string name="fifteen_seconds">15 s</string>
     <string name="thirty_seconds">30 s</string>
     <string name="holding">Holding</string>
+    <string name="swiping">Swiping</string>
+    <string name="about_swiping">Next, Last, Saved, List</string>
+    <string name="swiped_right">Swiped to the right</string>
+    <string name="swiped_left">Swiped to the left</string>
+    <string name="nothing">Nothing</string>
     <string name="about_history">Pause, clear, recommendations</string>
     <string name="pause_history">Pause history</string>
     <string name="clear_history">Clear history</string>

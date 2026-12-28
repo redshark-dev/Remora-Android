@@ -13,6 +13,26 @@ class LiveSettingsTest {
     }
 
     @Test
+    fun `swiping keeps its 4 places or the default`() {
+        val default = listOf(Swiping.Next, Swiping.Last, Swiping.Saved, Swiping.List)
+        val chosen = listOf(Swiping.Share, Swiping.Nothing, Swiping.Nothing, Swiping.Channel)
+        for (stored in listOf(null, "", "Next,Last,Saved", "Next,Last,Saved,Gone")) assertEquals(default, placesOf(stored), stored)
+        assertEquals(chosen, placesOf("Share,Nothing,Nothing,Channel"))
+    }
+
+    @Test
+    fun `an action that has a place swaps`() {
+        val cases = listOf(
+            Triple("Next,Last,Saved,List", 0 to Swiping.Watched, "Watched,Last,Saved,List"),
+            Triple("Next,Last,Saved,List", 0 to Swiping.List, "List,Last,Saved,Next"),
+            Triple("Next,Last,Saved,List", 1 to Swiping.Last, "Next,Last,Saved,List"),
+            Triple("Nothing,Last,Saved,List", 1 to Swiping.Nothing, "Nothing,Nothing,Saved,List"),
+            Triple("Nothing,Last,Saved,List", 0 to Swiping.Saved, "Saved,Last,Nothing,List"),
+        )
+        for ((before, choice, after) in cases) assertEquals(placesOf(after), placesOf(before).choosing(choice.first, choice.second), "$before $choice")
+    }
+
+    @Test
     fun `gestures vibrate without the buttons`() {
         val gesture = HapticFeedbackType.GestureThresholdActivate
         val button = HapticFeedbackType.Confirm

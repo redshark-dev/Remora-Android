@@ -1,7 +1,9 @@
 package io.github.redshark_dev.remora
 
 import android.app.UiModeManager
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -36,10 +38,29 @@ class LiveSettings(private val table: () -> Settings) {
 
     operator fun <T> set(choice: Choice<T>, option: T) where T : Enum<T>, T : Option = put(choice.name, option.name)
 
+    private val places by derivedStateOf { placesOf(stored?.get(SWIPING)) }
+
+    /** What swiping a video offers: 2 to the right, then 2 to the left. A long swipe runs the first of a side. */
+    var swiping
+        get() = places
+        set(places) = put(SWIPING, places.joinToString(",") { it.name })
+
     private fun put(name: String, value: String) {
         stored = stored.orEmpty() + (name to value)
         scope.launch(storage) { table().put(Setting(name, value)) }
     }
+}
+
+private const val SWIPING = "Swiping"
+
+fun placesOf(stored: String?): List<Swiping> {
+    val places = stored?.split(',')?.mapNotNull { name -> Swiping.entries.find { it.name == name } }
+    return places?.takeIf { it.size == 4 } ?: listOf(Swiping.Next, Swiping.Last, Swiping.Saved, Swiping.List)
+}
+
+/** An [action] that already has a place swaps with the one it replaces. */
+fun List<Swiping>.choosing(place: Int, action: Swiping) = mapIndexed { index, old ->
+    if (index == place) action else if (old == action && action != Swiping.Nothing) this[place] else old
 }
 
 interface Option {
@@ -120,6 +141,17 @@ enum class Forget(override val label: Int, private val after: Duration) : Option
     ;
 
     fun keeps(since: Long, now: Long) = (now - since).milliseconds < after
+}
+
+enum class Swiping(override val label: Int, @param:DrawableRes val icon: Int?) : Option {
+    Next(R.string.next, R.drawable.ic_first),
+    Last(R.string.last, R.drawable.ic_last),
+    Saved(R.string.saved, R.drawable.ic_save),
+    List(R.string.list, R.drawable.ic_folder),
+    Watched(R.string.watched, R.drawable.ic_watch),
+    Share(R.string.share, R.drawable.ic_share),
+    Channel(R.string.channel, R.drawable.ic_people),
+    Nothing(R.string.nothing, null),
 }
 
 /** What a tap on the bookmark of the player does. */

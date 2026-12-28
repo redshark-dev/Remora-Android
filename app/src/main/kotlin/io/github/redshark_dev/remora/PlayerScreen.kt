@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -97,6 +98,7 @@ import androidx.core.graphics.toRect
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import coil3.compose.rememberAsyncImagePainter
+import io.github.redshark_dev.remora.youtube.Owner
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -201,6 +203,11 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     val openChannel = { id: String, name: String ->
         playback.openChannel(id, name)
         channelSheet.show()
+    }
+    val visit = { owner: Owner ->
+        queueSheet.close()
+        if (fullscreen.on) fullscreen.toggle()
+        openChannel(owner.id, owner.name)
     }
     // The last one added goes first, and the screens below have added theirs meanwhile.
     key(playback.mini) {
@@ -341,7 +348,9 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                 val edges = with(density) { PaddingValues(top = safe.getTop(this).toDp(), bottom = edge + underBar()) }
                 // On the way out of picture-in-picture the window is still small for a moment.
                 val start = (with(density) { inline.bottom.toDp() } - edges.calculateTopPadding()).coerceAtLeast(0.dp)
-                VideoDetails(playback, playback.video, list, related, edges, start, { 1 - shrunk() }, { sheet.show(Page.Description) }) { openChannel(it.channel, it.author) }
+                CompositionLocalProvider(LocalOpenChannel provides visit) {
+                    VideoDetails(playback, playback.video, list, related, edges, start, { 1 - shrunk() }, { sheet.show(Page.Description) }) { openChannel(it.channel, it.author) }
+                }
             }
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(below)) {
                 if (related.active) Bar(dark, R.drawable.ic_close, R.string.close, related::end, Modifier.padding(bottom = edge)) { Selecting(related, related.actions { it }, dark) {} }
@@ -586,7 +595,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             val subscribe = { on: Boolean -> playback.subscribe(it.id, it.name, on) }
             Box(standing) { ChannelPage(it, playback.subscribed(it.id), subscribe, channelSheet, remember { Between(onSheet, dark, channelSheet::full) }, edge, low, above, status, playback::open) }
         }
-        if (queueSheet.visible) {
+        if (queueSheet.visible) CompositionLocalProvider(LocalOpenChannel provides visit) {
             if (queueSheet.beside) QueueSheet(playback, queueSheet, onSheet, 0.dp, side)
             else Box(standing) { QueueSheet(playback, queueSheet, remember { Between(onSheet, dark, queueSheet::full) }, edge, low, above, status) }
         }

@@ -194,7 +194,7 @@ class NewsTest {
         override fun subscription(channel: String) = Subscription(channel, "Name of $channel", 0, picture = pictures[channel])
         override fun loadedUntil(until: Long) = channels.toList()
         override fun loaded(channel: String, now: Long, picture: String?) = 1
-        override fun newVideos() = flowOf(listOf("1", "2").map { NewVideoOfChannel(it, "", "", 0, null, null, null) })
+        override fun newVideos() = flowOf(listOf("1", "2").map { NewVideoOfChannel(it, "", "", "", 0, null, null, null) })
         override fun newVideos(channel: String) = replaced.value[channel].orEmpty()
         override fun forget(channel: String) = Unit
         override fun add(videos: List<NewVideo>) = error("")

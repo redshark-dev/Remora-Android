@@ -132,7 +132,6 @@ fun HistoryPage(history: OpenHistory, colours: Colours, edges: PaddingValues, op
     LaunchedEffect(history) { snapshotFlow { history.query.text.toString() }.drop(1).collect { history.list.requestScrollToItem(0) } }
     val shown = history.shown ?: return
     val settings = LocalSettings.current
-    val playback = LocalPlayback.current
     val paused = settings[Switch.PauseHistory]
     val selection = history.selection
     val selecting = selection.active
@@ -159,7 +158,7 @@ fun HistoryPage(history: OpenHistory, colours: Colours, edges: PaddingValues, op
                         ),
                         colours,
                         { if (gone) history.bringBack(row) else if (!selecting) open(row.kept().result()) },
-                        if (gone) emptyList() else playback.queueing { listOf(row.kept()) },
+                        if (gone) emptyList() else swipesOf(row.video) { row.kept() }.right,
                         marked = if (selecting && !gone) row.id in selection else null,
                         mark = { selection.tap(row.id) }.takeUnless { gone },
                     ) { SmallRow(row.kept().result(), colours, gone, it, share = row::share) }

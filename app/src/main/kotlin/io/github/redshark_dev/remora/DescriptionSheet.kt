@@ -1,6 +1,7 @@
 package io.github.redshark_dev.remora
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.icu.text.CompactDecimalFormat
 import androidx.compose.animation.core.Animatable
@@ -156,6 +157,12 @@ private fun RowScope.Number(number: String?, waits: Boolean, unit: Int, light: L
         BasicText(stringResource(unit), style = metaType.copy(dark.secondary), maxLines = 1)
     }
 
+fun Context.share(video: String) {
+    val link = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://youtu.be/$video")
+    val self = arrayOf(ComponentName(this, MainActivity::class.java))
+    startActivity(Intent.createChooser(link, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, self))
+}
+
 @Composable
 private fun Actions(playback: Playback) = Row {
     val context = LocalContext.current
@@ -163,9 +170,7 @@ private fun Actions(playback: Playback) = Row {
     val hop = remember { Animatable(0f) }
     Action(R.string.share, Modifier.clickable(role = Role.Button) {
         scope.launch { hop.hop() }
-        val link = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://youtu.be/${playback.id}")
-        val self = arrayOf(ComponentName(context, MainActivity::class.java))
-        context.startActivity(Intent.createChooser(link, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, self))
+        playback.id?.let(context::share)
     }) {
         Image(
             painterResource(R.drawable.ic_share),

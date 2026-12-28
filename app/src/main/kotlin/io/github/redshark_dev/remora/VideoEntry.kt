@@ -108,10 +108,10 @@ fun SmallVideo(
     author: String,
     selection: Selection<Kept>,
     colours: Colours,
-    actions: List<SwipeAction>? = null,
+    swipes: Swipes? = null,
     gone: Boolean = false,
     open: () -> Unit,
-) = SwipeableVideo(video.id, selection, colours, open, left = actions, video = { video.kept(author) }) {
+) = SwipeableVideo(video.id, selection, colours, open, swipes, video = { video.kept(author) }) {
     SmallRow(video, colours, gone, if (gone) Modifier else it)
 }
 

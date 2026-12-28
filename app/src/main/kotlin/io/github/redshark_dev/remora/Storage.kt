@@ -52,7 +52,7 @@ class NewVideo(
     val views: String? = null,
 )
 
-data class NewVideoOfChannel(val video: String, val name: String, val title: String, val published: Long, val length: String?, val views: String?, val picture: String?)
+data class NewVideoOfChannel(val video: String, val channel: String, val name: String, val title: String, val published: Long, val length: String?, val views: String?, val picture: String?)
 
 @Dao
 interface Subscriptions {
@@ -92,7 +92,7 @@ interface Subscriptions {
     @Query("UPDATE subscription SET loaded = :now, picture = coalesce(:picture, picture) WHERE channel = :channel")
     fun loaded(channel: String, now: Long, picture: String?): Int
 
-    @Query("SELECT video, name, title, published, length, views, picture FROM new_video JOIN subscription USING (channel) WHERE left_at IS NULL ORDER BY published DESC LIMIT 1000")
+    @Query("SELECT video, channel, name, title, published, length, views, picture FROM new_video JOIN subscription USING (channel) WHERE left_at IS NULL ORDER BY published DESC LIMIT 1000")
     fun newVideos(): Flow<List<NewVideoOfChannel>>
 
     @Query("SELECT * FROM new_video WHERE channel = :channel")
