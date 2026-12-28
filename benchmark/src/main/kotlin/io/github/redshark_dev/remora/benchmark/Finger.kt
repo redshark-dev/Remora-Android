@@ -24,6 +24,14 @@ class Finger : AutoCloseable {
         repeat(4) { swipe(0.25, 0.75) }
     }
 
+    /** Returns when the finger leaves the screen. */
+    fun tap(x: Double, y: Double, onLift: () -> Unit) {
+        send(touch(3, 0x39, 1, 1, 330, 1, 3, 0x35, (FULL * x).toInt(), 3, 0x36, (FULL * y).toInt()))
+        SystemClock.sleep(80)
+        onLift()
+        send(touch(3, 0x39, -1, 1, 330, 0))
+    }
+
     /** Rests for 48 ms before it moves, then takes 120 ms. */
     private fun swipe(from: Double, to: Double) {
         send(touch(3, 0x39, 1, 1, 330, 1, 3, 0x35, FULL * 3 / 4, 3, 0x36, (FULL * from).toInt()) + delay(48))

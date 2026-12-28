@@ -150,15 +150,17 @@ class Comparison {
         app,
         FirstVideoFrame,
         setup = {
+            clearCache()
             search()
             // The result can be hidden under Remora's search bar, which then takes the tap.
-            swipe(0.6, 0.4, 100)
+            if (result().visibleCenter.y > device.displayHeight * 0.8) swipe(0.6, 0.4, 100) else SystemClock.sleep(1_500)
         },
     ) {
-        val video = result()
-        Trace.beginSection(TAP)
-        video.click()
-        Trace.endSection()
+        val video = result().visibleCenter
+        finger.tap(video.x.toDouble() / device.displayWidth, video.y.toDouble() / device.displayHeight) {
+            Trace.beginSection(TAP)
+            Trace.endSection()
+        }
         waitForPlayback()
     }
 
@@ -166,7 +168,7 @@ class Comparison {
 
     private fun coldStart(app: String) = measure(app, StartupTimingMetric(), StartupMode.COLD) { startActivityAndWait() }
 
-    private fun videoFromLink(app: String) = measure(app, FirstVideoFrame, setup = { startActivityAndWait() }) {
+    private fun videoFromLink(app: String) = measure(app, FirstVideoFrame, setup = { clearCache(); startActivityAndWait() }) {
         device.executeShellCommand("am start -a android.intent.action.VIEW -d $VIDEO -p $packageName")
         waitForPlayback()
     }
@@ -191,6 +193,15 @@ class Comparison {
         },
         measureBlock = block,
     )
+}
+
+private fun MacrobenchmarkScope.clearCache() {
+    device.executeShellCommand("am start --activity-clear-task -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$packageName")
+    find(By.text(Pattern.compile("(Storage|Speicher).*"))).click()
+    val button = By.text(Pattern.compile("Clear cache|Cache leeren"))
+    find(button).click()
+    find(button.enabled(false))
+    pressHome()
 }
 
 private fun MacrobenchmarkScope.search() {
