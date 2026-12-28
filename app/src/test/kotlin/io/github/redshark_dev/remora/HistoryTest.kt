@@ -38,7 +38,7 @@ class HistoryTest {
     @Test
     fun `marking by hand teaches a channel and taking it back unteaches it`() {
         val past = Past(Opening("ran", "a", "", "A", "", 100, null, null, 0, 100_000, 100_000, true), Opening("begun", "b", "", "B", "", 100, null, null, 0, 40_000, 40_000))
-        val known = Known()
+        val known = Learned()
         fun mark(paused: Boolean, now: Long, vararg videos: Kept) = mark(videos.toList(), past, known, paused, now)
         val (a, b, c, live) = listOf("a", "b", "c", "live").map { Kept(it, "", "", "", if (it == "live") 0 else 100, null, 0).apply { if (it == "c") channelId = "C" } }
         fun good(now: Long) = known.all().associate { it.channel to it.at(now).good }
@@ -57,15 +57,6 @@ class HistoryTest {
         assertEquals(listOf("c"), past.watched())
         mark(false, 0, c)
         assertEquals(mapOf("B" to 0.0, "C" to 0.0), good(0), "what was marked while paused taught nothing")
-    }
-
-    private class Known : Preferences {
-        private val channels = mutableMapOf<String, Preference>()
-        override fun all() = channels.values.toList()
-        override fun of(channel: String) = channels[channel]
-        override fun put(preference: Preference) {
-            channels[preference.channel] = preference
-        }
     }
 
     private class Past(vararg opened: Opening) : History {
