@@ -135,6 +135,7 @@ enum class Switch(val initially: Boolean) {
     PauseHistory(false),
     HideWatched(true),
     SmallWindow(true),
+    OnlyOnce(false),
     ;
 
     fun of(stored: String?) = stored?.toBoolean() ?: initially

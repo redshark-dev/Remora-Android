@@ -8,6 +8,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
@@ -55,6 +58,9 @@ val doubleTap = Choice("DoubleTap", Jump.entries, Jump.Ten)
 val holding = Choice("Holding", Holding.entries, Holding.Double)
 val vibration = Choice("Vibration", Vibration.entries)
 val renewal = Choice("Renewal", Renewal.entries)
+val forgetPlayed = Choice("ForgetPlayed", Forget.entries)
+val forgetWaiting = Choice("ForgetWaiting", Forget.entries, Forget.Week)
+val bookmark = Choice("Bookmark", Bookmarking.entries)
 
 /** Android keeps the [night] mode of the app, so the first window has its colour before the app runs. */
 enum class Theme(override val label: Int, val night: Int) : Option {
@@ -103,6 +109,23 @@ enum class Holding(override val label: Int, val speed: Float) : Option {
 enum class Renewal(override val label: Int) : Option {
     Hourly(R.string.after_an_hour),
     Always(R.string.at_every_opening),
+}
+
+/** When a video leaves the queue by itself. */
+enum class Forget(override val label: Int, private val after: Duration) : Option {
+    Day(R.string.after_a_day, 1.days),
+    Week(R.string.after_7_days, 7.days),
+    Month(R.string.after_30_days, 30.days),
+    Never(R.string.never, Duration.INFINITE),
+    ;
+
+    fun keeps(since: Long, now: Long) = (now - since).milliseconds < after
+}
+
+/** What a tap on the bookmark of the player does. */
+enum class Bookmarking(override val label: Int) : Option {
+    Choose(R.string.choose_list),
+    Save(R.string.saved_at_once),
 }
 
 class Haptics(private val phone: HapticFeedback, private val settings: LiveSettings) : HapticFeedback {

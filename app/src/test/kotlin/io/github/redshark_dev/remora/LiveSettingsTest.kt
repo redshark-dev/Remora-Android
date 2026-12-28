@@ -9,6 +9,7 @@ class LiveSettingsTest {
     fun `an unknown value counts as the default`() {
         for ((stored, option) in listOf(null to Theme.System, "Dark" to Theme.Dark, "Sepia" to Theme.System)) assertEquals(option, theme.of(stored))
         assertEquals(Jump.Ten, doubleTap.of(null))
+        assertEquals(Forget.Week, forgetWaiting.of(null))
     }
 
     @Test

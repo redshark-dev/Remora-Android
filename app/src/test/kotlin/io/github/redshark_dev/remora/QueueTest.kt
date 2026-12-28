@@ -30,6 +30,31 @@ class QueueTest {
     }
 
     @Test
+    fun `each video only once`() {
+        fun Queue.adding(moves: Boolean = true, add: Queue.() -> Queue) = add().once(this, moves)
+        val second = list.advance(0)!!
+        // Queued again it moves, also from the earlier ones, and the one that plays stays.
+        assertEquals("a b dc", second.adding { next(videos("d"), 0) }.shown())
+        assertEquals("a b dc", second.adding { last(videos("cc"), 0) }.shown())
+        assertEquals(" b cda", second.adding { last(videos("ba"), 0) }.shown())
+        assertEquals("a b cd", second.adding { last(videos("b"), 0) }.shown())
+        assertEquals("a b dc", second.mark(setOf(second.key("c")), true).adding { last(videos("c"), 0) }.shown())
+        val again = second.jump(second.key("a"), 0)!!
+        assertEquals("a a bcd", again.shown())
+        assertEquals("a a cdb", again.adding { last(videos("ab"), 0) }.shown())
+        // What plays leaves its old place.
+        assertEquals("ab c d", second.adding { playOne(videos("c").single(), 0) }.shown())
+        val byHand = second.last(videos("x"), 0).adding { play(videos("exa"), 0) }
+        assertEquals("bcd e xa", byHand.shown())
+        // More of a list brings back nothing that it had already, but what an earlier list had.
+        assertEquals("cd e xab", byHand.adding(false) { append(videos("eaxb"), 0) }.shown())
+        assertEquals("bcde x af", byHand.advance(0)!!.adding(false) { append(videos("ef"), 0) }.shown())
+        // Those from before the setting was on: the one that still comes stays.
+        val twice = list.last(videos("b"), 0)
+        assertEquals(" a cdbx", twice.mark(setOf(twice.key("b")), true).adding { last(videos("x"), 0) }.shown())
+    }
+
+    @Test
     fun `another list goes on top and keeps what was queued by hand`() {
         val queue = list.next(videos("x"), 0).last(videos("y"), 0).play(videos("ef"), 0)
         assertEquals("abcd e fxy", queue.shown())
@@ -70,7 +95,7 @@ class QueueTest {
         assertEquals("ab a xcd", again.next(videos("x"), 0).shown())
         assertEquals("ab x cd", again.next(videos("x"), 0).advance(0).shown())
         assertEquals("ab d c", again.raise(setOf(again.key("d"))).advance(0).shown())
-        assertEquals("ab c d", again.stored().queue(0).shown())
+        assertEquals("ab c d", again.stored().queue(0, Forget.Day, Forget.Week).shown())
         assertEquals("ab - cd", again.close(0).shown())
         // It belongs to what repeats, even from a list before.
         val old = Queue().playOne(videos("x").single(), 0).play(videos("a"), 0).copy(repeat = Repeat.All)
@@ -81,11 +106,11 @@ class QueueTest {
 
     @Test
     fun `a video that only stands ready waits on when another one is started`() {
-        val ready = list.stored().queue(0)
+        val ready = list.stored().queue(0, Forget.Day, Forget.Week)
         assertEquals("a b cd", ready.shown())
         assertEquals("a x bcd", ready.playOne(videos("x").single(), 0).shown())
         assertEquals("a d bc", ready.jump(ready.key("d"), 0).shown())
-        val byHand = Queue().last(videos("abc"), 0).stored().queue(0)
+        val byHand = Queue().last(videos("abc"), 0).stored().queue(0, Forget.Day, Forget.Week)
         assertEquals("a x bc", byHand.play(videos("x"), 0).shown())
     }
 
@@ -125,7 +150,7 @@ class QueueTest {
 
     @Test
     fun `the stored queue comes back with the next video ready`() {
-        fun Queue.again(now: Long) = stored().shuffled().sortedBy(Queued::position).queue(now)
+        fun Queue.again(now: Long, played: Forget = Forget.Day, waiting: Forget = Forget.Week) = stored().shuffled().sortedBy(Queued::position).queue(now, played, waiting)
         val playing = list.advance(0)!!
         val back = playing.again(1)
         assertEquals("ab c d", back.shown())
@@ -136,6 +161,9 @@ class QueueTest {
         val day = TimeUnit.DAYS.toMillis(1)
         assertEquals("b c d", Queue(playing.earlier, playing.current, playing.waiting).close(day / 2).again(day + 1).shown())
         assertEquals(" - ", playing.again(7 * day).shown())
+        assertEquals("ab c d", playing.again(7 * day, Forget.Month, Forget.Month).shown())
+        assertEquals("ab - ", playing.again(1000 * day, Forget.Never, Forget.Month).shown())
+        assertEquals(" c d", playing.again(1000 * day, Forget.Month, Forget.Never).shown())
         assertEquals("ab d ", playing.mark(setOf(playing.key("c")), true).again(1).shown())
     }
 }
