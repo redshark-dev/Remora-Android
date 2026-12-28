@@ -19,9 +19,9 @@ class Finger : AutoCloseable {
         )
     }
 
-    fun flings() {
-        repeat(4) { swipe(0.75, 0.25) }
-        repeat(4) { swipe(0.25, 0.75) }
+    fun flings(top: Double = 0.25, bottom: Double = 0.75) {
+        repeat(4) { swipe(bottom, top) }
+        repeat(4) { swipe(top, bottom) }
     }
 
     /** Returns when the finger leaves the screen. */
