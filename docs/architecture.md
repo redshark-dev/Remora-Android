@@ -24,7 +24,7 @@ Flow always means the [upstream app](https://github.com/Flow-Tube/Flow).
 
 ## Scope
 
-- The first version plays videos only: search, player, mini player, background playback, subscriptions, watch history (#46), recommendations on the start page (#49) and settings (#35). Music comes after that feels perfect.
+- The first version plays videos only: search, player, mini player, background playback, subscriptions, watch history (#46), recommendations on the start page (#49) and settings (#35). Music comes after that feels perfect, as an app of its own built from this repo (#10): it needs a different interface throughout, not only another player.
 - After that comes everything Flow offers (#34). The plan for each feature is signed off in its issue before any code.
 - Shorts show up like other videos in every list and open in a player of their own (#45). A setting hides them everywhere, also in the history, own lists and the queue, and deletes nothing (#35).
 - Never a Google account. Subscriptions, history and playlists live on the device.
