@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import kotlin.reflect.KMutableProperty0
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -84,6 +85,15 @@ fun <T> choice(@StringRes label: Int, choice: Choice<T>, chosen: @Composable () 
         }
     }
 
+/** An action that waits until the settings close. Until then its row takes it back. */
+fun later(@StringRes label: Int, waiting: @Composable () -> KMutableProperty0<Boolean>) = Entry(label) { colours, _ ->
+    val state = waiting()
+    val on = state.get()
+    Line(stringResource(if (on) R.string.undo else label), colours, Modifier.clickable(role = Role.Button) { state.set(!on) }) {
+        if (on) Icon(R.drawable.ic_undo, null, colours.secondary)
+    }
+}
+
 enum class Group(@param:StringRes val label: Int, @param:StringRes val about: Int, vararg val entries: Entry) {
     Look(
         R.string.look,
@@ -96,15 +106,21 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         choice(R.string.vibration, vibration),
     ),
     Videos(R.string.videos, R.string.about_videos, choice(R.string.renew_suggestions, renewal)),
+    Playing(
+        R.string.playing,
+        R.string.about_playing,
+        switch(R.string.go_on, Switch.GoOn),
+        switch(R.string.offer_other, Switch.OfferOther),
+        switch(R.string.small_window, Switch.SmallWindow),
+        choice(R.string.double_tap, doubleTap),
+        choice(R.string.holding, holding),
+    ),
     History(
         R.string.history,
         R.string.about_history,
-        Entry(R.string.forget_recommendations) { colours, _ ->
-            val home = LocalHome.current
-            Line(stringResource(if (home.forgetting) R.string.undo else R.string.forget_recommendations), colours, Modifier.clickable(role = Role.Button) { home.forgetting = !home.forgetting }) {
-                if (home.forgetting) Icon(R.drawable.ic_undo, null, colours.secondary)
-            }
-        },
+        switch(R.string.pause_history, Switch.PauseHistory),
+        later(R.string.clear_history) { LocalWatched.current::clearing },
+        later(R.string.forget_recommendations) { LocalHome.current::forgetting },
     ),
     App(
         R.string.app,

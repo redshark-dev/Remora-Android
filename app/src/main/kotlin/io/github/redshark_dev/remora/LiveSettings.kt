@@ -44,13 +44,15 @@ interface Option {
     val label: Int
 }
 
-/** 1 of several [options], stored by its [name]. The first one holds until somebody changes it. */
-class Choice<T>(val name: String, val options: List<T>) where T : Enum<T>, T : Option {
-    fun of(stored: String?) = options.find { it.name == stored } ?: options.first()
+/** 1 of several [options], stored by its [name]. The [initial] one holds until somebody changes it. */
+class Choice<T>(val name: String, val options: List<T>, private val initial: T = options.first()) where T : Enum<T>, T : Option {
+    fun of(stored: String?) = options.find { it.name == stored } ?: initial
 }
 
 val theme = Choice("Theme", Theme.entries)
 val startPage = Choice("StartPage", StartPage.entries)
+val doubleTap = Choice("DoubleTap", Jump.entries, Jump.Ten)
+val holding = Choice("Holding", Holding.entries, Holding.Double)
 val vibration = Choice("Vibration", Vibration.entries)
 val renewal = Choice("Renewal", Renewal.entries)
 
@@ -80,6 +82,21 @@ enum class Vibration(override val label: Int) : Option {
         Gestures -> type != HapticFeedbackType.Confirm && type != HapticFeedbackType.ContextClick
         Off -> false
     }
+}
+
+/** How far a double tap on the video goes. */
+enum class Jump(override val label: Int, val seconds: Int) : Option {
+    Five(R.string.five_seconds, 5),
+    Ten(R.string.ten_seconds, 10),
+    Fifteen(R.string.fifteen_seconds, 15),
+    Thirty(R.string.thirty_seconds, 30),
+}
+
+/** How fast the video plays while a finger holds it. */
+enum class Holding(override val label: Int, val speed: Float) : Option {
+    OneAndAHalf(R.string.one_and_a_half_speed, 1.5f),
+    Double(R.string.double_speed, 2f),
+    Triple(R.string.triple_speed, 3f),
 }
 
 /** When coming to the app renews the suggestions. */

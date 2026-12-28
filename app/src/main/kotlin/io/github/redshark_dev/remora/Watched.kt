@@ -6,6 +6,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -33,6 +34,9 @@ class Watched(open: () -> Storage) {
     private val database by lazy(open)
     private val scope = MainScope()
     private val shown = mutableStateListOf<Shown>()
+
+    /** Until the settings close it can be undone. */
+    var clearing by mutableStateOf(false)
 
     private class Shown(val video: String) {
         var share by mutableFloatStateOf(0f)
@@ -71,6 +75,12 @@ class Watched(open: () -> Storage) {
         scope.launch(storage) {
             database.runInTransaction { database.run { mark(chosen, history(), preferences(), settings().on(Switch.PauseHistory), System.currentTimeMillis()) } }
         }
+    }
+
+    fun clear() {
+        if (!clearing) return
+        clearing = false
+        scope.launch(storage) { database.history().clear() }
     }
 
     /** What the next load of a list leaves out. */
