@@ -68,6 +68,9 @@ class YouTube(private val limit: Long = LIMIT_MS, private val connect: (URL) -> 
 
     fun about(id: String) = aboutIn(post("next", null, ABOUT_FIELDS, WEB) { put("videoId", id) })
 
+    /** Those of [about] without the rest of it. */
+    fun related(id: String) = relatedIn(json.parseToJsonElement(post("next", null, RELATED_FIELDS, WEB) { put("videoId", id) }))
+
     /** YouTube keeps this number to itself, so Return YouTube Dislike estimates it. */
     fun dislikes(id: String) = dislikesIn(answer("https://returnyoutubedislikeapi.com/votes?videoId=$id"))
 
