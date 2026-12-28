@@ -1,5 +1,6 @@
 package io.github.redshark_dev.remora
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -86,11 +88,9 @@ fun Messages(colours: Colours) {
 private fun Card(message: Message, colours: Colours, leave: () -> Unit) {
     val accessibility = LocalAccessibilityManager.current
     var left by remember { mutableFloatStateOf(1f) }
-    // Counted by hand, because an animation ends at once where the system turns them off.
     LaunchedEffect(Unit) {
         val time = accessibility?.calculateRecommendedTimeoutMillis(TIME_MS, containsText = true, containsControls = message.retry != null) ?: TIME_MS
-        val start = withFrameMillis { it }
-        while (left > 0) left = withFrameMillis { 1 - (it - start) / time.toFloat() }
+        runDown(time, SystemClock.uptimeMillis()) { left = it }
         leave()
     }
     val away = with(LocalDensity.current) { -24.dp.toPx() }
@@ -142,10 +142,24 @@ private fun Card(message: Message, colours: Colours, leave: () -> Unit) {
 private fun Countdown(colour: Color, left: () -> Float) = Spacer(
     Modifier.size(24.dp).drawBehind {
         val width = line.toPx()
-        inset(width) { drawArc(colour, -90f, -360 * left(), useCenter = false, style = Stroke(width, cap = StrokeCap.Round)) }
+        countdown(colour, -left())
         drawLine(colour, center - Offset(0f, size.height * 0.2f), center + Offset(0f, size.height * 0.04f), width, StrokeCap.Round)
         drawCircle(colour, width * 0.6f, center + Offset(0f, size.height * 0.2f))
     },
 )
+
+/** Goes from 1 to 0 within [time] ms. Counted by hand, because an animation ends at once where the system turns them off. */
+suspend fun runDown(time: Long, start: Long, show: (Float) -> Unit) {
+    do {
+        val left = withFrameMillis { 1 - (it - start) / time.toFloat() }.coerceIn(0f, 1f)
+        show(left)
+    } while (left > 0)
+}
+
+/** A ring of which the part [left] still stands, clockwise from the top, or the other way round if it is negative. */
+fun DrawScope.countdown(colour: Color, left: Float) {
+    val width = line.toPx()
+    inset(width) { drawArc(colour, -90f, 360 * left, useCenter = false, style = Stroke(width, cap = StrokeCap.Round)) }
+}
 
 private const val TIME_MS = 3_000L

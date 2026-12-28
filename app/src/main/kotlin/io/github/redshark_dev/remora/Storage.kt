@@ -308,8 +308,8 @@ interface StoredQueue {
 class ShelvesAreLists : AutoMigrationSpec
 
 @Database(
-    [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class],
-    version = 8,
+    [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class, Opening::class, Setting::class],
+    version = 9,
     autoMigrations = [
         AutoMigration(1, 2),
         AutoMigration(2, 3),
@@ -318,6 +318,7 @@ class ShelvesAreLists : AutoMigrationSpec
         AutoMigration(5, 6, ShelvesAreLists::class),
         AutoMigration(6, 7),
         AutoMigration(7, 8),
+        AutoMigration(8, 9),
     ],
 )
 abstract class Storage : RoomDatabase() {
@@ -325,4 +326,6 @@ abstract class Storage : RoomDatabase() {
     abstract fun library(): Library
     abstract fun posts(): PostTaps
     abstract fun queue(): StoredQueue
+    abstract fun history(): History
+    abstract fun settings(): Settings
 }
