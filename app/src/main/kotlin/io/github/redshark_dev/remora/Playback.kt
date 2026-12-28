@@ -107,7 +107,6 @@ class Playback(private val app: Remora) : Player.Listener {
         val seconds = video?.seconds ?: 0
         about?.chapters.orEmpty().takeIf { it.lastOrNull()?.let { last -> last.second < seconds } == true }.orEmpty()
     }
-    val related by derivedStateOf { about?.related.orEmpty().filterNot(app.shorts::hides) }
 
     /** Empty if there is no telling. */
     val dislikes get() = if (app.settings[Switch.ShowDislikes]) counted else ""
@@ -155,7 +154,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     /** Starts by itself after the video that has ended. */
     val following by derivedStateOf {
-        countdown?.let { time -> if (app.settings[Switch.Autoplay]) queue.suggestion(about?.suggested, related)?.let { Following(it, time) } else null }
+        countdown?.let { time -> if (app.settings[Switch.Autoplay]) queue.suggestion(about?.suggested, related.items)?.let { Following(it, time) } else null }
     }
 
     /** Whether something stands over the video that a tap beside it sends away. */
@@ -184,6 +183,7 @@ class Playback(private val app: Remora) : Player.Listener {
     private val scope = MainScope()
     private val http = app.http
     private val youtube = app.youtube
+    val related = Feed(scope, R.string.loading_failed, { app.watched.unopened(youtube.moreRelated(it)) }, app.shorts::hides, 3)
     private val httpThreads = Executors.newCachedThreadPool()
 
     @SuppressLint("NewApi")
@@ -428,6 +428,7 @@ class Playback(private val app: Remora) : Player.Listener {
         standing = false
         video = null
         about = null
+        related.clear()
         views = null
         picture = null
         aboutError = null
@@ -744,11 +745,10 @@ class Playback(private val app: Remora) : Player.Listener {
                 }
             }
             try {
-                about = withContext(Dispatchers.IO) {
-                    val loaded = youtube.about(id)
-                    val hidden = app.watched.hidden()
-                    loaded.copy(related = loaded.related.filter { it.id !in hidden })
-                }
+                val (loaded, first) = withContext(Dispatchers.IO) { youtube.about(id).let { it to app.watched.unopened(it.related) } }
+                about = loaded
+                related.show(first.items, first.next)
+                snapshotFlow { related.items.isNotEmpty() || related.rest !is Feed.Rest.Loading }.first { it }
                 if (player.playbackState == Player.STATE_ENDED) suggest()
             } catch (_: IOException) {
                 aboutError = Message(app.getString(R.string.loading_failed))

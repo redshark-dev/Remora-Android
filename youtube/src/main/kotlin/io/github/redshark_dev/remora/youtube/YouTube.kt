@@ -70,7 +70,9 @@ class YouTube(private val limit: Long = LIMIT_MS, private val country: () -> Str
     fun about(id: String) = aboutIn(post("next", null, ABOUT_FIELDS, WEB) { put("videoId", id) })
 
     /** Those of [about] without the rest of it. */
-    fun related(id: String) = relatedIn(json.parseToJsonElement(post("next", null, RELATED_FIELDS, WEB) { put("videoId", id) }))
+    fun related(id: String) = relatedIn(json.parseToJsonElement(post("next", null, RELATED_FIELDS, WEB) { put("videoId", id) })).items
+
+    fun moreRelated(token: String) = moreRelatedIn(post("next", null, MORE_RELATED_FIELDS, WEB) { put("continuation", token) })
 
     /** YouTube keeps this number to itself, so Return YouTube Dislike estimates it. */
     fun dislikes(id: String) = dislikesIn(answer("https://returnyoutubedislikeapi.com/votes?videoId=$id"))

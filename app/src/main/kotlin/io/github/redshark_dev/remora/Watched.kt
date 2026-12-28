@@ -20,6 +20,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.redshark_dev.remora.youtube.Batch
+import io.github.redshark_dev.remora.youtube.SearchResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.emptyFlow
@@ -83,8 +85,16 @@ class Watched(open: () -> Storage) {
         scope.launch(storage) { database.history().clear() }
     }
 
-    /** What the next load of a list leaves out. */
-    fun hidden() = database.run { if (settings().on(Switch.HideWatched)) history().watched().toSet() else emptySet() }
+    /** What the next load of the new videos leaves out. */
+    fun hidden() = hidden { watched() }
+
+    /** What is left of a page of related videos that was just loaded. */
+    fun unopened(page: Batch<SearchResult>): Batch<SearchResult> {
+        val opened = hidden { opened() }
+        return Batch(page.items.filter { it.id !in opened }, page.next)
+    }
+
+    private fun hidden(videos: History.() -> List<String>) = database.run { if (settings().on(Switch.HideWatched)) history().videos().toSet() else emptySet() }
 }
 
 /** By hand a video gets 1 row at most, so it can be found again to take it back. */

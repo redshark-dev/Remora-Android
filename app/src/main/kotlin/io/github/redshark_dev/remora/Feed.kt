@@ -15,8 +15,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 
-/** A list that loads page by page. */
-class Feed<T : Entry>(private val scope: CoroutineScope, @param:StringRes private val failure: Int, private val next: (token: String) -> Batch<T>, private val hides: (T) -> Boolean = { false }) {
+/** A list that loads page by page. A page that brings nothing to see is followed by the next one at once, until there were [patience] of them in a row. Without it whoever shows the list asks for each page. */
+class Feed<T : Entry>(
+    private val scope: CoroutineScope,
+    @param:StringRes private val failure: Int,
+    private val next: (token: String) -> Batch<T>,
+    private val hides: (T) -> Boolean = { false },
+    private val patience: Int? = null,
+) {
     var all by mutableStateOf(emptyList<T>())
         private set
 
@@ -39,13 +45,13 @@ class Feed<T : Entry>(private val scope: CoroutineScope, @param:StringRes privat
 
     fun start(first: () -> Batch<T>) {
         all = emptyList()
-        load(first)
+        load(page = first)
     }
 
     fun show(shown: List<T>, next: String?) {
         loading?.cancel()
-        all = shown.distinctBy { it.id }
-        rest = next?.let { Rest.More(it) } ?: Rest.End
+        all = emptyList()
+        add(Batch(shown, next))
     }
 
     fun clear() {
@@ -56,19 +62,30 @@ class Feed<T : Entry>(private val scope: CoroutineScope, @param:StringRes privat
 
     fun more(more: Rest.More) = load { next(more.token) }
 
-    private fun load(page: () -> Batch<T>) {
+    private fun load(empty: Int = 0, page: () -> Batch<T>) {
         loading?.cancel()
-        rest = Rest.Loading { load(page) }
+        rest = Rest.Loading { load(empty, page) }
         loading = scope.launch {
-            rest = try {
-                val loaded = scope.request(page)
-                all = (all + loaded.items).distinctBy { it.id }
-                loaded.next?.let { Rest.More(it) } ?: Rest.End
+            try {
+                add(scope.request(page), empty)
             } catch (_: IOException) {
-                Rest.Failed(R.string.no_connection) { load(page) }
+                rest = Rest.Failed(R.string.no_connection) { load(empty, page) }
             } catch (_: IllegalArgumentException) {
-                Rest.Failed(failure) { load(page) }
+                rest = Rest.Failed(failure) { load(empty, page) }
             }
+        }
+    }
+
+    /** [empty] pages before this one brought nothing. */
+    private fun add(page: Batch<T>, empty: Int = 0) {
+        val before = items.size
+        all = (all + page.items).distinctBy { it.id }
+        val token = page.next
+        val nothing = if (items.size > before) 0 else empty + 1
+        when {
+            token == null || nothing == patience -> rest = Rest.End
+            nothing == 0 || patience == null -> rest = Rest.More(token)
+            else -> load(nothing) { next(token) }
         }
     }
 }

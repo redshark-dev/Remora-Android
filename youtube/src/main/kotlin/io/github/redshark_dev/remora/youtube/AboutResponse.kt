@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora.youtube
 
 import java.net.URLDecoder
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -18,7 +19,7 @@ data class About(
     val age: String?,
     val description: List<Passage>,
     val chapters: List<Chapter>,
-    val related: List<SearchResult>,
+    val related: Batch<SearchResult>,
     /** The id of what YouTube would play next. It is one of [related]. */
     val suggested: String?,
 )
@@ -30,11 +31,17 @@ class Passage(val text: String, val url: String? = null, val video: String? = nu
 
 private const val ABOUT = "contents.twoColumnWatchNextResults.results.results.contents"
 
-internal const val RELATED_FIELDS =
-    "contents.twoColumnWatchNextResults.secondaryResults.secondaryResults.results.lockupViewModel(contentId,contentType" +
+private const val RELATED = "contents.twoColumnWatchNextResults.secondaryResults.secondaryResults.results"
+
+private const val RELATED_VIDEO =
+    "lockupViewModel(contentId,contentType" +
         ",contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text" +
         ",metadata.lockupMetadataViewModel(title.content" +
         ",image(decoratedAvatarViewModel(avatar.avatarViewModel.image.sources,rendererContext.commandContext.onTap.innertubeCommand.browseEndpoint.browseId),avatarStackViewModel.avatars.avatarViewModel.image.sources),metadata.contentMetadataViewModel.metadataRows.metadataParts(text.content,accessibilityLabel)))"
+
+internal const val RELATED_FIELDS = "$RELATED.$RELATED_VIDEO"
+
+internal const val MORE_RELATED_FIELDS = "onResponseReceivedEndpoints.appendContinuationItemsAction.continuationItems($RELATED_VIDEO,$NEXT)"
 
 /** Without it the answer is far larger. */
 internal const val ABOUT_FIELDS =
@@ -46,7 +53,7 @@ internal const val ABOUT_FIELDS =
         ",onTap.innertubeCommand(urlEndpoint.url,watchEndpoint.videoId,browseEndpoint.browseId))" +
         ",attachmentRuns(startIndex,element.type.imageType.image.sources.url)))" +
         ",contents.twoColumnWatchNextResults.autoplay.autoplay.sets.autoplayVideo.watchEndpoint.videoId" +
-        ",$RELATED_FIELDS"
+        ",$RELATED($RELATED_VIDEO,$NEXT)"
 
 internal fun aboutIn(response: String): About {
     val contents = json.parseToJsonElement(response)
@@ -76,9 +83,12 @@ private fun viewersIn(count: JsonObject): String? {
     return groups[0] + tenth?.let { ".$it" }.orEmpty() + listOf("", "K", "M")[groups.lastIndex] + word.removeSuffix(" now")
 }
 
-internal fun relatedIn(answer: JsonElement) = answer.all("lockupViewModel").mapNotNull(::relatedIn).toList()
+internal fun relatedIn(answer: JsonElement) = Batch(answer.all("lockupViewModel").mapNotNull(::relatedVideoIn).toList(), answer.next)
 
-private fun relatedIn(video: JsonObject): SearchResult? {
+internal fun moreRelatedIn(response: String) =
+    relatedIn(json.parseToJsonElement(response).find("appendContinuationItemsAction") ?: throw SerializationException("The answer holds no related videos"))
+
+private fun relatedVideoIn(video: JsonObject): SearchResult? {
     if (video.text("contentType") != "LOCKUP_CONTENT_TYPE_VIDEO") return null
     val id = video.text("contentId") ?: return null
     val metadata = video.find("contentMetadataViewModel")
