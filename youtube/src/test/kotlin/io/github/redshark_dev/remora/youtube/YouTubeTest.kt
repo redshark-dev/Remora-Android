@@ -5,6 +5,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.util.concurrent.CountDownLatch
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
@@ -48,6 +49,28 @@ class YouTubeTest {
         }
         assertFailsWith<IOException> { youtube.suggestions("q") }
         release.countDown()
+    }
+
+    @Test
+    fun `asks for the country in English`() {
+        val asked = mutableListOf<String>()
+        val youtube = YouTube(country = { "AT" }) { url ->
+            object : HttpURLConnection(url) {
+                override fun connect() = Unit
+                override fun disconnect() = Unit
+                override fun usingProxy() = false
+                override fun getResponseCode() = 500
+                override fun getOutputStream() = object : ByteArrayOutputStream() {
+                    override fun close() {
+                        asked += toString()
+                    }
+                }
+            }.also { asked += "$url" }
+        }
+        assertFailsWith<IOException> { youtube.search("q") }
+        assertFailsWith<IOException> { youtube.suggestions("q") }
+        assertContains(asked[1], """"hl":"en","gl":"AT"""")
+        assertContains(asked[2], "&hl=en&gl=AT&")
     }
 
     private companion object {

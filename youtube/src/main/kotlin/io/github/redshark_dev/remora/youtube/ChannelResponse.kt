@@ -166,6 +166,7 @@ private fun videosIn(answer: JsonElement, named: Boolean = false): Batch<SearchR
             null,
             null,
             short.image,
+            short = true,
         )
     }
     // Only the search of a channel answers with these, and it mixes in its Shorts.
