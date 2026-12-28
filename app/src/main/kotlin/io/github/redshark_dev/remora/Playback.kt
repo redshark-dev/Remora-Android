@@ -228,8 +228,10 @@ class Playback(private val app: Remora) : Player.Listener {
     init {
         player.addListener(this)
         scope.launch(Dispatchers.Main.immediate) {
+            // Before anything else, or a link that opens the app writes its video over them.
+            val rows = withContext(storage) { app.storage.queue().all() }
             val hidden = app.shorts.changes.first()
-            val stored = withContext(storage) { app.storage.queue().all() }.queue(now(), app.settings[forgetPlayed], app.settings[forgetWaiting], hidden)
+            val stored = rows.queue(now(), app.settings[forgetPlayed], app.settings[forgetWaiting], hidden)
             val opened = queue.current
             change(if (opened == null) stored else stored.adding { playOne(opened.kept(), now()) })
             if (opened == null && stored.current != null) {
