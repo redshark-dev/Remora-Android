@@ -1,17 +1,20 @@
 package io.github.redshark_dev.remora.youtube
 
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.net.URLConnection
 import java.net.URLEncoder
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ExecutionException
-import java.util.concurrent.Future
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
@@ -33,14 +36,50 @@ class Video(
     val thumbnail: String?,
     val storyboard: Storyboard?,
     val dash: String,
-    private val assigned: String,
-    private val fastest: Future<String>,
+    private val servers: List<String>,
 ) {
-    /** Trades the assigned server for the first that answered, and back, so every server stays reachable as a fallback. Blocks until one answered. */
-    fun server(host: String) = when (host) {
-        assigned -> fastest.get()
-        fastest.get() -> assigned
-        else -> host
+    private val fastest = AtomicReference<String>()
+
+    /**
+     * Asks all servers at once until one has answered, then only that one. It trades places with the assigned one, so
+     * every server stays reachable as a fallback. [open] releases what it began when it fails or is interrupted. Blocks.
+     */
+    fun <T> open(host: String, close: (T) -> Unit, open: (String) -> T): T {
+        val known = fastest.get()
+        if (known != null || host !in servers) {
+            return open(
+                when (host) {
+                    servers.first() -> known ?: host
+                    known -> servers.first()
+                    else -> host
+                },
+            )
+        }
+        val first = CompletableFuture<T>()
+        val failures = ConcurrentLinkedQueue<Exception>()
+        val left = AtomicInteger(servers.size)
+        val requests = servers.map { server ->
+            thread(isDaemon = true) {
+                try {
+                    val answer = open(server)
+                    fastest.compareAndSet(null, server)
+                    if (!first.complete(answer)) close(answer)
+                } catch (e: Exception) {
+                    failures += e
+                    if (left.decrementAndGet() == 0) first.completeExceptionally(failures.first())
+                }
+            }
+        }
+        try {
+            return first.get()
+        } catch (e: ExecutionException) {
+            throw e.cause!!
+        } catch (_: InterruptedException) {
+            if (!first.cancel(false) && !first.isCompletedExceptionally) close(first.get())
+            throw InterruptedIOException()
+        } finally {
+            requests.forEach(Thread::interrupt)
+        }
     }
 }
 
@@ -64,7 +103,7 @@ class YouTube(private val limit: Long = LIMIT_MS, private val country: () -> Str
             put("contentCheckOk", true)
             put("racyCheckOk", true)
         },
-        ::firstToAnswer,
+        ::connectTo,
     )
 
     fun about(id: String) = aboutIn(post("next", null, ABOUT_FIELDS, WEB) { put("videoId", id) })
@@ -141,22 +180,18 @@ class YouTube(private val limit: Long = LIMIT_MS, private val country: () -> Str
         return suggestionsIn(answer("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=en&gl=${country()}&oe=utf-8&q=$query"))
     }
 
-    private fun firstToAnswer(servers: List<String>): Future<String> {
-        val first = CompletableFuture<String>()
-        servers.forEach { server ->
-            thread(isDaemon = true) {
-                try {
-                    val connection = connect(URI("https://$server/generate_204").toURL()) as HttpURLConnection
-                    connection.connectTimeout = SERVER_TIMEOUT_MS
-                    connection.readTimeout = SERVER_TIMEOUT_MS
-                    connection.responseCode
-                    connection.disconnect()
-                    first.complete(server)
-                } catch (_: IOException) {
-                }
+    /** Only opens the connections, so the player's first request finds them ready. */
+    private fun connectTo(servers: List<String>) = servers.forEach { server ->
+        thread(isDaemon = true) {
+            try {
+                val connection = connect(URI("https://$server/generate_204").toURL()) as HttpURLConnection
+                connection.connectTimeout = SERVER_TIMEOUT_MS
+                connection.readTimeout = SERVER_TIMEOUT_MS
+                connection.responseCode
+                connection.disconnect()
+            } catch (_: IOException) {
             }
         }
-        return first.completeOnTimeout(servers.first(), SERVER_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
     }
 
     private fun post(

@@ -2,36 +2,110 @@ package io.github.redshark_dev.remora.youtube
 
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.HttpURLConnection
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 
 class YouTubeTest {
     @Test
-    fun `streams from the server that answers first`() {
-        val done = CountDownLatch(1)
-        val youtube = YouTube { url ->
-            object : HttpURLConnection(url) {
-                override fun connect() = Unit
-                override fun disconnect() = Unit
-                override fun usingProxy() = false
-                override fun getOutputStream() = ByteArrayOutputStream()
-                override fun getResponseCode(): Int {
-                    if (url.host == "rr2---sn-a.googlevideo.com") done.await()
-                    return 200
+    fun `streams from the first server with a usable answer`() {
+        val video = video()
+        val hanging = CountDownLatch(1)
+        val stopped = CountDownLatch(1)
+        fun ask(host: String) = video.open(host, {}) { server ->
+            if (server == ASSIGNED && stopped.count > 0) {
+                try {
+                    hanging.await()
+                } finally {
+                    stopped.countDown()
                 }
-                override fun getInputStream() = (if (url.path.endsWith("visitor_id")) VISITOR else PLAYER).byteInputStream()
+            }
+            server
+        }
+        assertEquals(OTHER, ask(ASSIGNED))
+        stopped.await()
+        assertEquals(OTHER, ask(ASSIGNED))
+        assertEquals(ASSIGNED, ask(OTHER))
+        assertEquals("rr5---sn-c.googlevideo.com", ask("rr5---sn-c.googlevideo.com"))
+    }
+
+    @Test
+    fun `a refusal never wins`() {
+        val refused = CountDownLatch(1)
+        assertEquals(
+            ASSIGNED,
+            video().open(ASSIGNED, {}) { server ->
+                if (server == OTHER) {
+                    refused.countDown()
+                    throw Refused("403")
+                }
+                refused.await()
+                server
+            },
+        )
+        assertEquals("403", assertFailsWith<Refused> { video().open(ASSIGNED, {}) { throw Refused("403") } }.message)
+    }
+
+    @Test
+    fun `an answer that comes too late is closed`() {
+        val won = CountDownLatch(1)
+        val closed = CompletableFuture<String>()
+        val first = video().open(ASSIGNED, closed::complete) { server ->
+            if (server == ASSIGNED) {
+                try {
+                    won.await()
+                } catch (_: InterruptedException) {
+                }
+            }
+            server
+        }
+        assertEquals(OTHER, first)
+        assertEquals(ASSIGNED, closed.get())
+    }
+
+    @Test
+    fun `an interrupted request stops all servers`() {
+        val asked = CountDownLatch(2)
+        val stopped = CountDownLatch(2)
+        val failure = CompletableFuture<Throwable>()
+        val video = video()
+        val request = thread {
+            try {
+                video.open(ASSIGNED, {}) {
+                    asked.countDown()
+                    try {
+                        CountDownLatch(1).await()
+                    } finally {
+                        stopped.countDown()
+                    }
+                }
+            } catch (e: IOException) {
+                failure.complete(e)
             }
         }
-        val video = youtube.video("aqz-KE-bpKQ")
-        assertEquals("rr5---sn-b.googlevideo.com", video.server("rr2---sn-a.googlevideo.com"))
-        assertEquals("rr2---sn-a.googlevideo.com", video.server("rr5---sn-b.googlevideo.com"))
-        assertEquals("rr5---sn-c.googlevideo.com", video.server("rr5---sn-c.googlevideo.com"))
-        done.countDown()
+        asked.await()
+        request.interrupt()
+        stopped.await()
+        assertIs<InterruptedIOException>(failure.get())
     }
+
+    private fun video() = YouTube { url ->
+        object : HttpURLConnection(url) {
+            override fun connect() = Unit
+            override fun disconnect() = Unit
+            override fun usingProxy() = false
+            override fun getOutputStream() = ByteArrayOutputStream()
+            override fun getResponseCode() = 200
+            override fun getInputStream() = (if (url.path.endsWith("visitor_id")) VISITOR else PLAYER).byteInputStream()
+        }
+    }.video("aqz-KE-bpKQ")
 
     @Test
     fun `a request that hangs ends in an error`() {
@@ -74,6 +148,8 @@ class YouTubeTest {
     }
 
     private companion object {
+        const val ASSIGNED = "rr2---sn-a.googlevideo.com"
+        const val OTHER = "rr5---sn-b.googlevideo.com"
         const val VISITOR = """{"responseContext":{"visitorData":"v"}}"""
         const val PLAYER = """{"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"T","author":"A","channelId":"UCa","lengthSeconds":"313"},
             "streamingData":{"adaptiveFormats":[{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"","bitrate":1000,

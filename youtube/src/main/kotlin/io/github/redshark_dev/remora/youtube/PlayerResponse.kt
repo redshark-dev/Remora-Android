@@ -2,7 +2,6 @@ package io.github.redshark_dev.remora.youtube
 
 import java.net.URI
 import java.net.URLDecoder
-import java.util.concurrent.Future
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -18,7 +17,7 @@ internal fun visitorIn(response: String) =
 
 internal fun dislikesIn(response: String) = json.decodeFromString<Votes>(response).dislikes
 
-internal fun videoIn(response: String, firstToAnswer: (List<String>) -> Future<String>): Video {
+internal fun videoIn(response: String, connectTo: (List<String>) -> Unit): Video {
     val player = json.decodeFromString<PlayerResponse>(response)
     val details = player.videoDetails
     if (player.playabilityStatus.status != "OK" || details == null) {
@@ -32,11 +31,11 @@ internal fun videoIn(response: String, firstToAnswer: (List<String>) -> Future<S
     }
     if (formats.isEmpty()) throw Unplayable("YouTube sent no stream this app can play")
     val servers = servers(formats[0].url!!)
-    val fastest = firstToAnswer(servers)
+    connectTo(servers)
     val thumbnail = details.thumbnail.largest
     val storyboard = player.storyboards?.playerStoryboardSpecRenderer?.spec?.let(::storyboardIn)
     val picture = formats.find { it.width != null }
-    return Video(details.title, details.author, details.channelId, details.lengthSeconds, short(picture?.width, picture?.height, details.lengthSeconds), thumbnail, storyboard, dash(formats, details.lengthSeconds), servers.first(), fastest)
+    return Video(details.title, details.author, details.channelId, details.lengthSeconds, short(picture?.width, picture?.height, details.lengthSeconds), thumbnail, storyboard, dash(formats, details.lengthSeconds), servers)
 }
 
 /** YouTube marks none in its answer. */
