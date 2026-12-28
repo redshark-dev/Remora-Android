@@ -2,11 +2,13 @@ package io.github.redshark_dev.remora.benchmark
 
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-const val APP = "io.github.redshark_dev.remora"
+/** Another build can be measured beside the installed one: `-e app <id>`. */
+val APP = InstrumentationRegistry.getArguments().getString("app") ?: "io.github.redshark_dev.remora"
 
 @RunWith(AndroidJUnit4::class)
 class StartupProfile {

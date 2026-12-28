@@ -128,6 +128,50 @@ class Comparison {
         finger.flings()
     }
 
+    /** Needs a phone with a long history. */
+    @Test
+    fun remoraHistory() = measure(
+        APP,
+        FrameTimingMetric(),
+        setup = {
+            startActivityAndWait()
+            find(By.desc("Library")).click()
+            find(By.desc("History")).click()
+            find(By.text("Pause"))
+            device.waitForIdle()
+        },
+    ) {
+        finger.flings()
+    }
+
+    /** Needs a phone with a filled start page. */
+    @Test
+    fun remoraHome() = measure(
+        APP,
+        FrameTimingMetric(),
+        setup = {
+            startActivityAndWait()
+            find(By.textContains(" views"))
+            device.waitForIdle()
+        },
+    ) {
+        finger.flings()
+    }
+
+    @Test
+    fun remoraRelated() = measure(
+        APP,
+        FrameTimingMetric(),
+        setup = {
+            device.executeShellCommand("am start -a android.intent.action.VIEW -d $VIDEO -p $packageName")
+            waitForPlayback()
+            SystemClock.sleep(5_000)
+        },
+    ) {
+        // Below the video, which would follow the finger.
+        finger.flings(top = 0.45, bottom = 0.85)
+    }
+
     @Test
     fun remoraMiniPlayer() = miniPlayer(APP)
 
