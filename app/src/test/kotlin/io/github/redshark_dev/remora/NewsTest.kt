@@ -101,7 +101,7 @@ class NewsTest {
 
     @Test
     fun `a failure names its only channel, is told once and knows when nothing was reached`() {
-        answer = { if ("channel_id=a" in it) throw Refused("") else if ("channel_id" in it) feed() else lengths() }
+        answer = { if ("channel_id=a" in it) throw Refused("", 404) else if ("channel_id" in it) feed() else lengths() }
         assertEquals(Triple(1, "Name of a", false), told { news.refresh() })
         assertEquals(null, told { news.refresh() })
         assertEquals(Triple(1, "Name of a", false), told { news.retry() })
