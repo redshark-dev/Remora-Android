@@ -2,7 +2,6 @@ package io.github.redshark_dev.remora
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import java.util.concurrent.TimeUnit
 
 enum class Repeat {
     Off, All, One;
@@ -85,6 +84,20 @@ data class Queue(
         return copy(waiting = waiting.take(at) + new + waiting.drop(at), gone = if (cleared) gone + new.map(Queued::key) else gone)
     }
 
+    /**
+     * Each video only once, where [before] did not have the new ones yet. The one that plays stays.
+     * A new one [moves] an old one to its place, unless the old one has stood there since the list was started.
+     */
+    fun once(before: Queue, moves: Boolean = true): Queue {
+        val known = before.waiting.mapTo(mutableSetOf(), Queued::key)
+        val (old, new) = waiting.partition { it.key in known }
+        val standing = old.sortedBy { it.key in gone }
+        val past = earlier.asReversed()
+        val order = listOfNotNull(current) + if (moves) new + standing + past else standing + past.filter(Queued::round) + new + past
+        val kept = order.distinctBy(Queued::video).mapTo(mutableSetOf(), Queued::key)
+        return copy(earlier = earlier.filter { it.key in kept }, waiting = waiting.filter { it.key in kept })
+    }
+
     /** Null at the end. A video that could not play counts as not [played]. */
     fun advance(now: Long, played: Boolean = current?.played == true): Queue? {
         val left = leave(now, played)
@@ -129,11 +142,11 @@ data class Queue(
         if (current?.played == false) copy(current = null, waiting = listOf(current) + waiting) else leave(now)
 
     /** The app starts: the next video stands ready and has not played yet. */
-    fun restored(now: Long): Queue {
+    fun restored(now: Long, played: Forget, waits: Forget): Queue {
         val kept = close(now).run {
             copy(
-                earlier = earlier.filter { it.since > now - TimeUnit.DAYS.toMillis(1) },
-                waiting = waiting.filter { it.since > now - TimeUnit.DAYS.toMillis(7) },
+                earlier = earlier.filter { played.keeps(it.since, now) },
+                waiting = waiting.filter { waits.keeps(it.since, now) },
             )
         }
         return kept.copy(current = kept.waiting.firstOrNull()?.copy(played = false), waiting = kept.waiting.drop(1))
@@ -164,4 +177,4 @@ data class Queue(
 }
 
 /** What [Queue.stored] left behind. */
-fun List<Queued>.queue(now: Long) = with(partition(Queued::earlier)) { Queue(first, null, second) }.restored(now)
+fun List<Queued>.queue(now: Long, played: Forget, waiting: Forget) = with(partition(Queued::earlier)) { Queue(first, null, second) }.restored(now, played, waiting)

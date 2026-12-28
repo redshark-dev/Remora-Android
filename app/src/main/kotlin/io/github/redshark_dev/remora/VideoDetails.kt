@@ -208,13 +208,14 @@ private fun Sign(on: Boolean, hop: Animatable<Float, AnimationVector1D>, centre:
     )
 }
 
-/** Opens the lists to choose from. */
+/** Opens the lists to choose from, or switches Saved if the settings say so. */
 @Composable
 fun Modifier.saves(playback: Playback): Modifier {
     val mine = LocalMyLists.current
     val on = Shelf.Saved in playback.shelves.orEmpty()
-    return semantics { selected = on }.clickable(playback.shelves != null, stringResource(R.string.save_to), Role.Button) {
-        playback.listed?.run { mine.ask(ids, videos) }
+    val atOnce = LocalSettings.current[bookmark] == Bookmarking.Save
+    return semantics { selected = on }.clickable(playback.shelves != null, stringResource(if (atOnce) R.string.saved else R.string.save_to), Role.Button) {
+        playback.listed?.run { if (atOnce) tap(Shelf.Saved) else mine.ask(ids, videos) }
     }
 }
 
