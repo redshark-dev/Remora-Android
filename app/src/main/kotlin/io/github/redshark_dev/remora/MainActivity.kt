@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
         var composed = false
         window.decorView.viewTreeObserver.addOnPreDrawListener { composed }
         setContent {
-            if (!app.settings.known) return@setContent
+            if (!app.settings.known || !app.home.known) return@setContent
             SideEffect { composed = true }
             // Android 13 enters picture-in-picture by itself on Home, but not on back. First, so every other handler goes before it.
             BackHandler(playback.playing) {
@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
             }
             val phone = LocalHapticFeedback.current
             val haptics = remember(phone) { Haptics(phone, app.settings) }
-            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalPlayback provides playback, LocalSunk provides sunk::floatValue) {
+            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalHome provides app.home, LocalPlayback provides playback, LocalSunk provides sunk::floatValue) {
                 Box(Modifier.showWhile { !playing || !mini.large && !inPictureInPicture }) {
                     CompositionLocalProvider(LocalJoined provides playing, LocalSeen provides { playback.id == null || !mini.large }) {
                         SearchScreen(search, { news }, playback::open)
@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (!playback.visible) app.home.open()
         playback.visible = true
     }
 

@@ -32,9 +32,12 @@ class Remora : Application(), SingletonImageLoader.Factory {
     /** A page waits for all of its sources, so one that hangs is given up early. */
     val suggestions by lazy { Suggestions(YouTube(5_000, ::connect), storage.preferences(), storage.history()) }
 
+    val home by lazy { Home(settings, { storage.feed() }, { storage.preferences() }) { suggestions.page(it).videos } }
+
     override fun onCreate() {
         super.onCreate()
         settings.load()
+        home.load()
     }
 
     @OptIn(ExperimentalCoilApi::class)

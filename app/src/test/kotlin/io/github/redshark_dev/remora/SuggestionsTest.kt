@@ -159,15 +159,6 @@ class SuggestionsTest {
 
     private fun seen(video: String, played: Long = 100_000, opened: Long = now) = Seen(video, "", "known", "Known", 100, null, null, opened, played)
 
-    private class Learned : Preferences {
-        private val stored = mutableMapOf<String, Preference>()
-        override fun all() = stored.values.toList()
-        override fun of(channel: String) = stored[channel]
-        override fun put(preference: Preference) {
-            stored[preference.channel] = preference
-        }
-    }
-
     private class Past(private vararg val seen: Seen) : History {
         val reminded = mutableListOf<String>()
         override fun seen() = seen.toList()

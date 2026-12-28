@@ -38,6 +38,12 @@ class Feed<T : Entry>(private val scope: CoroutineScope, @param:StringRes privat
         load(first)
     }
 
+    fun show(shown: List<T>, next: String?) {
+        loading?.cancel()
+        items = shown.distinctBy { it.id }
+        rest = next?.let { Rest.More(it) } ?: Rest.End
+    }
+
     fun clear() {
         loading?.cancel()
         items = emptyList()

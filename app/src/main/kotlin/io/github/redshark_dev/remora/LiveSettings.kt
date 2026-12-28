@@ -52,6 +52,7 @@ class Choice<T>(val name: String, val options: List<T>) where T : Enum<T>, T : O
 val theme = Choice("Theme", Theme.entries)
 val startPage = Choice("StartPage", StartPage.entries)
 val vibration = Choice("Vibration", Vibration.entries)
+val renewal = Choice("Renewal", Renewal.entries)
 
 /** Android keeps the [night] mode of the app, so the first window has its colour before the app runs. */
 enum class Theme(override val label: Int, val night: Int) : Option {
@@ -78,6 +79,12 @@ enum class Vibration(override val label: Int) : Option {
         Gestures -> type != HapticFeedbackType.Confirm && type != HapticFeedbackType.ContextClick
         Off -> false
     }
+}
+
+/** When coming to the app renews the suggestions. */
+enum class Renewal(override val label: Int) : Option {
+    Hourly(R.string.after_an_hour),
+    Always(R.string.at_every_opening),
 }
 
 class Haptics(private val phone: HapticFeedback, private val settings: LiveSettings) : HapticFeedback {

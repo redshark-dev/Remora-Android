@@ -146,6 +146,9 @@ fun SearchScreen(search: Search, news: () -> News, open: (SearchResult) -> Unit)
     val colours = systemColours()
     val field = rememberTextFieldState()
     val list = rememberLazyGridState()
+    val start = rememberLazyGridState()
+    val inField = remember { FocusRequester() }
+    val home = LocalHome.current
     val focus = LocalFocusManager.current
     var typing by remember { mutableStateOf(false) }
     fun submit() {
@@ -167,13 +170,14 @@ fun SearchScreen(search: Search, news: () -> News, open: (SearchResult) -> Unit)
     shelf?.let { return LibraryScreen(it, news(), colours, { library(null) }, open) }
     val scope = rememberCoroutineScope()
     val settings = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it) })) { Sheet(scope) }
+    LaunchedEffect(settings.open) { if (!settings.open) home.forget() }
     val empty = search.results.rest == null
     BackHandler(!empty) {
         field.clearText()
         search.results.clear()
     }
     BackHandler(typing) { focus.clearFocus() }
-    val selection = remember(search) { selection { search.results.items.map { it.kept(null) } } }
+    val selection = remember(search) { selection { (if (search.results.rest == null) home.feed else search.results).items.map { it.kept(null) } } }
     val selecting = selection.active
     BackHandler(selecting, selection::end)
     Screen(
@@ -184,7 +188,7 @@ fun SearchScreen(search: Search, news: () -> News, open: (SearchResult) -> Unit)
             focus.clearFocus()
             if (selecting) selection.end() else library(0)
         },
-        { Selecting(selection, selection.actions(), colours) { SearchField(field, colours, { typing = it }, submit = ::submit) } },
+        { Selecting(selection, selection.actions(), colours) { SearchField(field, colours, { typing = it }, focus = inField, submit = ::submit) } },
         Modifier.below(settings),
     ) { edges ->
         if (typing) {
@@ -194,12 +198,10 @@ fun SearchScreen(search: Search, news: () -> News, open: (SearchResult) -> Unit)
                 field.setTextAndPlaceCursorAtEnd(it)
                 submit()
             }
+        } else if (empty) {
+            HomePage(start, selection, colours, edges, inField::requestFocus, settings::show, open)
         } else {
             Results(search.results, list, selection, colours, edges, open)
-            if (empty) Box(
-                Modifier.align(Alignment.TopEnd).padding(top = edges.calculateTopPadding() + 8.dp, end = 16.dp).clickable(role = Role.Button) { settings.show() }.size(48.dp),
-                Alignment.Center,
-            ) { Icon(R.drawable.ic_settings, stringResource(R.string.settings), colours.text) }
         }
     }
     InnerPage(settings, colours) { SettingsScreen(settings, colours) }
@@ -353,7 +355,6 @@ fun LoadAhead(feed: Feed<*>, list: LazyGridState, ahead: Int = 10, shown: () -> 
 @Composable
 private fun Results(results: Feed<SearchResult>, list: LazyGridState, selection: Selection<Kept>, colours: Colours, edges: PaddingValues, open: (SearchResult) -> Unit) {
     LoadAhead(results, list)
-    if (results.rest == null) return
     val request = results.request
     val light = light(request)
     val none = results.items.isEmpty()
@@ -443,9 +444,8 @@ fun EndsWithKeyboard() {
 }
 
 @Composable
-fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> Unit, start: Boolean = false, name: Boolean = false, @StringRes hint: Int = if (name) R.string.name else R.string.search, submit: () -> Unit) {
+fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> Unit, start: Boolean = false, name: Boolean = false, @StringRes hint: Int = if (name) R.string.name else R.string.search, focus: FocusRequester = remember { FocusRequester() }, submit: () -> Unit) {
     val style = bodyType.copy(colours.text)
-    val focus = remember { FocusRequester() }
     EndsWithKeyboard()
     LaunchedEffect(Unit) { if (start) focus.requestFocus() }
     BasicTextField(
