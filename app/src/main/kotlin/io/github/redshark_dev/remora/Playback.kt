@@ -209,9 +209,9 @@ class Playback(private val app: Remora) : Player.Listener {
     init {
         player.addListener(this)
         scope.launch(Dispatchers.Main.immediate) {
-            val stored = withContext(storage) { app.storage.queue().all() }.queue(now())
+            val stored = withContext(storage) { app.storage.queue().all() }.queue(now(), app.settings[forgetPlayed], app.settings[forgetWaiting])
             val opened = queue.current
-            change(if (opened == null) stored else stored.playOne(opened.kept(), now()))
+            change(if (opened == null) stored else stored.adding { playOne(opened.kept(), now()) })
             if (opened == null && stored.current != null) {
                 mini = true
                 standing = true
@@ -250,7 +250,7 @@ class Playback(private val app: Remora) : Player.Listener {
     fun open(video: SearchResult) {
         mini = false
         if (video.id != id) {
-            play(queue.playOne(video.kept(null), now()))
+            play(queue.adding { playOne(video.kept(null), now()) })
             views = video.views
             picture = video.picture
             return
@@ -265,12 +265,12 @@ class Playback(private val app: Remora) : Player.Listener {
         if (list.isEmpty()) return
         filling?.cancel()
         mini = false
-        play(queue.play(list, now()))
+        play(queue.adding { play(list, now()) })
         this.views = views
         if (rest == null || rest.rest == Feed.Rest.End) return
         val known = rest.items.size
         filling = scope.launch {
-            reporting { rest.follow(known) { more -> change(queue.append(more.map { it.kept(null) }, now())) } }
+            reporting { rest.follow(known) { more -> change(queue.adding(moves = false) { append(more.map { it.kept(null) }, now()) }) } }
             if (filling == coroutineContext[Job]) filling = null
         }
     }
@@ -281,7 +281,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private fun enqueue(videos: List<Kept>, add: Queue.(List<Kept>) -> Queue) {
         if (videos.isEmpty()) return
-        val now = queue.add(videos)
+        val now = queue.adding { add(videos) }
         if (id == null) {
             mini = true
             play(now)
@@ -290,6 +290,8 @@ class Playback(private val app: Remora) : Player.Listener {
             if (player.playbackState == Player.STATE_ENDED) goOn()
         }
     }
+
+    private fun Queue.adding(moves: Boolean = true, add: Queue.() -> Queue) = add().let { if (app.settings[Switch.OnlyOnce]) it.once(this, moves) else it }
 
     /** With every video of the list, also those that have yet to load. */
     fun withAll(videos: List<Kept>, rest: Feed<SearchResult>, use: (List<Kept>) -> Unit) = gather(use) {

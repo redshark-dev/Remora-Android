@@ -95,6 +95,14 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         choice(R.string.start_with, startPage),
         choice(R.string.vibration, vibration),
     ),
+    Queue(
+        R.string.queue_and_saving,
+        R.string.about_queue,
+        switch(R.string.only_once, Switch.OnlyOnce),
+        choice(R.string.forget_played, forgetPlayed),
+        choice(R.string.forget_waiting, forgetWaiting),
+        choice(R.string.bookmark, bookmark),
+    ),
     App(
         R.string.app,
         R.string.about_app,
