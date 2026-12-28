@@ -2,6 +2,7 @@
 
 package io.github.redshark_dev.remora.benchmark
 
+import android.media.AudioManager
 import android.os.SystemClock
 import android.os.Trace
 import androidx.benchmark.macro.CompilationMode
@@ -16,6 +17,7 @@ import androidx.benchmark.macro.TraceMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.benchmark.traceprocessor.TraceProcessor
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiObject2
@@ -149,7 +151,7 @@ class Comparison {
         Trace.beginSection(TAP)
         video.click()
         Trace.endSection()
-        SystemClock.sleep(8_000)
+        waitForPlayback()
     }
 
     private fun scroll(app: String) = measure(app, FrameTimingMetric(), setup = { search() }) { finger.flings() }
@@ -158,7 +160,7 @@ class Comparison {
 
     private fun videoFromLink(app: String) = measure(app, FirstVideoFrame, setup = { startActivityAndWait() }) {
         device.executeShellCommand("am start -a android.intent.action.VIEW -d $VIDEO -p $packageName")
-        SystemClock.sleep(8_000)
+        waitForPlayback()
     }
 
     private fun measure(
@@ -188,7 +190,7 @@ private fun MacrobenchmarkScope.search() {
     if (packageName == FLOW) find(By.desc(Pattern.compile("Search|Suche"))).click()
     val field = find(By.clazz("android.widget.EditText"))
     field.click()
-    field.text = "big buck bunny 60fps 4k"
+    field.text = "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film"
     device.pressEnter()
     find(By.clazz("android.widget.TextView").textStartsWith("Big Buck Bunny"))
     device.waitForIdle()
@@ -199,6 +201,12 @@ private fun MacrobenchmarkScope.result() =
 
 private fun MacrobenchmarkScope.find(selector: BySelector): UiObject2 =
     checkNotNull(device.wait(Until.findObject(selector), 15_000)) { "$selector is not on the screen" }
+
+/** Both apps show the first frame before the sound starts, and asking for the sound costs them nothing. */
+private fun MacrobenchmarkScope.waitForPlayback() {
+    val audio = InstrumentationRegistry.getInstrumentation().context.getSystemService(AudioManager::class.java)
+    check(device.wait({ audio.activePlaybackConfigurations.isNotEmpty() }, 15_000)) { "No video plays" }
+}
 
 private fun MacrobenchmarkScope.swipe(from: Double, to: Double, steps: Int) {
     val x = device.displayWidth * 3 / 4
@@ -219,5 +227,5 @@ private object FirstVideoFrame : TraceMetric() {
               AND (track.name LIKE 'SurfaceView[%' OR track.name LIKE 'SurfaceTexture-%')
             HAVING ms IS NOT NULL
             """,
-        ).map { Measurement("firstVideoFrameMs", it.double("ms")) }.toList()
+        ).map { Measurement("firstVideoFrameMs", it.double("ms")) }.toList().ifEmpty { error("No video frame in the trace") }
 }
