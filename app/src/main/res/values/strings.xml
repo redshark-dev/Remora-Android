@@ -116,6 +116,8 @@
     <string name="all">All</string>
     <string name="save_to">Save to</string>
     <string name="list">List</string>
+    <string name="watched">Watched</string>
+    <string name="watched_part">%d %% watched</string>
     <string name="new_list">New list</string>
     <string name="name">Name</string>
     <string name="create">Create</string>

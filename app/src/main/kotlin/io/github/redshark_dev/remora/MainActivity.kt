@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
     private val app get() = application as Remora
     private val playback get() = app.playback
     private val search by viewModels<Search> { viewModelFactory { initializer { Search(app.youtube) } } }
-    private val news by viewModels<News> { viewModelFactory { initializer { News(app.youtube, app.storage.subscriptions(), app.storage.posts()) } } }
+    private val news by viewModels<News> { viewModelFactory { initializer { News(app.youtube, app.storage.subscriptions(), app.storage.posts(), app.watched::hidden) } } }
     private var inPictureInPicture by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
             }
             val phone = LocalHapticFeedback.current
             val haptics = remember(phone) { Haptics(phone, app.settings) }
-            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalPlayback provides playback, LocalSunk provides sunk::floatValue) {
+            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalPlayback provides playback, LocalWatched provides app.watched, LocalSunk provides sunk::floatValue) {
                 Box(Modifier.showWhile { !playing || !mini.large && !inPictureInPicture }) {
                     CompositionLocalProvider(LocalJoined provides playing, LocalSeen provides { playback.id == null || !mini.large }) {
                         SearchScreen(search, { news }, playback::open)

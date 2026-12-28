@@ -131,7 +131,7 @@ fun ChannelPage(
                 when (val category = channel.category(channel.pager.currentPage)) {
                     Category.Posts -> channel.foundPosts.mapNotNull { it.video }
                     Category.Lists -> emptyList()
-                    else -> channel.shown(category)
+                    else -> channel.shown(category).map { it.copy(channelId = channel.id) }
                 }.map { it.kept(channel.name) }
             }
         }

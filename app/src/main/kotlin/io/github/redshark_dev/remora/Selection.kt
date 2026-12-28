@@ -104,10 +104,11 @@ fun Playback.queueing(videos: () -> List<Kept>) = listOf(
 @Composable
 fun Selection<Kept>.actions(): List<SwipeAction> {
     val mine = LocalMyLists.current
-    return LocalPlayback.current.queueing { chosen } + SwipeAction(R.string.list, { R.drawable.ic_folder }) {
+    val list = SwipeAction(R.string.list, { R.drawable.ic_folder }) {
         val videos = chosen
         mine.ask(videos.map(Kept::video)) { videos }
     }
+    return LocalPlayback.current.queueing { chosen } + list + LocalWatched.current.marking { chosen }
 }
 
 fun Modifier.marked(marked: Boolean?) = if (marked == null) this else drawWithContent {

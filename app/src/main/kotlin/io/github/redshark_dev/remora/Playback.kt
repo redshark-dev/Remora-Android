@@ -481,7 +481,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private suspend fun startOf(id: String) = withContext(storage) {
         val settings = app.storage.settings()
-        start(app.storage.history().left(id), settings.on(Switch.GoOn), settings.on(Switch.OfferOther))
+        start(app.storage.history().left(listOf(id)).first().firstOrNull(), settings.on(Switch.GoOn), settings.on(Switch.OfferOther))
     }
 
     private suspend fun streams(id: String): Pair<Video, MediaSource> {
@@ -671,7 +671,11 @@ class Playback(private val app: Remora) : Player.Listener {
                 }
             }
             try {
-                about = withContext(Dispatchers.IO) { youtube.about(id) }
+                about = withContext(Dispatchers.IO) {
+                    val loaded = youtube.about(id)
+                    val hidden = app.watched.hidden()
+                    loaded.copy(related = loaded.related.filter { it.id !in hidden })
+                }
             } catch (_: IOException) {
                 aboutError = Message(app.getString(R.string.loading_failed))
             } catch (_: IllegalArgumentException) {

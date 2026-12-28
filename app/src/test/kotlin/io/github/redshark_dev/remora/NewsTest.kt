@@ -27,6 +27,7 @@ import kotlinx.coroutines.test.setMain
 class NewsTest {
     private val requests = ConcurrentHashMap.newKeySet<String>()
     private var answer: (String) -> String = { throw IOException() }
+    private var watched = emptySet<String>()
     private val stored = Stored("a", "b", "c")
     private val news = News(
         youtube {
@@ -35,6 +36,7 @@ class NewsTest {
         },
         stored,
         Taps(),
+        { watched },
     )
 
     @BeforeTest
@@ -108,6 +110,21 @@ class NewsTest {
         assertEquals(Triple(3, null, true), told { news.reload() })
     }
 
+    @Test
+    fun `watched videos leave with the next load, not before`() {
+        fun shown() = runBlocking { news.videos.first().map { it.id } }
+        answer = { throw IOException() }
+        watched = setOf("1")
+        news.refresh()
+        finish()
+        assertEquals(listOf("2"), shown())
+        watched = setOf("2")
+        assertEquals(listOf("2"), shown())
+        news.refresh()
+        finish()
+        assertEquals(listOf("1"), shown())
+    }
+
     private fun told(load: () -> Unit): Triple<Int, String?, Boolean>? {
         news.failure = null
         load()
@@ -177,7 +194,7 @@ class NewsTest {
         override fun subscription(channel: String) = Subscription(channel, "Name of $channel", 0, picture = pictures[channel])
         override fun loadedUntil(until: Long) = channels.toList()
         override fun loaded(channel: String, now: Long, picture: String?) = 1
-        override fun newVideos() = flowOf(emptyList<NewVideoOfChannel>())
+        override fun newVideos() = flowOf(listOf("1", "2").map { NewVideoOfChannel(it, "", "", 0, null, null, null) })
         override fun newVideos(channel: String) = replaced.value[channel].orEmpty()
         override fun forget(channel: String) = Unit
         override fun add(videos: List<NewVideo>) = error("")

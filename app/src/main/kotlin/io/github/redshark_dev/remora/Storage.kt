@@ -6,6 +6,7 @@ import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.ForeignKey
+import androidx.room.Ignore
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -144,7 +145,10 @@ data class Kept(
     @ColumnInfo(defaultValue = "0") val position: Long = since,
     /** Stays until its list closes, so it can be brought back. */
     @ColumnInfo(defaultValue = "0") val gone: Boolean = false,
-)
+) {
+    /** Only known to what YouTube has just told. */
+    @Ignore var channelId: String? = null
+}
 
 enum class ListOrder { Mine, Latest, Oldest, Title, Channel, Length }
 
