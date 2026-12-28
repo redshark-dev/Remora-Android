@@ -64,7 +64,7 @@ fun HomePage(list: LazyGridState, selection: Selection<Kept>, colours: Colours, 
                 ) { BasicText(stringResource(R.string.search), style = smallTitleType.copy(colours.background)) }
             }
         }
-        Floated(list, stringResource(R.string.for_you), 1, colours, top + 8.dp) {
+        Floated(list, stringResource(R.string.for_you), 1, colours, top + 8.dp, atEnd = true) {
             Box(Modifier.clickable(role = Role.Button, onClick = settings).size(48.dp), Alignment.Center) { Icon(R.drawable.ic_settings, stringResource(R.string.settings), colours.text) }
         }
     }
