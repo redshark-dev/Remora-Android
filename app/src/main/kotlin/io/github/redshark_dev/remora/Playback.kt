@@ -262,7 +262,7 @@ class Playback(private val app: Remora) : Player.Listener {
         }
         scope.launch(Dispatchers.IO) {
             try {
-                youtube.visitor()
+                youtube.warmUp()
             } catch (_: IOException) {
                 // The first video asks again and reports the error.
             }
