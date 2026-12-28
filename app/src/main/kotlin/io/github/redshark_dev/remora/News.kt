@@ -182,7 +182,7 @@ fun views(count: Long) = if (count == 0L) null else "${compact(count)} ${if (cou
 fun thumbnail(video: String) = "https://i.ytimg.com/vi_webp/$video/sddefault.webp"
 
 private const val MINUTE = 60_000L
-private const val HOUR = 60 * MINUTE
+const val HOUR = 60 * MINUTE
 const val DAY = 24 * HOUR
 
 /** From when on YouTube counts in a unit, and how long it is. */

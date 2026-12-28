@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlin.math.pow
+import kotlinx.coroutines.flow.Flow
 
 /** What speaks for and against a channel. A video watched in full weighs 1, and all of it halves every 60 days from [since] on. */
 @Entity(tableName = "preference")
@@ -21,6 +22,13 @@ interface Preferences {
 
     @Query("SELECT * FROM preference WHERE channel = :channel")
     fun of(channel: String): Preference?
+
+    /** Whether there is anything to make suggestions from. */
+    @Query("SELECT EXISTS(SELECT 1 FROM preference WHERE good >= 0.5) OR EXISTS(SELECT 1 FROM history WHERE played > 0)")
+    fun learned(): Flow<Boolean>
+
+    @Query("DELETE FROM preference")
+    fun forget()
 
     @Upsert
     fun put(preference: Preference)

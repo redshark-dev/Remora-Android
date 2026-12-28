@@ -476,7 +476,7 @@ private fun Name(name: String, lines: Int, colours: Colours, modifier: Modifier 
 
 /** The name and the icon of a list stay in their place while it scrolls, and become a bar. The [picture] comes up from the line below. Without a [name] it is being typed in the [field]. */
 @Composable
-fun Floated(list: LazyGridState, name: String?, lines: Int, colours: Colours, top: Dp, picture: (@Composable () -> Unit)? = null, field: @Composable () -> Unit = {}, mark: @Composable () -> Unit) {
+fun Floated(list: LazyGridState, name: String?, lines: Int, colours: Colours, top: Dp, picture: (@Composable () -> Unit)? = null, atEnd: Boolean = false, field: @Composable () -> Unit = {}, mark: @Composable () -> Unit) {
     val scrolled by remember(list) { derivedStateOf { list.scrolled } }
     val floating by animateFloatAsState(if (scrolled) 1f else 0f, spring(stiffness = 250f))
     val scope = rememberCoroutineScope()
@@ -518,7 +518,7 @@ fun Floated(list: LazyGridState, name: String?, lines: Int, colours: Colours, to
             name(whole) { if (line == null) 1f else 1 - floating }
             line?.let { name(it) { floating } }
             icon?.placeWithLayer(whole.width, (height - bar) / 2) {
-                translationX = (room - whole.width) * floating
+                translationX = if (atEnd) room - whole.width + 12.dp.toPx() * (1 - floating) else (room - whole.width) * floating
                 translationY = (bar - height) / 2f * floating
             }
             channel?.placeWithLayer(0, 0) {
