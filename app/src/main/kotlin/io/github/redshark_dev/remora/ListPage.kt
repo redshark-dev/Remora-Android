@@ -171,8 +171,7 @@ fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp)
             if (selecting || list.searching) R.string.close else R.string.back,
             { if (selecting) selection.end() else if (list.searching) endSearch() else page.close() }.takeUnless { editing },
             Modifier.padding(bottom = edge),
-            { list.searching = true }.takeUnless { editing || selecting || list.searching },
-            {
+            delete = {
                 endEditing()
                 mine.edit(list.id) { copy(gone = true) }
                 page.close()
@@ -196,8 +195,15 @@ fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp)
                                 SwipeAction(R.string.next, { R.drawable.ic_first }) { whole(playback::queueNext) },
                                 SwipeAction(R.string.last, { R.drawable.ic_last }) { whole(playback::queueLast) },
                             )
-                            PlayButton(some, playback.gathering, ways, colours) {
-                                play(list.feed?.items?.map { video -> video.kept(list.playlist?.channel) } ?: list.stored.orEmpty().filterNot(Kept::gone))
+                            Row {
+                                Box(Modifier.clickable(role = Role.Button) { list.searching = true }.size(BAR), Alignment.Center) {
+                                    Icon(R.drawable.ic_search, stringResource(R.string.search), colours.text)
+                                }
+                                Box(Modifier.weight(1f)) {
+                                    PlayButton(some, playback.gathering, ways, colours) {
+                                        play(list.feed?.items?.map { video -> video.kept(list.playlist?.channel) } ?: list.stored.orEmpty().filterNot(Kept::gone))
+                                    }
+                                }
                             }
                         }
                     }
