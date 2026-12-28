@@ -84,10 +84,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -114,6 +116,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 private const val SKIP_SECONDS = 10
+private const val OFFER_MS = 5_000L
 private val shade = Color(0x80000000)
 private val noteStyle = bodyType.copy(Color.White, fontWeight = FontWeight.SemiBold, fontFeatureSettings = DIGITS, shadow = Shadow(shade, blurRadius = 12f))
 private val timeStyle = timeType.copy(noteStyle.color, fontFeatureSettings = DIGITS, shadow = noteStyle.shadow)
@@ -179,6 +182,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
     var fast by remember { mutableStateOf(false) }
     var skipped by remember { mutableIntStateOf(0) }
     LaunchedEffect(ended) { if (ended) controls.shown = true }
+    LaunchedEffect(playback.offer) { if (playback.offer != null) controls.shown = false }
     val accessibility = LocalAccessibilityManager.current
     LaunchedEffect(controls.shown, playing, controls.scrubbing) {
         if (controls.shown && playing && !controls.scrubbing) {
@@ -208,6 +212,10 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         controls.quick = false
         when {
             playback.error != null -> playback.retry()
+            playback.offer != null -> {
+                playback.declineOffer()
+                controls.toggled = false
+            }
             again -> {
                 // The first tap already showed or hid them.
                 if (player.playWhenReady) controls.shown = false else if (controls.toggled) controls.shown = !controls.shown
@@ -230,7 +238,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             .semantics {
                 contentDescription = label
                 onClick {
-                    if (playback.error != null) playback.retry() else controls.shown = !controls.shown
+                    if (playback.error != null) playback.retry() else if (playback.offer != null) playback.declineOffer() else controls.shown = !controls.shown
                     true
                 }
             }
@@ -334,10 +342,34 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
     }
 
     AnimatedVisibility(loading && failed == null, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner(64.dp, Color.White, shadow = 0.15f) }
+    AnimatedContent(playback.offer.takeIf { failed == null }, Modifier.align(Alignment.Center), { fadeIn(blink) togetherWith fadeOut(blink) using null }, Alignment.Center) {
+        if (it != null) Offered(it, playback)
+    }
     AnimatedContent(failed, Modifier.align(Alignment.Center), { fadeIn() togetherWith fadeOut() using null }, Alignment.Center) {
         if (it == null) return@AnimatedContent
         ShowAtTop(it)
         Retry(noteStyle, playback::retry)
+    }
+}
+
+@Composable
+private fun Offered(offer: Playback.Offer, playback: Playback) {
+    val accessibility = LocalAccessibilityManager.current
+    var left by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(Unit) {
+        val time = accessibility?.calculateRecommendedTimeoutMillis(OFFER_MS, containsText = true, containsControls = true) ?: OFFER_MS
+        runDown(time, offer.since) { left = it }
+        if (playback.offer === offer) playback.declineOffer()
+    }
+    Column(
+        Modifier.semantics { liveRegion = LiveRegionMode.Polite }.clickable(role = Role.Button, onClick = playback::takeOffer),
+        Arrangement.spacedBy(8.dp),
+        Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(64.dp).drawBehind { countdown(Color.White, left) }, Alignment.Center) {
+            Image(painterResource(if (offer.place == 0L) R.drawable.ic_previous else R.drawable.ic_next), null)
+        }
+        BasicText(if (offer.place == 0L) stringResource(R.string.from_start) else stringResource(R.string.go_on_at, clock(offer.place)), style = noteStyle)
     }
 }
 
