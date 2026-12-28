@@ -1,0 +1,249 @@
+package io.github.redshark_dev.remora
+
+import android.app.UiModeManager
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** The search finds an entry by its [label] and its [words]. */
+class Entry(@param:StringRes val label: Int, val words: List<Int> = emptyList(), val row: @Composable (colours: Colours, licences: () -> Unit) -> Unit)
+
+fun switch(@StringRes label: Int, switch: Switch) = Entry(label) { colours, _ ->
+    val settings = LocalSettings.current
+    val on = settings[switch]
+    Line(stringResource(label), colours, Modifier.toggleable(on, role = Role.Switch) { settings[switch] = it }) { Knob(on, colours) }
+}
+
+fun <T> choice(@StringRes label: Int, choice: Choice<T>, chosen: @Composable () -> (T) -> Unit = { {} }) where T : Enum<T>, T : Option =
+    Entry(label, choice.options.map { it.label }) { colours, _ ->
+        val settings = LocalSettings.current
+        val menu = remember { MutableTransitionState(false) }
+        val then = chosen()
+        Line(stringResource(label), colours, Modifier.clickable(role = Role.DropdownList) { menu.targetState = true }) {
+            Box {
+                Value(stringResource(settings[choice].label), colours)
+                Choices(menu, choice.options, settings[choice], { it.label }, colours, atEnd = true, 32.dp) {
+                    settings[choice] = it
+                    then(it)
+                }
+            }
+        }
+    }
+
+enum class Group(@param:StringRes val label: Int, @param:StringRes val about: Int, vararg val entries: Entry) {
+    Look(
+        R.string.look,
+        R.string.about_look,
+        choice(R.string.theme, theme) {
+            val mode = LocalContext.current.getSystemService(UiModeManager::class.java);
+            { mode.setApplicationNightMode(it.night) }
+        },
+        choice(R.string.start_with, startPage),
+        choice(R.string.vibration, vibration),
+    ),
+    App(
+        R.string.app,
+        R.string.about_app,
+        Entry(R.string.version) { colours, _ -> Line(stringResource(R.string.version), colours) { Value(BuildConfig.VERSION_NAME, colours) } },
+        Entry(R.string.source_code) { colours, _ ->
+            val browser = LocalUriHandler.current
+            Line(stringResource(R.string.source_code), colours, Modifier.clickable(role = Role.Button) { browser.openUri(SOURCE) }) { Icon(R.drawable.ic_forward, null, colours.secondary) }
+        },
+        Entry(R.string.licences) { colours, open ->
+            Line(stringResource(R.string.licences), colours, Modifier.clickable(role = Role.Button, onClick = open)) { Icon(R.drawable.ic_forward, null, colours.secondary) }
+        },
+    ),
+}
+
+private const val SOURCE = "https://github.com/redshark-dev/Remora-Android"
+
+/** The bar stays while the pages slide below it. */
+@Composable
+fun SettingsScreen(page: Sheet, colours: Colours) {
+    val focus = LocalFocusManager.current
+    val field = rememberTextFieldState()
+    var typing by remember { mutableStateOf(false) }
+    val searching = typing || field.text.isNotEmpty()
+    val inGroup = rememberPage()
+    val inLicences = rememberPage()
+    val inText = rememberPage()
+    var group by rememberSaveable { mutableStateOf(Group.Look) }
+    var work by rememberSaveable { mutableIntStateOf(0) }
+    val front = listOf(inText, inLicences, inGroup).find { it.open } ?: page
+    fun endSearch() {
+        focus.clearFocus()
+        field.clearText()
+    }
+    fun licences() {
+        endSearch()
+        inLicences.show()
+    }
+    BackHandler(page.open) { if (searching) endSearch() else front.close() }
+    Screen(
+        colours,
+        if (searching) R.drawable.ic_close else R.drawable.ic_back,
+        if (searching) R.string.close else R.string.back,
+        { if (searching) endSearch() else front.close() },
+        { SearchField(field, colours, { typing = it }, hint = R.string.search_settings) { focus.clearFocus() } },
+    ) { edges ->
+        val shade = edges.calculateTopPadding() + 8.dp
+        Named(stringResource(R.string.settings), colours, edges, Modifier.below(inGroup, inLicences)) {
+            wide("card") {
+                GreyCard(colours) {
+                    Group.entries.forEach {
+                        Way(stringResource(it.label), stringResource(it.about), colours) {
+                            group = it
+                            inGroup.show()
+                        }
+                    }
+                }
+            }
+        }
+        InnerPage(inGroup, colours, shade) {
+            Named(stringResource(group.label), colours, edges, Modifier.below(inLicences)) {
+                wide("card") { GreyCard(colours) { group.entries.forEach { it.row(colours, ::licences) } } }
+            }
+        }
+        InnerPage(inLicences, colours, shade) {
+            Named(stringResource(R.string.licences), colours, edges, Modifier.below(inText)) {
+                wide("card") {
+                    GreyCard(colours) {
+                        works.forEachIndexed { index, it ->
+                            Way(it.name, it.licence.title, colours) {
+                                work = index
+                                inText.show()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        InnerPage(inText, colours, shade) {
+            val shown = works[work]
+            val resources = LocalResources.current
+            val text by produceState(emptyList<String>(), shown) {
+                value = withContext(Dispatchers.IO) { paragraphs(resources.openRawResource(shown.licence.text).bufferedReader().use { it.readText() }) }
+            }
+            Named(shown.name, colours, edges) {
+                wide("text") { BasicText(shown.notice, style = textType.copy(colours.text)) }
+                items(text.size, { it }, { GridItemSpan(maxLineSpan) }, { "text" }) { BasicText(text[it], style = textType.copy(colours.secondary)) }
+            }
+        }
+        if (field.text.isNotBlank()) Found(field.text, colours, edges, ::licences)
+    }
+}
+
+@Composable
+private fun Found(query: CharSequence, colours: Colours, edges: PaddingValues, licences: () -> Unit) = Box(Modifier.fillMaxSize().ground { colours.background }.clickable(false) {}) {
+    val resources = LocalResources.current
+    val found = Group.entries.flatMap { group -> group.entries.map { it to (it.words + it.label + group.label).joinToString(" ", transform = resources::getString) } }.matching(query.trim()) { it.second }
+    if (found.isEmpty()) Empty(R.drawable.ic_search, R.string.no_results, colours, Modifier.fillMaxSize().padding(edges))
+    else Rows(rememberLazyGridState(), edges.calculateBottomPadding(), top = edges.calculateTopPadding() + 8.dp) {
+        wide("card") { GreyCard(colours) { found.forEach { (entry) -> key(entry) { entry.row(colours, licences) } } } }
+    }
+}
+
+@Composable
+private fun rememberPage(): Sheet {
+    val scope = rememberCoroutineScope()
+    return rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it) })) { Sheet(scope) }
+}
+
+@Composable
+private fun Named(name: String, colours: Colours, edges: PaddingValues, modifier: Modifier = Modifier, list: LazyGridState = rememberLazyGridState(), rows: LazyGridScope.() -> Unit) = Box(modifier.fillMaxSize()) {
+    val top = edges.calculateTopPadding() + 8.dp
+    Rows(list, edges.calculateBottomPadding(), top = top) {
+        wide("heading") { Spacer(Modifier.height(48.dp)) }
+        rows()
+    }
+    Floated(list, name, 1, colours, top) {}
+}
+
+@Composable
+private fun GreyCard(colours: Colours, rows: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).ground { colours.fill }, content = rows)
+
+@Composable
+private fun Way(name: String, about: String, colours: Colours, open: () -> Unit) =
+    Line(name, colours, Modifier.clickable(role = Role.Button, onClick = open), about) { Icon(R.drawable.ic_forward, null, colours.secondary) }
+
+@Composable
+private fun Line(name: String, colours: Colours, modifier: Modifier = Modifier, about: String? = null, end: @Composable () -> Unit) = Row(
+    modifier.fillMaxWidth().heightIn(min = 48.dp).padding(16.dp, 8.dp),
+    Arrangement.spacedBy(16.dp),
+    Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        BasicText(name, style = bodyType.copy(colours.text))
+        if (about != null) BasicText(about, style = metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
+    }
+    end()
+}
+
+@Composable
+private fun Value(value: String, colours: Colours) = BasicText(value, style = bodyType.copy(colours.secondary), maxLines = 1)
+
+@Composable
+private fun Knob(on: Boolean, colours: Colours) {
+    val way by animateFloatAsState(if (on) 1f else 0f, spring(stiffness = 700f))
+    Spacer(
+        Modifier.size(44.dp, 24.dp).drawBehind {
+            val radius = size.height / 2
+            drawRoundRect(lerp(colours.chosen, colours.text, way), cornerRadius = CornerRadius(radius))
+            drawCircle(lerp(colours.secondary, colours.background, way), radius - 4.dp.toPx(), Offset(lerp(radius, size.width - radius, way), radius))
+        },
+    )
+}

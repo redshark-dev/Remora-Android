@@ -38,6 +38,12 @@ class Feed<T : Entry>(private val scope: CoroutineScope, @param:StringRes privat
         load(first)
     }
 
+    fun clear() {
+        loading?.cancel()
+        items = emptyList()
+        rest = null
+    }
+
     fun more(more: Rest.More) = load { next(more.token) }
 
     private fun load(page: () -> Batch<T>) {

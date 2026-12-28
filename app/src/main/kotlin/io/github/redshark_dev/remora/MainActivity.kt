@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -47,7 +49,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (playback.id == null || savedInstanceState == null && !fromRecents) open(intent)
+        var composed = false
+        window.decorView.viewTreeObserver.addOnPreDrawListener { composed }
         setContent {
+            if (!app.settings.known) return@setContent
+            SideEffect { composed = true }
             // Android 13 enters picture-in-picture by itself on Home, but not on back. First, so every other handler goes before it.
             BackHandler(playback.playing) {
                 if (!enterPictureInPictureMode(PictureInPictureParams.Builder().build())) moveTaskToBack(true)
@@ -65,7 +71,9 @@ class MainActivity : ComponentActivity() {
                 if (playing) sunk.floatValue = 0f
                 Mini(playback, scope, sunk)
             }
-            CompositionLocalProvider(LocalIndication provides Press, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalPlayback provides playback, LocalSunk provides sunk::floatValue) {
+            val phone = LocalHapticFeedback.current
+            val haptics = remember(phone) { Haptics(phone, app.settings) }
+            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalPlayback provides playback, LocalSunk provides sunk::floatValue) {
                 Box(Modifier.showWhile { !playing || !mini.large && !inPictureInPicture }) {
                     CompositionLocalProvider(LocalJoined provides playing, LocalSeen provides { playback.id == null || !mini.large }) {
                         SearchScreen(search, { news }, playback::open)
