@@ -312,7 +312,7 @@ private fun Edited(list: OpenList, editing: Editing, colours: Colours, top: Dp, 
                 }
             }
         }
-        MovableVideo(video.video, video.result(), video.gone, carry, colours, step, cross = true) { gone ->
+        MovableVideo(video.video, video.result(), video.gone, carry, colours, step, ahead = true) { gone ->
             editing.mark(video.video, gone)
             mine.write { mark(list.id, listOf(video.video), gone) }
         }
@@ -461,7 +461,7 @@ private fun Head(name: String, lines: Int, facts: List<String>, colours: Colours
         Name(name, lines, colours, Modifier.weight(1f, fill = false))
         mark?.invoke() ?: Spacer(Modifier.width(48.dp))
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             by?.let { Box(Modifier.weight(1f, fill = false)) { it() } }
             Facts(facts, colours, facts.lastIndex)

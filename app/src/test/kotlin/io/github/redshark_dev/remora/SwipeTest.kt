@@ -58,7 +58,7 @@ class SwipeTest {
         val density = Density(2f)
         for (width in listOf(208, 312, 656, 2_000)) for (buttons in 1..2) {
             val full = density.fullAt(buttons, width)
-            assertTrue(full > buttons * density.slot(width) && full < width, "$buttons on $width")
+            assertTrue(full > density.slots(buttons, width) && full < width, "$buttons on $width")
         }
     }
 }
