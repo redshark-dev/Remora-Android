@@ -1,11 +1,14 @@
 package io.github.redshark_dev.remora
 
+import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 import io.github.redshark_dev.remora.youtube.Video
 
+@OptIn(UnstableApi::class)
 class FastestServer(private val streams: DataSource.Factory, private val video: Video) : DataSource {
     private val listeners = mutableListOf<TransferListener>()
     private var opened: Opened? = null
