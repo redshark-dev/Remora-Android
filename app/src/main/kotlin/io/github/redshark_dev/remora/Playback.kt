@@ -37,7 +37,6 @@ import androidx.media3.common.util.Util
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource.HttpDataSourceException
-import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import androidx.media3.datasource.HttpEngineDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
@@ -60,6 +59,7 @@ import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.Unplayable
 import io.github.redshark_dev.remora.youtube.Video
 import io.github.redshark_dev.remora.youtube.YouTube
+import io.github.redshark_dev.remora.youtube.streamOf
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -209,7 +209,6 @@ class Playback(private val app: Remora) : Player.Listener {
     }
     private var request: Job? = null
     private var loadingAbout by mutableStateOf<Job?>(null)
-    private var refusedAt = -1L
 
     /** The start of the next video, already in the player behind the current one. */
     private var upcoming: Upcoming? = null
@@ -437,7 +436,6 @@ class Playback(private val app: Remora) : Player.Listener {
         subscriptions.clear()
         channel = null
         error = null
-        refusedAt = -1
     }
 
     fun toggle() {
@@ -502,7 +500,7 @@ class Playback(private val app: Remora) : Player.Listener {
             try {
                 val start = async { startOf(id) }
                 val (loaded, source) = streams(id)
-                // Read only now: the finger may have moved on since the last stream was refused.
+                // Read only now: the finger may have moved on since the error.
                 val position = if (player.mediaItemCount == 0) start.await().also { other = it.other }.place else player.currentPosition
                 upcoming = null
                 player.setMediaSource(source, position)
@@ -654,6 +652,7 @@ class Playback(private val app: Remora) : Player.Listener {
         val video = video ?: return
         val current = queue.current ?: return
         from = player.currentPosition
+        check(video)
         other?.let { offer = Offer(it, SystemClock.uptimeMillis()) }
         other = null
         if (opening?.key == current.key) return
@@ -662,6 +661,19 @@ class Playback(private val app: Remora) : Player.Listener {
         write {
             history().add(new)
             if (new.seconds > 0) preferences().learn(new.channel, new.name, 0.0, 1.0, new.opened)
+        }
+    }
+
+    /** Not earlier, or it would slow down the start. */
+    private fun check(video: Video) {
+        scope.launch(Dispatchers.IO) {
+            try {
+                video.check()
+            } catch (_: IOException) {
+                // The stream itself reports the error once it gets there.
+            } catch (_: Unplayable) {
+            } catch (_: IllegalArgumentException) {
+            }
         }
     }
 
@@ -762,7 +774,7 @@ class Playback(private val app: Remora) : Player.Listener {
             .setCache(cache)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
             // Every answer names new URLs for the same stream.
-            .setCacheKeyFactory { spec -> listOf("itag", "lmt", "xtags").joinToString(" ", id) { "$it=${spec.uri.getQueryParameter(it)}" } }
+            .setCacheKeyFactory { spec -> id + streamOf(spec.uri.toString()) }
             .setUpstreamDataSourceFactory { FastestServer(streams, video) },
     ).setLoadErrorHandlingPolicy(StreamErrors)
 
@@ -808,14 +820,9 @@ class Playback(private val app: Remora) : Player.Listener {
             this.error = null
             return
         }
-        val position = player.currentPosition
-        val refused = generateSequence<Throwable>(error) { it.cause }.any { it is InvalidResponseCodeException && it.responseCode == 403 }
-        if (refused) youtube.forgetVisitor()
+        val unplayable = generateSequence<Throwable>(error) { it.cause }.firstNotNullOfOrNull { it as? Unplayable }
         when {
-            refused && position != refusedAt -> {
-                refusedAt = position
-                load()
-            }
+            unplayable?.passing == true -> fail(Message(unplayable.message!!))
             isOffline(error.errorCode) -> {
                 offline = true
                 this.error = Message(app.getString(R.string.no_connection))
@@ -826,12 +833,10 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private object StreamErrors : DefaultLoadErrorHandlingPolicy() {
         override fun isEligibleForFallback(exception: IOException) =
-            exception is HttpDataSourceException && !exception.isRefusal
+            exception is HttpDataSourceException
 
         override fun getRetryDelayMsFor(info: LoadErrorInfo) =
-            if (info.exception.isRefusal) C.TIME_UNSET else super.getRetryDelayMsFor(info)
-
-        private val IOException.isRefusal get() = this is InvalidResponseCodeException && responseCode == 403
+            if (info.exception is Refused) C.TIME_UNSET else super.getRetryDelayMsFor(info)
     }
 
     private companion object {

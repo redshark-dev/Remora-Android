@@ -2,10 +2,12 @@ package io.github.redshark_dev.remora
 
 import android.annotation.SuppressLint
 import android.app.Application
+import android.content.Context
 import android.net.http.HttpEngine
 import android.os.Build
 import android.os.Process
 import android.os.ext.SdkExtensions
+import androidx.core.content.edit
 import androidx.room.Room
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -15,6 +17,7 @@ import coil3.intercept.Interceptor
 import coil3.network.NetworkFetcher
 import coil3.request.allowHardware
 import coil3.size.pxOrElse
+import io.github.redshark_dev.remora.youtube.Memory
 import io.github.redshark_dev.remora.youtube.YouTube
 import java.net.URL
 import java.util.concurrent.Executors
@@ -24,7 +27,7 @@ class Remora : Application(), SingletonImageLoader.Factory {
     val http by lazy {
         if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7) HttpEngine.Builder(this).setEnableBrotli(true).build() else null
     }
-    val youtube by lazy { YouTube(country = settings::country, connect = ::connect) }
+    val youtube by lazy { YouTube(country = settings::country, memory = KeptVisitor(this), connect = ::connect) }
     val storage by lazy { Room.databaseBuilder(this, Storage::class.java, "remora.db").addMigrations(tellsShorts).build() }
     val shorts by lazy { Shorts(settings) { storage.shorts().all() } }
     val lists by lazy { MyLists(shorts) { storage.library() } }
@@ -32,7 +35,7 @@ class Remora : Application(), SingletonImageLoader.Factory {
     val playback by lazy { Playback(this) }
     val settings by lazy { LiveSettings { storage.settings() } }
     /** A page waits for all of its sources, so one that hangs is given up early. */
-    val suggestions by lazy { Suggestions(YouTube(5_000, settings::country, ::connect), storage.preferences(), storage.history()) }
+    val suggestions by lazy { Suggestions(YouTube(5_000, settings::country, connect = ::connect), storage.preferences(), storage.history()) }
 
     val home by lazy { Home(settings, { storage.feed() }, { storage.preferences() }, shorts::hides) { suggestions.page(it).videos } }
 
@@ -62,6 +65,14 @@ class Remora : Application(), SingletonImageLoader.Factory {
 
     @SuppressLint("NewApi")
     private fun connect(url: URL) = http?.openConnection(url) ?: url.openConnection()
+}
+
+/** Apart from the settings, because a backup or another device must not take it along. */
+private class KeptVisitor(app: Application) : Memory {
+    private val file by lazy { app.getSharedPreferences("visitor", Context.MODE_PRIVATE) }
+    override var visitor
+        get() = file.getString("id", null)
+        set(value) = file.edit { putString("id", value) }
 }
 
 /** In pixels. A buffer of the GPU for each picture costs more than such a small one is worth. */

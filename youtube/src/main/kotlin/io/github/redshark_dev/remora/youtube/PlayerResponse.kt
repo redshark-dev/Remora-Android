@@ -17,7 +17,7 @@ internal fun visitorIn(response: String) =
 
 internal fun dislikesIn(response: String) = json.decodeFromString<Votes>(response).dislikes
 
-internal fun videoIn(response: String, connectTo: (List<String>) -> Unit): Video {
+internal fun videoIn(response: String, id: String, visitor: String, youtube: YouTube, connectTo: (List<String>) -> Unit): Video {
     val player = json.decodeFromString<PlayerResponse>(response)
     val details = player.videoDetails
     if (player.playabilityStatus.status != "OK" || details == null) {
@@ -35,7 +35,7 @@ internal fun videoIn(response: String, connectTo: (List<String>) -> Unit): Video
     val thumbnail = details.thumbnail.largest
     val storyboard = player.storyboards?.playerStoryboardSpecRenderer?.spec?.let(::storyboardIn)
     val picture = formats.find { it.width != null }
-    return Video(details.title, details.author, details.channelId, details.lengthSeconds, short(picture?.width, picture?.height, details.lengthSeconds), thumbnail, storyboard, dash(formats, details.lengthSeconds), servers)
+    return Video(details.title, details.author, details.channelId, details.lengthSeconds, short(picture?.width, picture?.height, details.lengthSeconds), thumbnail, storyboard, dash(formats, details.lengthSeconds), visitor, servers, formats.map { it.url!! }, youtube, id)
 }
 
 /** YouTube marks none in its answer. */
@@ -51,9 +51,8 @@ private fun dash(formats: List<Format>, seconds: Long) = buildString {
             format.width?.let { append(""" width="$it" height="${format.height}" frameRate="${format.fps}"""") }
             format.audioSampleRate?.let { append(""" audioSamplingRate="$it"""") }
             append('>')
-            val assigned = URI(format.url!!).host
-            servers(format.url).forEachIndexed { i, host ->
-                val url = format.url.replaceFirst(assigned, host).replace("&", "&amp;")
+            servers(format.url!!).forEachIndexed { i, host ->
+                val url = format.url.on(host).replace("&", "&amp;")
                 append("""<BaseURL serviceLocation="$host" dvb:priority="${i + 1}">$url</BaseURL>""")
             }
             append("""<SegmentBase indexRange="${format.indexRange}"><Initialization range="${format.initRange}"/></SegmentBase>""")
@@ -69,11 +68,22 @@ private fun dash(formats: List<Format>, seconds: Long) = buildString {
  * after the first answers under the number in `fvip`.
  */
 private fun servers(url: String): List<String> {
-    val uri = URI(url)
-    val query = uri.rawQuery.split('&').associate { it.substringBefore('=') to it.substringAfter('=') }
-    val servers = URLDecoder.decode(query["mn"].orEmpty(), Charsets.UTF_8).split(',').drop(1)
-    val number = query["fvip"] ?: return listOf(uri.host)
-    return listOf(uri.host) + servers.map { "rr$number---$it.googlevideo.com" }
+    val host = URI(url).host
+    val query = queryOf(url)
+    val servers = query["mn"].orEmpty().split(',').drop(1)
+    val number = query["fvip"] ?: return listOf(host)
+    return listOf(host) + servers.map { "rr$number---$it.googlevideo.com" }
+}
+
+internal fun queryOf(url: String) =
+    URI(url).rawQuery.orEmpty().split('&').associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), Charsets.UTF_8) }
+
+internal fun String.on(host: String) = replaceFirst(URI(this).host, host)
+
+/** The same for every address of a stream, and every answer names new ones. */
+fun streamOf(url: String): String {
+    val query = queryOf(url)
+    return listOf("itag", "lmt", "xtags").joinToString(" ") { "$it=${query[it]}" }
 }
 
 @Serializable
