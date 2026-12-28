@@ -180,7 +180,10 @@ class Playback(private val app: Remora) : Player.Listener {
     }
     private var request: Job? = null
     private var loadingAbout by mutableStateOf<Job?>(null)
-    private var refusedAt = -1L
+
+    /** Refused streams in a row, until one plays on. */
+    private var refusals = 0
+    private var steady: Job? = null
 
     /** The start of the next video, already in the player behind the current one. */
     private var upcoming: Upcoming? = null
@@ -384,7 +387,7 @@ class Playback(private val app: Remora) : Player.Listener {
         subscriptions.clear()
         channel = null
         error = null
-        refusedAt = -1
+        refusals = 0
     }
 
     fun toggle() {
@@ -394,7 +397,10 @@ class Playback(private val app: Remora) : Player.Listener {
         player.playWhenReady = ended || !player.playWhenReady
     }
 
-    fun retry() = load()
+    fun retry() {
+        refusals = 0
+        load()
+    }
 
     fun subscribed(channel: String) = subscriptions[channel]
 
@@ -590,7 +596,12 @@ class Playback(private val app: Remora) : Player.Listener {
         playing = isPlaying
         loadVideoWhileVisible()
         prepareNext()
+        steady?.cancel()
         if (isPlaying) {
+            steady = scope.launch {
+                delay(STEADY_MS)
+                refusals = 0
+            }
             skipped = false
             change(queue.copy(current = queue.current?.copy(played = true)))
         }
@@ -610,12 +621,11 @@ class Playback(private val app: Remora) : Player.Listener {
             this.error = null
             return
         }
-        val position = player.currentPosition
         val refused = generateSequence<Throwable>(error) { it.cause }.any { it is InvalidResponseCodeException && it.responseCode == 403 }
         if (refused) youtube.forgetVisitor()
         when {
-            refused && position != refusedAt -> {
-                refusedAt = position
+            refused && refusals < NEW_VISITORS -> {
+                refusals++
                 load()
             }
             isOffline(error.errorCode) -> {
@@ -641,6 +651,10 @@ class Playback(private val app: Remora) : Player.Listener {
         const val ADDRESS_TIMEOUT_MS = 3_000L
         const val BACK_BUFFER_MS = 30_000
         const val PREPARE_MS = 20_000
+        const val NEW_VISITORS = 5
+
+        /** A refused stream can still play the little that was loaded before. */
+        const val STEADY_MS = 10_000L
         const val CACHE_BYTES = 512L * 1024 * 1024
     }
 }
