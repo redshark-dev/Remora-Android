@@ -37,7 +37,7 @@ class Channels(val all: List<SubscribedChannel>) {
 }
 
 /** Loads the new videos of the subscribed channels into the storage. */
-class News(private val youtube: YouTube, private val subscriptions: Subscriptions, private val posts: PostTaps, private val watched: () -> Set<String>) : ViewModel() {
+class News(private val youtube: YouTube, private val subscriptions: Subscriptions, private val posts: PostTaps, private val shorts: Shorts, private val watched: () -> Set<String>) : ViewModel() {
     /** What the videos wait for, another one for each try. */
     var loading by mutableStateOf<Any?>(null)
         private set
@@ -51,9 +51,9 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     val list = LazyGridState()
     /** As of the last load, so that no video leaves while somebody looks. */
     private val hidden = MutableStateFlow<Set<String>?>(null)
-    val videos = subscriptions.newVideos().slowly().combine(hidden.filterNotNull()) { all, hidden ->
+    val videos = combine(subscriptions.newVideos().slowly(), hidden.filterNotNull(), shorts.changes) { all, hidden, _ ->
         val now = System.currentTimeMillis()
-        all.filter { it.video !in hidden }.map { SearchResult(it.video, it.title, it.name, it.views, age(now - it.published), it.length, thumbnail(it.video), it.picture) }
+        all.filterNot { it.video in hidden || shorts.hides(it.video, it.short) }.map { SearchResult(it.video, it.title, it.name, it.views, age(now - it.published), it.length, thumbnail(it.video), it.picture, short = it.short) }
     }.flowOn(Dispatchers.Default)
     val channels = subscriptions.channels().slowly().map(::Channels).flowOn(Dispatchers.Default)
     /** Kept here so it is still open after a video. */
@@ -96,11 +96,11 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     }
 
     fun open(channel: SubscribedChannel) {
-        this.channel = OpenChannel(youtube, posts, viewModelScope, channel.channel, channel.name, channel.picture)
+        this.channel = OpenChannel(youtube, posts, shorts, viewModelScope, channel.channel, channel.name, channel.picture)
     }
 
     fun open(owner: Owner) {
-        channel = OpenChannel(youtube, posts, viewModelScope, owner.id, owner.name, owner.picture)
+        channel = OpenChannel(youtube, posts, shorts, viewModelScope, owner.id, owner.name, owner.picture)
     }
 
     fun open(list: String) {
@@ -108,7 +108,7 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     }
 
     fun open(playlist: KeptPlaylist) {
-        openList = openPlaylist(youtube, viewModelScope, playlist)
+        openList = openPlaylist(youtube, shorts, viewModelScope, playlist)
     }
 
     fun closeList() {

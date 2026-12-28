@@ -64,6 +64,7 @@ fun QueueButton(waiting: Int, sheet: Sheet, modifier: Modifier) = Box(
 fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, modifier: Modifier, above: Dp = 0.dp, status: Dp = 0.dp) {
     val queue = playback.queue
     val coming = queue.coming
+    val (earlier, waiting) = with(queue) { earlier.shown() to waiting.shown() }
     val mine = LocalMyLists.current
     val watched = LocalWatched.current
     val scope = rememberCoroutineScope()
@@ -150,23 +151,23 @@ fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, m
             if (!sheet.beside && coming.isNotEmpty()) BasicText(pluralStringResource(R.plurals.count, coming.size, coming.size), style = style, maxLines = 1)
             if (playback.filling == null) duration(coming.sumOf(Queued::seconds))?.let { BasicText(it, style = style, maxLines = 1) }
             Spacer(Modifier.weight(1f))
-            if (queue.earlier.isNotEmpty()) Row(
+            if (earlier.isNotEmpty()) Row(
                 Modifier.toggleable(unfolded, role = Role.Button) {
                     unfolded = it
-                    list.requestScrollToItem(if (it) (queue.earlier.size - 3).coerceAtLeast(0) else 0)
+                    list.requestScrollToItem(if (it) (earlier.size - 3).coerceAtLeast(0) else 0)
                 }.height(48.dp),
                 Arrangement.spacedBy(4.dp),
                 Alignment.CenterVertically,
             ) {
-                BasicText(stringResource(R.string.earlier, queue.earlier.size), style = buttonType.copy(colours.secondary), maxLines = 1)
+                BasicText(stringResource(R.string.earlier, earlier.size), style = buttonType.copy(colours.secondary), maxLines = 1)
                 Icon(if (unfolded) R.drawable.ic_up else R.drawable.ic_more, null, colours.secondary)
             }
         }
         val end = bottom + if (sheet.beside && !selection.active) 16.dp else underBar()
-        if (queue.waiting.isEmpty() && !unfolded && playback.filling == null)
+        if (waiting.isEmpty() && !unfolded && playback.filling == null)
             Empty(R.drawable.ic_lists, R.string.queue_empty, colours, Modifier.fillMaxSize().padding(bottom = end))
         else Rows(list, end, between = SMALL_GAP, top = 8.dp) {
-            if (unfolded) items(queue.earlier, Queued::key, contentType = { "earlier" }) {
+            if (unfolded) items(earlier, Queued::key, contentType = { "earlier" }) {
                 Box(Modifier.animateItem(fadeOutSpec = null)) {
                     Swipeable(mine.actions(it.video, video = it::kept), colours, { playback.jump(it.key) }, playback.queueing { listOf(it.kept()) }, alone = true) { picture ->
                         Box(Modifier.graphicsLayer { alpha = if (it.key == queue.current?.key) 1f else 0.6f }) {
@@ -175,7 +176,7 @@ fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, m
                     }
                 }
             }
-            items(queue.waiting, Queued::key, contentType = { "waiting" }) { queued ->
+            items(waiting, Queued::key, contentType = { "waiting" }) { queued ->
                 val key = queued.key
                 val step = { by: Int ->
                     coming.getOrNull(coming.indexOf(queued) + by)?.takeIf { queued in coming }?.let { to -> { playback.change(playback.queue.move(key, to.key)) } }

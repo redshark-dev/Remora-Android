@@ -23,6 +23,7 @@ import kotlinx.coroutines.yield
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeTest {
     private val table = Table()
+    private var hidden = emptySet<String>()
     private val settings = LiveSettings { NoSettings }
     private val scope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
     private var answer: suspend (shown: Set<String>) -> List<String> = { error("") }
@@ -54,6 +55,22 @@ class HomeTest {
         home.more()
         assertEquals(listOf("new more", "new more"), listOf(home.shown(), table.shown()))
         assertEquals(listOf(0, 1), table.rows.map { it.place })
+    }
+
+    @Test
+    fun `a hidden video keeps its place and is not suggested again`() {
+        val asked = mutableListOf<Set<String>>()
+        answer = {
+            asked += it
+            listOf("more")
+        }
+        hidden = setOf("old")
+        val home = opened(0)
+        assertEquals("" to "old", home.shown() to table.shown())
+        home.more()
+        assertEquals("more" to "old more", home.shown() to table.shown())
+        assertEquals(listOf(0, 1), table.rows.map { it.place })
+        assertEquals(listOf(setOf("old")), asked)
     }
 
     @Test
@@ -126,7 +143,7 @@ class HomeTest {
         assertEquals(Triple(0, "", ""), Triple(learned.all().size, home.shown(), table.shown()))
     }
 
-    private fun home(learned: Learned) = Home(settings, { table }, { learned }, scope) { shown -> answer(shown).map(::video) }
+    private fun home(learned: Learned) = Home(settings, { table }, { learned }, { it.id in hidden }, scope) { shown -> answer(shown).map(::video) }
 
     private fun opened(age: Long, learned: Learned = Learned(flowOf(true))): Home {
         table.rows = listOf(Suggestion(0, video("old"), System.currentTimeMillis() - age))
@@ -164,11 +181,5 @@ class HomeTest {
         override fun clear() {
             rows = emptyList()
         }
-    }
-
-    private object NoSettings : Settings {
-        override fun all() = emptyList<Setting>()
-        override fun value(name: String) = null
-        override fun put(setting: Setting) = Unit
     }
 }

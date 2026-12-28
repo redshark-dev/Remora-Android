@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -54,14 +56,20 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import java.text.Collator
+import java.util.Locale
 import kotlin.reflect.KMutableProperty0
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** The search finds an entry by its [label] and its [words]. */
-class Entry(@param:StringRes val label: Int, val words: List<Int> = emptyList(), val row: @Composable (colours: Colours, licences: () -> Unit) -> Unit)
+class Entry(@param:StringRes val label: Int, val words: List<Int> = emptyList(), val row: @Composable (colours: Colours, open: (SettingsPage) -> Unit) -> Unit)
+
+/** The pages a row opens. */
+enum class SettingsPage { Countries, Licences }
 
 fun switch(@StringRes label: Int, switch: Switch) = Entry(label) { colours, _ ->
     val settings = LocalSettings.current
@@ -105,7 +113,21 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         choice(R.string.start_with, startPage),
         choice(R.string.vibration, vibration),
     ),
-    Videos(R.string.videos, R.string.about_videos, choice(R.string.renew_suggestions, renewal)),
+    Videos(
+        R.string.videos,
+        R.string.about_videos,
+        switch(R.string.hide_shorts, Switch.HideShorts),
+        switch(R.string.hide_watched, Switch.HideWatched),
+        choice(R.string.renew_suggestions, renewal),
+        switch(R.string.show_dislikes, Switch.ShowDislikes),
+        switch(R.string.suggest_while_typing, Switch.SuggestWhileTyping),
+        Entry(R.string.country) { colours, open ->
+            Line(stringResource(R.string.country), colours, Modifier.clickable(role = Role.Button) { open(SettingsPage.Countries) }) {
+                Value(countryName(LocalSettings.current.country), colours)
+                Icon(R.drawable.ic_forward, null, colours.secondary)
+            }
+        },
+    ),
     Playing(
         R.string.playing,
         R.string.about_playing,
@@ -139,12 +161,14 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
             Line(stringResource(R.string.source_code), colours, Modifier.clickable(role = Role.Button) { browser.openUri(SOURCE) }) { Icon(R.drawable.ic_forward, null, colours.secondary) }
         },
         Entry(R.string.licences) { colours, open ->
-            Line(stringResource(R.string.licences), colours, Modifier.clickable(role = Role.Button, onClick = open)) { Icon(R.drawable.ic_forward, null, colours.secondary) }
+            Line(stringResource(R.string.licences), colours, Modifier.clickable(role = Role.Button) { open(SettingsPage.Licences) }) { Icon(R.drawable.ic_forward, null, colours.secondary) }
         },
     ),
 }
 
 private const val SOURCE = "https://github.com/redshark-dev/Remora-Android"
+
+private fun countryName(code: String) = Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.ENGLISH)
 
 /** The bar stays while the pages slide below it. */
 @Composable
@@ -154,18 +178,22 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
     var typing by remember { mutableStateOf(false) }
     val searching = typing || field.text.isNotEmpty()
     val inGroup = rememberPage()
+    val inCountries = rememberPage()
     val inLicences = rememberPage()
     val inText = rememberPage()
     var group by rememberSaveable { mutableStateOf(Group.Look) }
     var work by rememberSaveable { mutableIntStateOf(0) }
-    val front = listOf(inText, inLicences, inGroup).find { it.open } ?: page
+    val front = listOf(inText, inLicences, inCountries, inGroup).find { it.open } ?: page
     fun endSearch() {
         focus.clearFocus()
         field.clearText()
     }
-    fun licences() {
+    fun open(inner: SettingsPage) {
         endSearch()
-        inLicences.show()
+        when (inner) {
+            SettingsPage.Countries -> inCountries
+            SettingsPage.Licences -> inLicences
+        }.show()
     }
     BackHandler(page.open) { if (searching) endSearch() else front.close() }
     Screen(
@@ -176,7 +204,7 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
         { SearchField(field, colours, { typing = it }, hint = R.string.search_settings) { focus.clearFocus() } },
     ) { edges ->
         val shade = edges.calculateTopPadding() + 8.dp
-        Named(stringResource(R.string.settings), colours, edges, Modifier.below(inGroup, inLicences)) {
+        Named(stringResource(R.string.settings), colours, edges, Modifier.below(inGroup, inCountries, inLicences)) {
             wide("card") {
                 GreyCard(colours) {
                     Group.entries.forEach {
@@ -189,8 +217,29 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
             }
         }
         InnerPage(inGroup, colours, shade) {
-            Named(stringResource(group.label), colours, edges, Modifier.below(inLicences)) {
-                wide("card") { GreyCard(colours) { group.entries.forEach { it.row(colours, ::licences) } } }
+            Named(stringResource(group.label), colours, edges, Modifier.below(inCountries, inLicences)) {
+                wide("card") { GreyCard(colours) { group.entries.forEach { it.row(colours, ::open) } } }
+            }
+        }
+        InnerPage(inCountries, colours, shade) {
+            val settings = LocalSettings.current
+            val named = remember { countries.map { it to countryName(it) }.sortedWith(compareBy(Collator.getInstance(Locale.ENGLISH)) { it.second }) }
+            // 2 others stay above the chosen one.
+            val list = rememberLazyGridState(remember { (named.indexOfFirst { it.first == settings.country } - 1).coerceAtLeast(0) })
+            Named(stringResource(R.string.country), colours, edges, list = list, between = 0.dp) {
+                itemsIndexed(named, { _, (code) -> code }, { _, _ -> GridItemSpan(maxLineSpan) }, { _, _ -> "country" }) { index, (code, name) ->
+                    val chosen = code == settings.country
+                    val above = if (index == 0) 12.dp else 0.dp
+                    val below = if (index == named.lastIndex) 12.dp else 0.dp
+                    Line(
+                        name,
+                        colours,
+                        Modifier.clip(RoundedCornerShape(above, above, below, below)).ground { colours.fill }.selectable(chosen, role = Role.RadioButton) {
+                            settings.country = code
+                            inCountries.close()
+                        },
+                    ) { if (chosen) Icon(R.drawable.ic_check, null, colours.text) }
+                }
             }
         }
         InnerPage(inLicences, colours, shade) {
@@ -218,17 +267,17 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
                 items(text.size, { it }, { GridItemSpan(maxLineSpan) }, { "text" }) { BasicText(text[it], style = textType.copy(colours.secondary)) }
             }
         }
-        if (field.text.isNotBlank()) Found(field.text, colours, edges, ::licences)
+        if (field.text.isNotBlank()) Found(field.text, colours, edges, ::open)
     }
 }
 
 @Composable
-private fun Found(query: CharSequence, colours: Colours, edges: PaddingValues, licences: () -> Unit) = Box(Modifier.fillMaxSize().ground { colours.background }.clickable(false) {}) {
+private fun Found(query: CharSequence, colours: Colours, edges: PaddingValues, open: (SettingsPage) -> Unit) = Box(Modifier.fillMaxSize().ground { colours.background }.clickable(false) {}) {
     val resources = LocalResources.current
     val found = Group.entries.flatMap { group -> group.entries.map { it to (it.words + it.label + group.label).joinToString(" ", transform = resources::getString) } }.matching(query.trim()) { it.second }
     if (found.isEmpty()) Empty(R.drawable.ic_search, R.string.no_results, colours, Modifier.fillMaxSize().padding(edges))
     else Rows(rememberLazyGridState(), edges.calculateBottomPadding(), top = edges.calculateTopPadding() + 8.dp) {
-        wide("card") { GreyCard(colours) { found.forEach { (entry) -> key(entry) { entry.row(colours, licences) } } } }
+        wide("card") { GreyCard(colours) { found.forEach { (entry) -> key(entry) { entry.row(colours, open) } } } }
     }
 }
 
@@ -239,10 +288,10 @@ private fun rememberPage(): Sheet {
 }
 
 @Composable
-private fun Named(name: String, colours: Colours, edges: PaddingValues, modifier: Modifier = Modifier, list: LazyGridState = rememberLazyGridState(), rows: LazyGridScope.() -> Unit) = Box(modifier.fillMaxSize()) {
+private fun Named(name: String, colours: Colours, edges: PaddingValues, modifier: Modifier = Modifier, list: LazyGridState = rememberLazyGridState(), between: Dp = 12.dp, rows: LazyGridScope.() -> Unit) = Box(modifier.fillMaxSize()) {
     val top = edges.calculateTopPadding() + 8.dp
-    Rows(list, edges.calculateBottomPadding(), top = top) {
-        wide("heading") { Spacer(Modifier.height(48.dp)) }
+    Rows(list, edges.calculateBottomPadding(), between = between, top = top) {
+        wide("heading") { Spacer(Modifier.height(60.dp - between)) }
         rows()
     }
     Floated(list, name, 1, colours, top) {}

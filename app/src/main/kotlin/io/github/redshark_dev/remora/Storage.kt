@@ -17,6 +17,9 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
 import androidx.room.migration.AutoMigrationSpec
+import androidx.room.migration.Migration
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 
@@ -318,13 +321,13 @@ interface KnownShorts {
     @Query(SHORTS)
     fun all(): Flow<List<String>>
 
-    @Query("UPDATE kept SET short = 1 WHERE video = :video")
+    @Query("UPDATE kept SET short = 1 WHERE video = :video AND NOT short")
     fun inLists(video: String)
 
-    @Query("UPDATE history SET short = 1 WHERE video = :video")
+    @Query("UPDATE history SET short = 1 WHERE video = :video AND NOT short")
     fun inHistory(video: String)
 
-    @Query("UPDATE suggestion SET short = 1 WHERE id = :video")
+    @Query("UPDATE suggestion SET short = 1 WHERE id = :video AND NOT short")
     fun inFeed(video: String)
 
     @Transaction
@@ -337,6 +340,12 @@ interface KnownShorts {
 
 @RenameColumn("kept", "shelf", "list")
 class ShelvesAreLists : AutoMigrationSpec
+
+/** By hand, for an embedded column can state no default. */
+val tellsShorts = object : Migration(11, 12) {
+    override fun migrate(connection: SQLiteConnection) =
+        listOf("kept", "queued", "history", "suggestion").forEach { connection.execSQL("ALTER TABLE $it ADD COLUMN short INTEGER NOT NULL DEFAULT 0") }
+}
 
 @Database(
     [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class, Opening::class, Setting::class, Preference::class, Suggestion::class],

@@ -74,7 +74,7 @@ fun VideoDetails(playback: Playback, video: Video?, list: LazyGridState, selecti
     val error = playback.aboutError
     Videos(list, dark, edges, start) {
         wide("details", "details") { Details(playback, video, light, standing, describe, channel) }
-        entries(light, request != null, list, playback.about?.related.orEmpty(), { it.id }, "video", { index, row -> LargeShape(light, index, row, dark) }) { LargeVideo(it, selection, dark, playback::open) }
+        entries(light, request != null, list, playback.related, { it.id }, "video", { index, row -> LargeShape(light, index, row, dark) }) { LargeVideo(it, selection, dark, playback::open) }
     }
     if (request != null || error != null) Box(
         Modifier.padding(bottom = edges.calculateBottomPadding()).underHead(list, edges.calculateTopPadding() + UNDER_ROW),

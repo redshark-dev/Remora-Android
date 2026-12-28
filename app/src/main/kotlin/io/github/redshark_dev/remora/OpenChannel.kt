@@ -31,7 +31,7 @@ enum class Inner { Info, List }
 class Section(val kind: Kind, val lists: Feed<Playlist>)
 
 /** The page of a channel. Starts with what the place it was opened from already knows. */
-class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, private val scope: CoroutineScope, val id: String, name: String, picture: String?, subscribers: String? = null) {
+class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, private val hiding: Shorts, private val scope: CoroutineScope, val id: String, name: String, picture: String?, subscribers: String? = null) {
     var name by mutableStateOf(name)
         private set
     var picture by mutableStateOf(picture)
@@ -55,8 +55,8 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
     val askingInfo get() = if (info == null && infoFailure == null) loadingInfo ?: this else null
 
     /** Only those the channel has, `null` until that is known. */
-    var categories by mutableStateOf<List<Category>?>(null)
-        private set
+    val categories by derivedStateOf { offered?.filterNot { it == Category.Shorts && hiding.on } }
+    private var offered by mutableStateOf<List<Category>?>(null)
 
     /** Asked for the first time, or again after an error. */
     val waiting get() = categories == null && videos.rest !is Feed.Rest.Failed
@@ -65,7 +65,7 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
         private set
     var order by mutableStateOf<Order?>(null)
         private set
-    private var videos by mutableStateOf(Feed(scope, R.string.loading_failed, youtube::moreOfChannel))
+    private var videos by mutableStateOf(Feed(scope, R.string.loading_failed, youtube::moreOfChannel, hiding::hides))
     private val feeds = mutableMapOf<Order?, Feed<SearchResult>>()
     private val videoList = LazyGridState()
     private val shorts = Feed(scope, R.string.loading_failed, youtube::moreOfChannel)
@@ -97,7 +97,10 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
     private val folds = mutableStateMapOf<ScrollableState, Float>()
     private val foundShorts by derivedStateOf { shorts.items.matching(query.text) { it.title } }
     val foundLists by derivedStateOf { sections.flatMap { it.lists.items }.distinctBy { it.id }.matching(query.text) { it.title } }
-    val foundPosts by derivedStateOf { posts.items.matching(query.text) { post -> post.text.joinToString("") { it.text } } }
+    val foundPosts by derivedStateOf {
+        posts.items.matching(query.text) { post -> post.text.joinToString("") { it.text } }
+            .map { if (it.video?.let(hiding::hides) == true) it.copy(video = null) else it }
+    }
 
     init {
         videos.start(::load)
@@ -150,7 +153,7 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
     fun kept(playlist: Playlist) = KeptPlaylist(playlist.id, playlist.title, name, playlist.count, playlist.thumbnail, 0)
 
     fun open(playlist: KeptPlaylist) {
-        if (openList?.id != playlist.id) openList = openPlaylist(youtube, scope, playlist)
+        if (openList?.id != playlist.id) openList = openPlaylist(youtube, hiding, scope, playlist)
     }
 
     fun show(order: Order) {
@@ -212,7 +215,7 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
         }
     }
 
-    private fun feed(first: () -> Batch<SearchResult>) = Feed(scope, R.string.loading_failed, youtube::moreOfChannel).apply { start(first) }
+    private fun feed(first: () -> Batch<SearchResult>) = Feed(scope, R.string.loading_failed, youtube::moreOfChannel, hiding::hides).apply { start(first) }
 
     private fun load(): Batch<SearchResult> {
         val page = youtube.channelPage(id)
@@ -225,7 +228,7 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
         orders = page.orders
         order = page.orders.firstOrNull()
         sections = page.lists.map { Section(it, Feed(scope, R.string.loading_failed, youtube::moreLists)) }
-        categories = buildList {
+        offered = buildList {
             if (page.orders.isNotEmpty()) add(Category.Videos)
             if (page.shorts) add(Category.Shorts)
             if (page.lists.isNotEmpty()) add(Category.Lists)

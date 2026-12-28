@@ -24,20 +24,22 @@ class Remora : Application(), SingletonImageLoader.Factory {
     val http by lazy {
         if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7) HttpEngine.Builder(this).setEnableBrotli(true).build() else null
     }
-    val youtube by lazy { YouTube(connect = ::connect) }
-    val storage by lazy { Room.databaseBuilder(this, Storage::class.java, "remora.db").build() }
-    val lists by lazy { MyLists { storage.library() } }
+    val youtube by lazy { YouTube(country = settings::country, connect = ::connect) }
+    val storage by lazy { Room.databaseBuilder(this, Storage::class.java, "remora.db").addMigrations(tellsShorts).build() }
+    val shorts by lazy { Shorts(settings) { storage.shorts().all() } }
+    val lists by lazy { MyLists(shorts) { storage.library() } }
     val watched by lazy { Watched { storage } }
     val playback by lazy { Playback(this) }
     val settings by lazy { LiveSettings { storage.settings() } }
     /** A page waits for all of its sources, so one that hangs is given up early. */
-    val suggestions by lazy { Suggestions(YouTube(5_000, ::connect), storage.preferences(), storage.history()) }
+    val suggestions by lazy { Suggestions(YouTube(5_000, settings::country, ::connect), storage.preferences(), storage.history()) }
 
-    val home by lazy { Home(settings, { storage.feed() }, { storage.preferences() }) { suggestions.page(it).videos } }
+    val home by lazy { Home(settings, { storage.feed() }, { storage.preferences() }, shorts::hides) { suggestions.page(it).videos } }
 
     override fun onCreate() {
         super.onCreate()
         settings.load()
+        shorts.load()
         home.load()
     }
 

@@ -38,9 +38,9 @@ import io.github.redshark_dev.remora.youtube.videoId
 class MainActivity : ComponentActivity() {
     private val app get() = application as Remora
     private val playback get() = app.playback
-    private val search by viewModels<Search> { viewModelFactory { initializer { Search(app.youtube) } } }
-    private val news by viewModels<News> { viewModelFactory { initializer { News(app.youtube, app.storage.subscriptions(), app.storage.posts(), app.watched::hidden) } } }
-    private val history by viewModels<OpenHistory> { viewModelFactory { initializer { OpenHistory(app.storage.history()) } } }
+    private val search by viewModels<Search> { viewModelFactory { initializer { Search(app.youtube, app.shorts::hides) } } }
+    private val news by viewModels<News> { viewModelFactory { initializer { News(app.youtube, app.storage.subscriptions(), app.storage.posts(), app.shorts, app.watched::hidden) } } }
+    private val history by viewModels<OpenHistory> { viewModelFactory { initializer { OpenHistory(app.storage.history(), app.shorts) } } }
     private var inPictureInPicture by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
         var composed = false
         window.decorView.viewTreeObserver.addOnPreDrawListener { composed }
         setContent {
-            if (!app.settings.known || !app.home.known) return@setContent
+            if (app.shorts.hidden == null || !app.home.known) return@setContent
             SideEffect { composed = true }
             // Android 13 enters picture-in-picture by itself on Home, but not on back. First, so every other handler goes before it.
             BackHandler(playback.playing) {

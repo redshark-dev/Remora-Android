@@ -38,7 +38,7 @@ class OpenChannelTest {
     @Test
     fun `every order loads once and keeps its videos, also behind a search`() {
         val scope = CoroutineScope(UnconfinedTestDispatcher())
-        val channel = OpenChannel(youtube, taps, scope, "id", "Name", null)
+        val channel = OpenChannel(youtube, taps, shorts().first, scope, "id", "Name", null)
         fun videos() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }.let { channel.shown(Category.Videos).map { it.id } }
         assertEquals(listOf("new"), videos())
         assertEquals(Sort.Latest, channel.order?.sort)
@@ -62,6 +62,18 @@ class OpenChannelTest {
     }
 
     @Test
+    fun `the tab of Shorts leaves and comes back with the setting`() {
+        val (shorts, settings) = shorts(hide = true)
+        val youtube = youtube { """{"contents":[{"tabRenderer":{"title":"Videos"}},{"tabRenderer":{"title":"Shorts"}}]}""" }
+        val scope = CoroutineScope(UnconfinedTestDispatcher())
+        val channel = OpenChannel(youtube, taps, shorts, scope, "id", "Name", null)
+        runBlocking { scope.coroutineContext.job.children.toList().joinAll() }
+        assertEquals(listOf(Category.Videos), channel.categories)
+        settings[Switch.HideShorts] = false
+        assertEquals(listOf(Category.Videos, Category.Shorts), channel.categories)
+    }
+
+    @Test
     fun `Shorts load on the first look, and a search goes through their titles`() {
         val scope = CoroutineScope(UnconfinedTestDispatcher())
         var asked = 0
@@ -69,7 +81,7 @@ class OpenChannelTest {
             if (asked++ == 0) """{"contents":[{"tabRenderer":{"title":"Shorts"}}]}"""
             else """{"contents":[${short("a", "Heavy Duty Drones")},${short("b", "Duty free")}]}"""
         }
-        val channel = OpenChannel(youtube, taps, scope, "id", "Name", null)
+        val channel = OpenChannel(youtube, taps, shorts().first, scope, "id", "Name", null)
         fun shorts() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }.let { channel.shown(Category.Shorts).map { it.id } }
         assertEquals(emptyList(), shorts())
         assertEquals(listOf(Category.Shorts), channel.categories)
@@ -93,7 +105,7 @@ class OpenChannelTest {
             if (requests.size == 1) """{"contents":[{"tabRenderer":{"title":"Posts"}}]}"""
             else """{"contents":[${post("a", """{"text":"New sea"},{"text":"son tomorrow"}""")},${post("b", """{"text":"Tomorrow"}""")}]}"""
         }
-        val channel = OpenChannel(youtube, taps, scope, "id", "Name", null)
+        val channel = OpenChannel(youtube, taps, shorts().first, scope, "id", "Name", null)
         fun settle() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }
         settle()
         channel.loadPosts()
@@ -109,7 +121,7 @@ class OpenChannelTest {
         val scope = CoroutineScope(UnconfinedTestDispatcher())
         val youtube = youtube { """{"contents":[{"tabRenderer":{"title":"Posts"}},{"backstagePostRenderer":{"postId":"a"}}]}""" }
         fun settle() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }
-        fun open() = OpenChannel(youtube, taps, scope, "id", "Name", null).also {
+        fun open() = OpenChannel(youtube, taps, shorts().first, scope, "id", "Name", null).also {
             settle()
             it.loadPosts()
             settle()
@@ -148,7 +160,7 @@ class OpenChannelTest {
                     "header":{"pageHeaderRenderer":{"pageTitle":"Full Name"}}}"""
             }
         }
-        val channel = OpenChannel(youtube, taps, scope, "id", "handle", null)
+        val channel = OpenChannel(youtube, taps, shorts().first, scope, "id", "handle", null)
         fun settle() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }
         settle()
         assertEquals("Full Name", channel.name)
@@ -181,7 +193,7 @@ class OpenChannelTest {
                 {"description":{"content":"Start"},"continuationCommand":{"token":"info"}}}}}}"""
         }
         fun settle() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }
-        val channel = OpenChannel(youtube, taps, scope, "id", "Name", null)
+        val channel = OpenChannel(youtube, taps, shorts().first, scope, "id", "Name", null)
         settle()
         assertEquals(listOf("Start", 0), listOf(channel.line, asked))
         channel.show(Inner.Info, true)

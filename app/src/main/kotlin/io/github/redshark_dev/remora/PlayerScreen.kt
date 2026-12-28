@@ -179,7 +179,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     val sheet = remember(playback.id) { Sheet(scope) }
     val channelSheet = remember(playback.id) { Sheet(scope) }
     val queueSheet = remember { Sheet(scope) }
-    val related = remember(playback.id) { selection { playback.about?.related.orEmpty().map { it.kept(null) } } }
+    val related = remember(playback.id) { selection { playback.related.map { it.kept(null) } } }
     val list = remember(playback.id) { LazyGridState() }
     val head = remember { VideoHead() }
     // The next video starts at the start of its list, so the picture grows there from where it is.
