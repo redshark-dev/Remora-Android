@@ -52,7 +52,7 @@ class NewVideo(
     val views: String? = null,
 )
 
-data class NewVideoOfChannel(val video: String, val name: String, val title: String, val published: Long, val length: String?, val views: String?, val picture: String?)
+data class NewVideoOfChannel(val video: String, val name: String, val title: String, val published: Long, val short: Boolean, val length: String?, val views: String?, val picture: String?)
 
 @Dao
 interface Subscriptions {
@@ -92,7 +92,7 @@ interface Subscriptions {
     @Query("UPDATE subscription SET loaded = :now, picture = coalesce(:picture, picture) WHERE channel = :channel")
     fun loaded(channel: String, now: Long, picture: String?): Int
 
-    @Query("SELECT video, name, title, published, length, views, picture FROM new_video JOIN subscription USING (channel) WHERE left_at IS NULL ORDER BY published DESC LIMIT 1000")
+    @Query("SELECT video, name, title, published, short, length, views, picture FROM new_video JOIN subscription USING (channel) WHERE left_at IS NULL ORDER BY published DESC LIMIT 1000")
     fun newVideos(): Flow<List<NewVideoOfChannel>>
 
     @Query("SELECT * FROM new_video WHERE channel = :channel")
@@ -145,6 +145,7 @@ data class Kept(
     @ColumnInfo(defaultValue = "0") val position: Long = since,
     /** Stays until its list closes, so it can be brought back. */
     @ColumnInfo(defaultValue = "0") val gone: Boolean = false,
+    val short: Boolean = false,
 ) {
     /** Only known to what YouTube has just told. */
     @Ignore var channelId: String? = null
@@ -196,8 +197,8 @@ interface Library {
     @Query("SELECT * FROM kept WHERE list = :list")
     fun videos(list: String): Flow<List<Kept>>
 
-    @Query("SELECT list, count(*) AS count, sum(seconds) AS seconds, thumbnail, max(since) AS newest FROM kept WHERE NOT gone GROUP BY list")
-    fun contents(): Flow<List<Content>>
+    @Query("SELECT list, count(*) AS count, sum(seconds) AS seconds, thumbnail, max(since) AS newest FROM kept WHERE NOT gone AND (NOT :hide OR video NOT IN ($SHORTS)) GROUP BY list")
+    fun contents(hide: Boolean): Flow<List<Content>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun add(kept: List<Kept>)
@@ -308,12 +309,38 @@ interface StoredQueue {
     }
 }
 
+/** Any row that knows it tells it for all of the same video. */
+const val SHORTS = "SELECT video FROM kept WHERE short UNION SELECT video FROM queued WHERE short UNION SELECT video FROM history WHERE short " +
+    "UNION SELECT video FROM new_video WHERE short UNION SELECT id FROM suggestion WHERE short"
+
+@Dao
+interface KnownShorts {
+    @Query(SHORTS)
+    fun all(): Flow<List<String>>
+
+    @Query("UPDATE kept SET short = 1 WHERE video = :video")
+    fun inLists(video: String)
+
+    @Query("UPDATE history SET short = 1 WHERE video = :video")
+    fun inHistory(video: String)
+
+    @Query("UPDATE suggestion SET short = 1 WHERE id = :video")
+    fun inFeed(video: String)
+
+    @Transaction
+    fun learn(video: String) {
+        inLists(video)
+        inHistory(video)
+        inFeed(video)
+    }
+}
+
 @RenameColumn("kept", "shelf", "list")
 class ShelvesAreLists : AutoMigrationSpec
 
 @Database(
     [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class, Opening::class, Setting::class, Preference::class, Suggestion::class],
-    version = 11,
+    version = 12,
     autoMigrations = [
         AutoMigration(1, 2),
         AutoMigration(2, 3),
@@ -328,6 +355,7 @@ class ShelvesAreLists : AutoMigrationSpec
     ],
 )
 abstract class Storage : RoomDatabase() {
+    abstract fun shorts(): KnownShorts
     abstract fun subscriptions(): Subscriptions
     abstract fun library(): Library
     abstract fun posts(): PostTaps

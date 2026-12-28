@@ -35,6 +35,7 @@ data class Opening(
     val watched: Boolean = false,
     /** When the start page reminded of it. */
     val reminded: Long? = null,
+    val short: Boolean = false,
 ) {
     val share get() = share(place, seconds, watched)
 }
@@ -102,11 +103,12 @@ interface History {
     @RawQuery([Opening::class])
     fun openings(query: RoomRawQuery): Flow<List<Opening>>
 
-    /** The latest first, those with every word of the [query] in their title or the name of their channel. */
-    fun openings(query: String, limit: Int): Flow<List<Opening>> {
+    /** The latest first, those with every word of the [query] in their title or the name of their channel, without Shorts to [hide] them. */
+    fun openings(query: String, limit: Int, hide: Boolean): Flow<List<Opening>> {
         val words = query.split(' ').filter(String::isNotEmpty)
         val found = words.joinToString("") { " AND title || ' ' || name LIKE ? ESCAPE '\\'" }
-        return openings(RoomRawQuery("SELECT * FROM history WHERE 1$found ORDER BY opened DESC, id LIMIT $limit") { statement ->
+        val shown = if (hide) " AND video NOT IN ($SHORTS)" else ""
+        return openings(RoomRawQuery("SELECT * FROM history WHERE 1$found$shown ORDER BY opened DESC, id LIMIT $limit") { statement ->
             words.forEachIndexed { index, word -> statement.bindText(index + 1, containing(word)) }
         })
     }
@@ -132,6 +134,9 @@ enum class Switch(val initially: Boolean) {
     PauseHistory(false),
     HideWatched(true),
     OnlyOnce(false),
+    HideShorts(false),
+    ShowDislikes(true),
+    SuggestWhileTyping(true),
     ;
 
     fun of(stored: String?) = stored?.toBoolean() ?: initially

@@ -138,6 +138,28 @@ class QueueTest {
     }
 
     @Test
+    fun `a hidden video is passed over and stays where it is`() {
+        val hidden = list.copy(hidden = setOf("b", "d"))
+        val third = hidden.advance(0)!!
+        assertEquals("c", hidden.next?.video)
+        assertEquals("a c bd", third.shown())
+        assertEquals(null, third.next)
+        assertEquals("a", third.copy(repeat = Repeat.All).next?.video)
+        assertEquals(" a bdc", third.copy(repeat = Repeat.All).advance(0).shown())
+        assertEquals("ac e bd", third.append(videos("e"), 0).advance(0).shown())
+        assertEquals("a c bd", hidden.stored().queue(0, Forget.Day, Forget.Week, hidden.hidden).shown())
+        assertEquals(" a bcd", hidden.tidy().shown())
+        // Among the earlier ones, too.
+        val played = list.advance(0)!!.advance(0)!!.copy(hidden = setOf("b"))
+        assertEquals("a", played.before?.video)
+        assertEquals("c", played.back()?.next?.video)
+        // Opened directly, it plays and repeats.
+        val single = Queue(repeat = Repeat.All, hidden = setOf("a")).playOne(videos("a").single(), 0)
+        assertEquals("a", single.next?.video)
+        assertEquals(" a ", single.advance(0).shown())
+    }
+
+    @Test
     fun `repeats what played or was queued since a list was started`() {
         val before = Queue().playOne(videos("x").single(), 0).play(videos("ab"), 0).copy(repeat = Repeat.All)
         val end = before.last(videos("y"), 0).advance(0)?.advance(0)

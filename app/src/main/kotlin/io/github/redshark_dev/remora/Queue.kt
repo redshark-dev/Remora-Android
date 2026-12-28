@@ -29,11 +29,12 @@ data class Queued(
     val round: Boolean = true,
     val earlier: Boolean = false,
     val position: Int = 0,
+    val short: Boolean = false,
 ) {
-    fun kept() = Kept(video, "", title, channel, seconds, thumbnail, 0, published)
+    fun kept() = Kept(video, "", title, channel, seconds, thumbnail, 0, published, short = short)
 }
 
-/** What played, plays and comes next. Those in [gone] stay in their place until the queue is closed, but do not play. */
+/** What played, plays and comes next. Those in [gone] stay in their place until the queue is closed, but do not play. The videos in [hidden] stay for good. */
 data class Queue(
     val earlier: List<Queued> = emptyList(),
     val current: Queued? = null,
@@ -42,19 +43,23 @@ data class Queue(
     val repeat: Repeat = Repeat.Off,
     /** Whether it goes on through [earlier] after the current one, which keeps its place there. */
     val replaying: Boolean = false,
+    val hidden: Set<String> = emptySet(),
 ) {
-    val coming get() = if (gone.isEmpty()) waiting else waiting.filter { it.key !in gone }
+    private val staying get() = if (gone.isEmpty()) waiting else waiting.filter { it.key !in gone }
+    val coming get() = staying.shown()
+
+    fun List<Queued>.shown() = if (hidden.isEmpty()) this else filter { it.video !in hidden }
 
     /** Of the current video, -1 if it does not play again. */
     private val place get() = earlier.indexOfFirst { it.key == current?.key }
 
-    private val following get() = if (replaying) earlier.getOrNull(place + 1) else null
+    private val following get() = if (replaying) earlier.drop(place + 1).shown().firstOrNull() else null
 
     val next get() = following
-        ?: waiting.firstOrNull { it.key !in gone }
-        ?: if (repeat == Repeat.All) earlier.firstOrNull { it.round || it.key == current?.key } ?: current else null
+        ?: coming.firstOrNull()
+        ?: if (repeat == Repeat.All) earlier.shown().firstOrNull { it.round || it.key == current?.key } ?: current else null
 
-    val before get() = if (place < 0) earlier.lastOrNull(Queued::played) else earlier.getOrNull(place - 1)
+    val before get() = if (place < 0) earlier.shown().lastOrNull(Queued::played) else earlier.take(place).shown().lastOrNull()
 
     /** Right after the current video, or as the current one if there is none. */
     fun next(videos: List<Kept>, now: Long) = with(entries(videos, now, true)) {
@@ -69,7 +74,7 @@ data class Queue(
     fun play(list: List<Kept>, now: Long): Queue {
         val new = entries(list, now, false)
         val left = close(now)
-        val (byHand, rest) = left.coming.partition(Queued::byHand)
+        val (byHand, rest) = left.staying.partition(Queued::byHand)
         val earlier = left.earlier + rest.map { it.copy(since = now) }
         return left.copy(earlier = earlier.map { it.copy(round = false) }, gone = emptySet()).start(new.first(), new.drop(1) + byHand)
     }
@@ -80,7 +85,7 @@ data class Queue(
     fun append(videos: List<Kept>, now: Long): Queue {
         val new = entries(videos, now, false)
         val at = waiting.indexOfLast { !it.byHand } + 1
-        val cleared = waiting.isNotEmpty() && coming.isEmpty()
+        val cleared = waiting.isNotEmpty() && staying.isEmpty()
         return copy(waiting = waiting.take(at) + new + waiting.drop(at), gone = if (cleared) gone + new.map(Queued::key) else gone)
     }
 
@@ -105,7 +110,8 @@ data class Queue(
         coming.firstOrNull()?.let { return left.start(it, waiting - it) }
         if (repeat != Repeat.All) return null
         val (round, before) = left.earlier.partition(Queued::round)
-        return left.copy(earlier = before).start(round.firstOrNull() ?: return null, waiting + round.drop(1))
+        val first = round.shown().firstOrNull() ?: round.find { it.key == current?.key } ?: return null
+        return left.copy(earlier = before).start(first, waiting + (round - first))
     }
 
     fun back(): Queue? {
@@ -135,7 +141,7 @@ data class Queue(
 
     fun lower(keys: Set<Long>) = with(waiting.partition { it.key in keys }) { copy(waiting = second + first.byHand()) }
 
-    fun tidy() = copy(waiting = coming, gone = emptySet())
+    fun tidy() = copy(waiting = staying, gone = emptySet())
 
     /** The player is closed. A video that only stood there waits again. */
     fun close(now: Long) =
@@ -149,10 +155,11 @@ data class Queue(
                 waiting = waiting.filter { waits.keeps(it.since, now) },
             )
         }
-        return kept.copy(current = kept.waiting.firstOrNull()?.copy(played = false), waiting = kept.waiting.drop(1))
+        val first = kept.coming.firstOrNull() ?: return kept
+        return kept.copy(current = first.copy(played = false), waiting = kept.waiting - first)
     }
 
-    fun stored() = (earlier.map { it.copy(earlier = true) } + listOfNotNull(current?.takeIf { place < 0 }?.copy(earlier = current.played)) + coming.map { it.copy(earlier = false) })
+    fun stored() = (earlier.map { it.copy(earlier = true) } + listOfNotNull(current?.takeIf { place < 0 }?.copy(earlier = current.played)) + staying.map { it.copy(earlier = false) })
         .mapIndexed { at, queued -> queued.copy(position = at) }
 
     private fun start(video: Queued, waiting: List<Queued>, replaying: Boolean = false) =
@@ -171,10 +178,11 @@ data class Queue(
     private fun entries(videos: List<Kept>, now: Long, byHand: Boolean): List<Queued> {
         val last = (earlier + waiting + listOfNotNull(current)).maxOfOrNull(Queued::key) ?: 0
         return videos.mapIndexed { at, it ->
-            Queued(last + 1 + at, it.video, it.title, it.channel, it.seconds, it.thumbnail, it.published, now, byHand)
+            Queued(last + 1 + at, it.video, it.title, it.channel, it.seconds, it.thumbnail, it.published, now, byHand, short = it.short)
         }
     }
 }
 
 /** What [Queue.stored] left behind. */
-fun List<Queued>.queue(now: Long, played: Forget, waiting: Forget) = with(partition(Queued::earlier)) { Queue(first, null, second) }.restored(now, played, waiting)
+fun List<Queued>.queue(now: Long, played: Forget, waiting: Forget, hidden: Set<String> = emptySet()) =
+    with(partition(Queued::earlier)) { Queue(first, null, second, hidden = hidden) }.restored(now, played, waiting)
