@@ -133,6 +133,7 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         R.string.about_playing,
         switch(R.string.go_on, Switch.GoOn),
         switch(R.string.offer_other, Switch.OfferOther),
+        switch(R.string.autoplay, Switch.Autoplay),
         switch(R.string.small_window, Switch.SmallWindow),
         choice(R.string.double_tap, doubleTap),
         choice(R.string.holding, holding),

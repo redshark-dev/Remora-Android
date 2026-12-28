@@ -19,6 +19,8 @@ data class About(
     val description: List<Passage>,
     val chapters: List<Chapter>,
     val related: List<SearchResult>,
+    /** The id of what YouTube would play next. It is one of [related]. */
+    val suggested: String?,
 )
 
 class Chapter(val second: Int, val title: String)
@@ -43,6 +45,7 @@ internal const val ABOUT_FIELDS =
         ",attributedDescription(content,commandRuns(startIndex,length" +
         ",onTap.innertubeCommand(urlEndpoint.url,watchEndpoint.videoId,browseEndpoint.browseId))" +
         ",attachmentRuns(startIndex,element.type.imageType.image.sources.url)))" +
+        ",contents.twoColumnWatchNextResults.autoplay.autoplay.sets.autoplayVideo.watchEndpoint.videoId" +
         ",$RELATED_FIELDS"
 
 internal fun aboutIn(response: String): About {
@@ -61,6 +64,7 @@ internal fun aboutIn(response: String): About {
         description,
         chaptersIn(description.joinToString("") { it.text }),
         relatedIn(contents),
+        contents.find("autoplayVideo")?.find("watchEndpoint")?.text("videoId"),
     )
 }
 

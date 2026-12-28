@@ -134,6 +134,7 @@ class Setting(@PrimaryKey val name: String, val value: String)
 enum class Switch(val initially: Boolean) {
     GoOn(true),
     OfferOther(true),
+    Autoplay(false),
     PauseHistory(false),
     HideWatched(true),
     SmallWindow(true),
