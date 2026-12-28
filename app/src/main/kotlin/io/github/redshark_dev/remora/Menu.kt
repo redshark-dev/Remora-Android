@@ -58,19 +58,25 @@ fun <T> Menu(orders: List<T>, chosen: T?, label: (T) -> Int, style: TextStyle, c
         BasicText(chosen?.let { stringResource(label(it)) }.orEmpty(), style = style.copy(colours.text), maxLines = 1)
         Part(orders.size > 1) { Icon(R.drawable.ic_more, null, colours.text) }
     }
-    if (!menu.currentState && !menu.targetState) return@Box
-    Card(menu, if (atEnd) Alignment.TopEnd else Alignment.TopStart, 48.dp, colours.fill) {
-        orders.forEach { order ->
+    Choices(menu, orders, chosen, label, colours, atEnd, 48.dp, choose)
+}
+
+/** Opens [down] from the top of what it belongs to. */
+@Composable
+fun <T> Choices(menu: MutableTransitionState<Boolean>, options: List<T>, chosen: T?, label: (T) -> Int, colours: Colours, atEnd: Boolean, down: Dp, choose: (T) -> Unit) {
+    if (!menu.currentState && !menu.targetState) return
+    Card(menu, if (atEnd) Alignment.TopEnd else Alignment.TopStart, down, colours.fill) {
+        options.forEach { option ->
             Row(
-                Modifier.selectable(order == chosen, role = Role.RadioButton) {
+                Modifier.selectable(option == chosen, role = Role.RadioButton) {
                     menu.targetState = false
-                    choose(order)
+                    choose(option)
                 }.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
                 Arrangement.SpaceBetween,
                 Alignment.CenterVertically,
             ) {
-                BasicText(stringResource(label(order)), style = bodyType.copy(colours.text))
-                if (order == chosen) Icon(R.drawable.ic_check, null, colours.text)
+                BasicText(stringResource(label(option)), style = bodyType.copy(colours.text))
+                if (option == chosen) Icon(R.drawable.ic_check, null, colours.text)
             }
         }
     }

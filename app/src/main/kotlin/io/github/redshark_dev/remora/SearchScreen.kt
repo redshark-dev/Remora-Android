@@ -71,6 +71,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -154,15 +156,21 @@ fun SearchScreen(search: Search, news: () -> News, open: (SearchResult) -> Unit)
         search.search(query)
     }
 
-    var inLibrary by rememberSaveable { mutableStateOf(false) }
+    val preferences = LocalPreferences.current
+    /** The shelf the library opens on, `null` while it is closed. */
+    var shelf by rememberSaveable { mutableStateOf(preferences[startPage].shelf) }
     val lists = LocalMyLists.current
-    fun library(open: Boolean) {
+    fun library(at: Int?) {
         lists.write { forgetGone() }
-        inLibrary = open
+        shelf = at
     }
-    if (inLibrary) {
-        LibraryScreen(news(), colours, { library(false) }, open)
-        return
+    shelf?.let { return LibraryScreen(it, news(), colours, { library(null) }, open) }
+    val scope = rememberCoroutineScope()
+    val settings = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it) })) { Sheet(scope) }
+    val empty = search.results.rest == null
+    BackHandler(!empty) {
+        field.clearText()
+        search.results.clear()
     }
     BackHandler(typing) { focus.clearFocus() }
     val selection = remember(search) { selection { search.results.items.map { it.kept(null) } } }
@@ -174,9 +182,10 @@ fun SearchScreen(search: Search, news: () -> News, open: (SearchResult) -> Unit)
         if (selecting) R.string.close else R.string.library,
         {
             focus.clearFocus()
-            if (selecting) selection.end() else library(true)
+            if (selecting) selection.end() else library(0)
         },
         { Selecting(selection, selection.actions(), colours) { SearchField(field, colours, { typing = it }, submit = ::submit) } },
+        Modifier.below(settings),
     ) { edges ->
         if (typing) {
             Suggestions(search, field, colours, edges) {
@@ -187,8 +196,13 @@ fun SearchScreen(search: Search, news: () -> News, open: (SearchResult) -> Unit)
             }
         } else {
             Results(search.results, list, selection, colours, edges, open)
+            if (empty) Box(
+                Modifier.align(Alignment.TopEnd).padding(top = edges.calculateTopPadding() + 8.dp, end = 16.dp).clickable(role = Role.Button) { settings.show() }.size(48.dp),
+                Alignment.Center,
+            ) { Icon(R.drawable.ic_settings, stringResource(R.string.settings), colours.text) }
         }
     }
+    InnerPage(settings, colours) { SettingsScreen(settings, colours) }
 }
 
 /** A list below a floating bar: a pill, and next to it the way to another screen. The list runs behind the bar and the status bar. */
@@ -429,7 +443,7 @@ fun EndsWithKeyboard() {
 }
 
 @Composable
-fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> Unit, start: Boolean = false, name: Boolean = false, submit: () -> Unit) {
+fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> Unit, start: Boolean = false, name: Boolean = false, @StringRes hint: Int = if (name) R.string.name else R.string.search, submit: () -> Unit) {
     val style = bodyType.copy(colours.text)
     val focus = remember { FocusRequester() }
     EndsWithKeyboard()
@@ -450,7 +464,7 @@ fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> 
             ) {
                 if (!name) Icon(R.drawable.ic_search, null, colours.secondary)
                 Box(Modifier.weight(1f)) {
-                    if (field.text.isEmpty()) BasicText(stringResource(if (name) R.string.name else R.string.search), style = style.copy(colours.secondary))
+                    if (field.text.isEmpty()) BasicText(stringResource(hint), style = style.copy(colours.secondary))
                     input()
                 }
                 if (field.text.isNotEmpty() && !name) {

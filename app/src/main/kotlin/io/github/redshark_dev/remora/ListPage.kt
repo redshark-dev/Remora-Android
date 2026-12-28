@@ -246,7 +246,7 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
             )
         },
         {
-            Floated(list, name, 1, colours, top) {
+            Floated(list.state, name, 1, colours, top) {
                 if (shelf == null) Box(
                     Modifier.clickable(role = Role.Button) {
                         endSearch()
@@ -301,7 +301,7 @@ private fun Edited(list: OpenList, editing: Editing, colours: Colours, top: Dp, 
             val there = editing.videos.filterNot { it.gone }
             Head("", 1, facts(there.size, there.sumOf { it.seconds }), colours)
         },
-        { Floated(list, null, 1, colours, top) { } },
+        { Floated(list.state, null, 1, colours, top, field = { NameField(editing.name, colours) }) { } },
         { if (editing.videos.isEmpty()) Empty(R.drawable.ic_new, R.string.no_videos, colours, it) },
     ) { video ->
         val step = { by: Int ->
@@ -361,7 +361,7 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
         },
         {
             if (visit != null) Floated(
-                list, playlist.title, 2, colours, top,
+                list.state, playlist.title, 2, colours, top,
                 channel?.let {
                     {
                         Box(Modifier.clickable(owner != null, stringResource(R.string.channel), Role.Button, onClick = visit).semantics { contentDescription = it }.size(48.dp), Alignment.Center) { Picture(it, owner?.picture, 36.dp, colours) }
@@ -474,26 +474,25 @@ private fun Head(name: String, lines: Int, facts: List<String>, colours: Colours
 private fun Name(name: String, lines: Int, colours: Colours, modifier: Modifier = Modifier, cut: (Boolean) -> Unit = {}) =
     BasicText(name, modifier, nameType.copy(colours.text), onTextLayout = { cut(it.lineCount > 1 || it.hasVisualOverflow) }, overflow = TextOverflow.Ellipsis, maxLines = lines)
 
-/** The name and the icon of a list stay in their place while it scrolls, and become a bar. The [picture] comes up from the line below. Without a [name] it is being typed. */
+/** The name and the icon of a list stay in their place while it scrolls, and become a bar. The [picture] comes up from the line below. Without a [name] it is being typed in the [field]. */
 @Composable
-private fun Floated(list: OpenList, name: String?, lines: Int, colours: Colours, top: Dp, picture: (@Composable () -> Unit)? = null, mark: @Composable () -> Unit) {
-    val scrolled by remember(list) { derivedStateOf { list.state.scrolled } }
+fun Floated(list: LazyGridState, name: String?, lines: Int, colours: Colours, top: Dp, picture: (@Composable () -> Unit)? = null, field: @Composable () -> Unit = {}, mark: @Composable () -> Unit) {
+    val scrolled by remember(list) { derivedStateOf { list.scrolled } }
     val floating by animateFloatAsState(if (scrolled) 1f else 0f, spring(stiffness = 250f))
     val scope = rememberCoroutineScope()
     val toStart = stringResource(R.string.to_start)
     var cut by remember(name) { mutableStateOf(false) }
     Layout(
         listOf<@Composable () -> Unit>(
-            { Backdrop(colours, if (scrolled) Modifier.clickable(role = Role.Button) { scope.launch { list.state.animateScrollToItem(0) } }.semantics { contentDescription = toStart } else Modifier) { floating } },
+            { Backdrop(colours, if (scrolled) Modifier.clickable(role = Role.Button) { scope.launch { list.animateScrollToItem(0) } }.semantics { contentDescription = toStart } else Modifier) { floating } },
             {
-                if (name != null) Name(name, lines, colours) { cut = it }
-                else list.editing?.let { NameField(it.name, colours) }
+                if (name != null) Name(name, lines, colours) { cut = it } else field()
             },
             { if (cut && name != null) Box(Modifier.clearAndSetSemantics {}) { Name(name, 1, colours) } },
             mark,
             { picture?.invoke() },
         ),
-        Modifier.padding(16.dp, top, 16.dp, 0.dp).scrollable(list.state, Orientation.Vertical, reverseDirection = true),
+        Modifier.padding(16.dp, top, 16.dp, 0.dp).scrollable(list, Orientation.Vertical, reverseDirection = true),
     ) { (backdrop, full, short, mark, picture), constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val width = constraints.maxWidth

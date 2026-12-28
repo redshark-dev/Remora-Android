@@ -73,6 +73,7 @@ A new module needs a reason such as build time or a platform boundary.
 | Page of a channel | 1 browse request as the web client with a field mask, 1 more for each other order, for Shorts, posts, each kind of list, an opened list, and each next page | The feed ends after 15 uploads. The first answer tells what the channel has; the rest loads on the first look at it. The info is 1 more request, made only when it is opened. A search is YouTube's own within the channel, 1 request per page, and leaves out the Shorts it mixes in. It has none for Shorts and lists, so the app goes through their titles and loads on while they are searched. The mask makes it about 15 times smaller. Videos for members only are left out, they would not play here. The rows take the smallest image that is sharp, about 22 KB instead of 95 KB |
 | Unsubscribing | The row is only marked, and removed once the overview opens at least 1 min later | Subscribing again brings back the videos and the date without a request |
 | Settings | 1 table with a row per setting | A new setting needs no migration, and sync (#9) and backup (#53) take them along like everything else |
+| Settings at the start | Read while the activity starts, and the first frame waits for them. Android itself keeps the light or dark mode (`setApplicationNightMode`) | The first window has its colour before the app runs, so nothing flashes. A restored backup has to set the mode again |
 | What is a Short | An upright or square video of at most 3 min | The player answer has no mark for it. The Shorts tab and the RSS feed name theirs, for others the app knows it once they have played |
 | Storage | Room | |
 
@@ -83,6 +84,7 @@ It gets faster only when we change it, and then we also maintain it.
 
 **We own** what makes this app different: the YouTube client and all UI components.
 Copied files keep their copyright notice and name the upstream commit.
+A new dependency or copied file gets its entry in `Licences.kt`, which the settings show.
 
 **We depend on** Compose, Media3, Coil and Room.
 

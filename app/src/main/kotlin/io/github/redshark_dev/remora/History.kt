@@ -50,17 +50,27 @@ interface History {
 class Setting(@PrimaryKey val name: String, val value: String)
 
 /** Stored by its name once somebody changes it. */
-enum class Switch(val initially: Boolean) { GoOn(true), OfferOther(true), PauseHistory(false) }
+enum class Switch(val initially: Boolean) {
+    GoOn(true),
+    OfferOther(true),
+    PauseHistory(false),
+    ;
+
+    fun of(stored: String?) = stored?.toBoolean() ?: initially
+}
 
 @Dao
 interface Settings {
+    @Query("SELECT * FROM setting")
+    fun all(): List<Setting>
+
     @Query("SELECT value FROM setting WHERE name = :name")
     fun value(name: String): String?
 
     @Upsert
     fun put(setting: Setting)
 
-    fun on(switch: Switch) = value(switch.name)?.toBoolean() ?: switch.initially
+    fun on(switch: Switch) = switch.of(value(switch.name))
 }
 
 /** Whether the [place] in ms lies in the last 10 % of the video, at most the last 1:30 min. */

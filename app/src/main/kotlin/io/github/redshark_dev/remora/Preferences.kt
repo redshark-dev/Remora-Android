@@ -1,0 +1,87 @@
+package io.github.redshark_dev.remora
+
+import android.app.UiModeManager
+import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+
+val LocalPreferences = staticCompositionLocalOf<Preferences> { error("No preferences") }
+
+/** The settings of the whole app. They change at the tap and are stored after it. */
+class Preferences(private val settings: () -> Settings) {
+    private val scope = MainScope()
+    private var stored by mutableStateOf<Map<String, String>?>(null)
+
+    /** Before that the app draws nothing. */
+    val known get() = stored != null
+
+    fun load() {
+        scope.launch(storage) { stored = settings().all().associate { it.name to it.value } }
+    }
+
+    operator fun get(switch: Switch) = switch.of(stored?.get(switch.name))
+
+    operator fun set(switch: Switch, on: Boolean) = put(switch.name, on.toString())
+
+    operator fun <T> get(choice: Choice<T>) where T : Enum<T>, T : Option = choice.of(stored?.get(choice.name))
+
+    operator fun <T> set(choice: Choice<T>, option: T) where T : Enum<T>, T : Option = put(choice.name, option.name)
+
+    private fun put(name: String, value: String) {
+        stored = stored.orEmpty() + (name to value)
+        scope.launch(storage) { settings().put(Setting(name, value)) }
+    }
+}
+
+interface Option {
+    @get:StringRes
+    val label: Int
+}
+
+/** 1 of several [options], stored by its [name]. The first one holds until somebody changes it. */
+class Choice<T>(val name: String, val options: List<T>) where T : Enum<T>, T : Option {
+    fun of(stored: String?) = options.find { it.name == stored } ?: options.first()
+}
+
+val theme = Choice("Theme", Theme.entries)
+val startPage = Choice("StartPage", StartPage.entries)
+val vibration = Choice("Vibration", Vibration.entries)
+
+/** Android keeps the [night] mode of the app, so the first window has its colour before the app runs. */
+enum class Theme(override val label: Int, val night: Int) : Option {
+    System(R.string.system, UiModeManager.MODE_NIGHT_AUTO),
+    Light(R.string.light, UiModeManager.MODE_NIGHT_NO),
+    Dark(R.string.dark, UiModeManager.MODE_NIGHT_YES),
+}
+
+/** The page of the library the app starts on. */
+enum class StartPage(override val label: Int, val shelf: Int?) : Option {
+    Home(R.string.home, null),
+    New(R.string.new_videos, 0),
+    Lists(R.string.lists, 1),
+}
+
+enum class Vibration(override val label: Int) : Option {
+    All(R.string.all),
+    Gestures(R.string.gestures),
+    Off(R.string.off),
+    ;
+
+    fun allows(type: HapticFeedbackType) = when (this) {
+        All -> true
+        Gestures -> type != HapticFeedbackType.Confirm && type != HapticFeedbackType.ContextClick
+        Off -> false
+    }
+}
+
+class Haptics(private val phone: HapticFeedback, private val preferences: Preferences) : HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+        if (preferences[vibration].allows(hapticFeedbackType)) phone.performHapticFeedback(hapticFeedbackType)
+    }
+}

@@ -28,6 +28,12 @@ class Remora : Application(), SingletonImageLoader.Factory {
     val storage by lazy { Room.databaseBuilder(this, Storage::class.java, "remora.db").build() }
     val lists by lazy { MyLists { storage.library() } }
     val playback by lazy { Playback(this) }
+    val preferences by lazy { Preferences { storage.settings() } }
+
+    override fun onCreate() {
+        super.onCreate()
+        preferences.load()
+    }
 
     @OptIn(ExperimentalCoilApi::class)
     override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context)
