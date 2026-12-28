@@ -1,0 +1,188 @@
+package io.github.redshark_dev.remora
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.redshark_dev.remora.youtube.SearchResult
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+private const val PAGE = 50
+
+/** The history while the library shows it, also behind a video. */
+class OpenHistory(private val history: History) : ViewModel() {
+    val list = LazyGridState()
+    val query = TextFieldState()
+    var searching by mutableStateOf(false)
+    private var loaded by mutableStateOf<Loaded?>(null)
+
+    /** Gone from the storage at once. Only these copies can still be brought back. */
+    private var removed by mutableStateOf(emptyMap<String, Removed>())
+    val shown by derivedStateOf {
+        loaded?.run { rows.with(removed.values.map(Removed::row).matching(query) { "${it.title} ${it.name}" }, more) }
+    }
+    val selection = Selection(Opening::id, Opening::seconds) { shown.orEmpty().filterNot(::gone) }
+
+    private class Loaded(val query: String, val rows: List<Opening>, val more: Boolean)
+
+    /** Once it is [back] it stands in until the storage has it again. */
+    private class Removed(val row: Opening, val back: Boolean = false)
+
+    /** Marked by hand once more, a video gets a new row with the ID of the removed one. */
+    fun gone(row: Opening) = removed[row.id]?.let { !it.back && it.row.opened == row.opened } ?: false
+
+    /** Never more rows than 2 pages past the screen, unless all of them are selected. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun load() = snapshotFlow {
+        val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        query.text.trim().toString() to if (selection.whole) -1 else (last / PAGE + 2) * PAGE
+    }.flatMapLatest { (query, limit) ->
+        history.openings(query, limit).map { Loaded(query, it, it.size == limit) }
+    }.collect { now ->
+        loaded = now
+        if (removed.isEmpty()) return@collect
+        val ids = now.rows.mapTo(mutableSetOf(), Opening::id)
+        removed = removed.filterNot { (id, it) -> it.back && id in ids }
+    }
+
+    fun remove(rows: List<Opening>) {
+        removed = removed + rows.associate { it.id to Removed(it) }
+        viewModelScope.launch(storage) { history.remove(rows.map(Opening::id)) }
+    }
+
+    fun bringBack(row: Opening) {
+        removed = removed + (row.id to Removed(row, true))
+        viewModelScope.launch(storage) { history.add(row) }
+    }
+
+    fun endSearch() {
+        searching = false
+        query.clearText()
+    }
+
+    fun close() {
+        endSearch()
+        selection.end()
+        removed = emptyMap()
+        list.requestScrollToItem(0)
+    }
+}
+
+/** Puts the [removed] back in their places, as far down as these rows reach while there are [more]. */
+fun List<Opening>.with(removed: List<Opening>, more: Boolean): List<Opening> {
+    if (removed.isEmpty()) return this
+    val ids = mapTo(mutableSetOf(), Opening::id)
+    val until = if (more) last().opened else Long.MIN_VALUE
+    return (this + removed.filter { it.id !in ids && it.opened >= until }).sortedWith(compareByDescending(Opening::opened).thenBy(Opening::id))
+}
+
+/** From the latest to the first. */
+fun List<Opening>.days(zone: ZoneId): Map<LocalDate, List<Opening>> {
+    var day = LocalDate.MAX
+    var start = Long.MAX_VALUE
+    return groupBy {
+        if (it.opened < start) {
+            day = Instant.ofEpochMilli(it.opened).atZone(zone).toLocalDate()
+            start = day.atStartOfDay(zone).toInstant().toEpochMilli()
+        }
+        day
+    }
+}
+
+fun Opening.kept() = Kept(video, "", title, name, seconds, thumbnail, 0, published).also { it.channelId = channel.ifEmpty { null } }
+
+@Composable
+fun HistoryPage(history: OpenHistory, colours: Colours, edges: PaddingValues, open: (SearchResult) -> Unit) {
+    LaunchedEffect(history) { history.load() }
+    LaunchedEffect(history) { snapshotFlow { history.query.text.toString() }.drop(1).collect { history.list.requestScrollToItem(0) } }
+    val shown = history.shown ?: return
+    val settings = LocalSettings.current
+    val playback = LocalPlayback.current
+    val paused = settings[Switch.PauseHistory]
+    val selection = history.selection
+    val selecting = selection.active
+    val days = remember(shown) { shown.days(ZoneId.systemDefault()) }
+    val first = days.keys.firstOrNull().takeUnless { paused }
+    Box(Modifier.fillMaxSize()) {
+        Videos(history.list, colours, edges, between = SMALL_GAP) {
+            wide("heading", "head") {
+                Row(Modifier.fillMaxWidth().height(32.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Heading(if (paused) stringResource(R.string.paused) else first?.let { named(it) }.orEmpty(), colours)
+                    Box(Modifier.clickable(role = Role.Button) { settings[Switch.PauseHistory] = !paused }.requiredHeight(48.dp).padding(start = 16.dp), Alignment.Center) {
+                        BasicText(stringResource(if (paused) R.string.resume else R.string.pause), style = buttonType.copy(colours.text), maxLines = 1)
+                    }
+                }
+            }
+            for ((day, rows) in days) {
+                if (day != first) wide("heading", day) { Heading(named(day), colours) }
+                items(rows, Opening::id, contentType = { "video" }) { row ->
+                    val gone = history.gone(row)
+                    Swipeable(
+                        listOf(
+                            if (gone) SwipeAction(R.string.bring_back, { R.drawable.ic_undo }) { history.bringBack(row) }
+                            else SwipeAction(R.string.remove, { R.drawable.ic_trash }) { history.remove(listOf(row)) },
+                        ),
+                        colours,
+                        { if (gone) history.bringBack(row) else if (!selecting) open(row.kept().result()) },
+                        if (gone) emptyList() else playback.queueing { listOf(row.kept()) },
+                        marked = if (selecting && !gone) row.id in selection else null,
+                        mark = { selection.tap(row.id) }.takeUnless { gone },
+                    ) { SmallRow(row.kept().result(), colours, gone, it, share = row::share) }
+                }
+            }
+        }
+        if (shown.isEmpty()) {
+            val whole = Modifier.fillMaxSize().padding(edges)
+            if (history.query.text.isBlank()) Empty(R.drawable.ic_history, R.string.no_videos, colours, whole) else Empty(R.drawable.ic_search, R.string.no_results, colours, whole)
+        }
+        if (selecting) SelectedHead(selection, colours, Modifier.padding(top = edges.calculateTopPadding()))
+    }
+}
+
+private val thisYear = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
+private val anyYear = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
+
+@Composable
+private fun named(day: LocalDate): String {
+    val today = LocalDate.now()
+    return when (day) {
+        today -> stringResource(R.string.today)
+        today.minusDays(1) -> stringResource(R.string.yesterday)
+        else -> day.format(if (day.year == today.year) thisYear else anyYear)
+    }
+}

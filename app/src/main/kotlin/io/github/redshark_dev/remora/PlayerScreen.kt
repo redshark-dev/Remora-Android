@@ -333,7 +333,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                 VideoDetails(playback, playback.video, list, related, edges, start, { 1 - shrunk() }, { sheet.show(Page.Description) }) { openChannel(it.channel, it.author) }
             }
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(below)) {
-                if (related.active) Bar(dark, R.drawable.ic_close, R.string.close, related::end, Modifier.padding(bottom = edge)) { Selecting(related, related.actions(), dark) {} }
+                if (related.active) Bar(dark, R.drawable.ic_close, R.string.close, related::end, Modifier.padding(bottom = edge)) { Selecting(related, related.actions { it }, dark) {} }
                 else QueueButton(playback.queue.coming.size, queueSheet, Modifier.align(Alignment.BottomCenter).padding(bottom = edge + 8.dp))
             }
             Box(
