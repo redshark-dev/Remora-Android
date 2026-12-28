@@ -253,7 +253,7 @@ private fun MacrobenchmarkScope.search() {
     if (packageName == FLOW) find(By.desc(Pattern.compile("Search|Suche"))).click()
     val field = find(By.clazz("android.widget.EditText"))
     field.click()
-    field.text = "big buck bunny 60fps 4k"
+    field.text = "big buck bunny 60fps 4k official blender foundation"
     device.pressEnter()
     find(By.clazz("android.widget.TextView").textStartsWith("Big Buck Bunny"))
     device.waitForIdle()
