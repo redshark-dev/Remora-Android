@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -18,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -143,6 +145,7 @@ fun Modifier.showWhile(show: () -> Boolean) = graphicsLayer { translationX = if 
 fun MiniDetails(playback: Playback, running: Boolean, colours: Colours, fill: () -> Color, slot: () -> Float, edge: () -> Float, modifier: Modifier) {
     val close = CustomAccessibilityAction(stringResource(R.string.close)) { playback.close(); true }
     val over = { edge() - slot() }
+    val following = playback.following
     Row(modifier.semantics { customActions = listOf(close) }, verticalAlignment = Alignment.CenterVertically) {
         Column(
             Modifier.weight(1f).clipToBounds().drawWithContent {
@@ -160,14 +163,18 @@ fun MiniDetails(playback: Playback, running: Boolean, colours: Colours, fill: ()
         ) {
             val title = textType.copy(colours.text, fontWeight = FontWeight.SemiBold)
             val video = playback.queue.current
-            BasicText(video?.title.orEmpty(), style = title, overflow = TextOverflow.Ellipsis, maxLines = 1)
-            BasicText(video?.channel.orEmpty(), style = timeType.copy(colours.secondary, fontWeight = FontWeight.Normal), overflow = TextOverflow.Ellipsis, maxLines = 1)
+            BasicText(following?.video?.title ?: video?.title.orEmpty(), style = title, overflow = TextOverflow.Ellipsis, maxLines = 1)
+            BasicText(if (following != null) stringResource(R.string.next) else video?.channel.orEmpty(), style = timeType.copy(colours.secondary, fontWeight = FontWeight.Normal), overflow = TextOverflow.Ellipsis, maxLines = 1)
         }
         val (icon, label, press) = when {
             playback.error != null -> Triple(R.drawable.ic_retry_small, R.string.try_again, playback::retry)
+            following != null -> Triple(R.drawable.ic_pause_small, R.string.cancel, playback::decline)
             running -> Triple(R.drawable.ic_pause_small, R.string.pause, playback::toggle)
             else -> Triple(R.drawable.ic_play_small, R.string.play, playback::toggle)
         }
-        Box(Modifier.clickable(role = Role.Button) { press() }.size(48.dp), Alignment.Center) { Icon(icon, stringResource(label), colours.text) }
+        Box(Modifier.clickable(role = Role.Button) { press() }.size(48.dp), Alignment.Center) {
+            if (following != null) Spacer(Modifier.size(32.dp).drawBehind { countdown(colours.text, following.left) })
+            Icon(icon, stringResource(label), colours.text)
+        }
     }
 }

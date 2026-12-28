@@ -2,6 +2,8 @@ package io.github.redshark_dev.remora
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import io.github.redshark_dev.remora.youtube.About
+import io.github.redshark_dev.remora.youtube.SearchResult
 
 enum class Repeat {
     Off, All, One;
@@ -106,6 +108,13 @@ data class Queue(
         if (repeat != Repeat.All) return null
         val (round, before) = left.earlier.partition(Queued::round)
         return left.copy(earlier = before).start(round.firstOrNull() ?: return null, waiting + round.drop(1))
+    }
+
+    /** What autoplay goes on with once nothing is left. A hidden suggestion is not among the related videos, so their first one takes its place. */
+    fun suggestion(about: About?): SearchResult? {
+        val suggested = about?.suggested
+        if (suggested == null || next != null || repeat != Repeat.Off) return null
+        return about.related.find { it.id == suggested } ?: about.related.firstOrNull()
     }
 
     fun back(): Queue? {
