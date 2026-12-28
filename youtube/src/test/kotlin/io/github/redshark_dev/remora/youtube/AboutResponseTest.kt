@@ -88,7 +88,7 @@ class AboutResponseTest {
         fun avatar(name: String) = """{"avatarViewModel":{"image":{"sources":[{"url":"$name","width":68}]}}}"""
         val streamed = """{"text":{"content":"7mo ago"},"accessibilityLabel":"Streamed 7 months ago"}"""
         val cards = listOf(
-            card("a", "VIDEO", "$channel,${row(views, streamed)},{}", image = """{"decoratedAvatarViewModel":{"avatar":${avatar("one")}}}"""),
+            card("a", "VIDEO", "$channel,${row(views, streamed)},{}", image = """{"decoratedAvatarViewModel":{"avatar":${avatar("one")},"rendererContext":{"commandContext":{"onTap":{"innertubeCommand":{"browseEndpoint":{"browseId":"UCa"}}}}}}}"""),
             card("b", "PLAYLIST", channel),
             """{"reelShelfRenderer":{}}""",
             card("c", "VIDEO", "$channel,${row(few)}", image = """{"avatarStackViewModel":{"avatars":[${avatar("first")},${avatar("second")}]}}"""),
@@ -97,11 +97,11 @@ class AboutResponseTest {
         val related = aboutIn(answer("", "", cards.joinToString())).related
         assertEquals(
             listOf(
-                listOf("a", "Title", "Channel", "36M views", "7 months", "10:35", "one"),
-                listOf("c", "Title", "Channel", "195 views", null, "10:35", "first"),
-                listOf("d", "Title", "Channel", "6.1K watching", null, "Live", null),
+                listOf("a", "Title", "Channel", "36M views", "7 months", "10:35", "one", "UCa"),
+                listOf("c", "Title", "Channel", "195 views", null, "10:35", "first", null),
+                listOf("d", "Title", "Channel", "6.1K watching", null, "Live", null, null),
             ),
-            related.map { listOf(it.id, it.title, it.channel, it.views, it.age, it.length, it.picture) },
+            related.map { listOf(it.id, it.title, it.channel, it.views, it.age, it.length, it.picture, it.channelId) },
         )
     }
 

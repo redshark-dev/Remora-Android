@@ -140,7 +140,7 @@ private fun Details(playback: Playback, video: Video?, light: Light, standing: (
                 key(playback.id) { Subscribe(playback, video) }
             }
             key(playback.id) {
-                Thumbs(playback.shelves, about?.likes, playback.dislikes?.ifEmpty { null }, onSheet, { raised }, waits, playback.dislikes == null) { playback.listed?.tap(it) }
+                Thumbs(playback.shelves, about?.likes, playback.dislikes?.ifEmpty { null }, onSheet, { raised }, waits, playback.dislikes == null) { playback.tap(it) }
             }
             Save(playback)
         }

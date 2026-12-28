@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora.youtube
 
 import java.net.URLDecoder
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
@@ -27,6 +28,12 @@ class Passage(val text: String, val url: String? = null, val video: String? = nu
 
 private const val ABOUT = "contents.twoColumnWatchNextResults.results.results.contents"
 
+internal const val RELATED_FIELDS =
+    "contents.twoColumnWatchNextResults.secondaryResults.secondaryResults.results.lockupViewModel(contentId,contentType" +
+        ",contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text" +
+        ",metadata.lockupMetadataViewModel(title.content" +
+        ",image(decoratedAvatarViewModel(avatar.avatarViewModel.image.sources,rendererContext.commandContext.onTap.innertubeCommand.browseEndpoint.browseId),avatarStackViewModel.avatars.avatarViewModel.image.sources),metadata.contentMetadataViewModel.metadataRows.metadataParts(text.content,accessibilityLabel)))"
+
 /** Without it the answer is far larger. */
 internal const val ABOUT_FIELDS =
     "$ABOUT.videoPrimaryInfoRenderer(viewCount.videoViewCountRenderer(shortViewCount.simpleText,extraShortViewCount.simpleText,viewCount.runs.text),relativeDateText.simpleText,dateText.simpleText" +
@@ -36,10 +43,7 @@ internal const val ABOUT_FIELDS =
         ",attributedDescription(content,commandRuns(startIndex,length" +
         ",onTap.innertubeCommand(urlEndpoint.url,watchEndpoint.videoId,browseEndpoint.browseId))" +
         ",attachmentRuns(startIndex,element.type.imageType.image.sources.url)))" +
-        ",contents.twoColumnWatchNextResults.secondaryResults.secondaryResults.results.lockupViewModel(contentId,contentType" +
-        ",contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text" +
-        ",metadata.lockupMetadataViewModel(title.content" +
-        ",image(decoratedAvatarViewModel.avatar.avatarViewModel.image.sources,avatarStackViewModel.avatars.avatarViewModel.image.sources),metadata.contentMetadataViewModel.metadataRows.metadataParts(text.content,accessibilityLabel)))"
+        ",$RELATED_FIELDS"
 
 internal fun aboutIn(response: String): About {
     val contents = json.parseToJsonElement(response)
@@ -56,7 +60,7 @@ internal fun aboutIn(response: String): About {
         (text("relativeDateText") ?: text("dateText"))?.let(::ageOf),
         description,
         chaptersIn(description.joinToString("") { it.text }),
-        contents.all("lockupViewModel").mapNotNull(::relatedIn).toList(),
+        relatedIn(contents),
     )
 }
 
@@ -67,6 +71,8 @@ private fun viewersIn(count: JsonObject): String? {
     val tenth = groups.getOrNull(1)?.first()?.takeIf { groups[0].length == 1 && it != '0' }
     return groups[0] + tenth?.let { ".$it" }.orEmpty() + listOf("", "K", "M")[groups.lastIndex] + word.removeSuffix(" now")
 }
+
+internal fun relatedIn(answer: JsonElement) = answer.all("lockupViewModel").mapNotNull(::relatedIn).toList()
 
 private fun relatedIn(video: JsonObject): SearchResult? {
     if (video.text("contentType") != "LOCKUP_CONTENT_TYPE_VIDEO") return null
@@ -86,6 +92,7 @@ private fun relatedIn(video: JsonObject): SearchResult? {
         video.find("thumbnailBadgeViewModel")?.text("text")?.let(::lengthOf),
         "https://i.ytimg.com/vi_webp/$id/sddefault.webp",
         video.find("lockupMetadataViewModel")?.image,
+        video.find("decoratedAvatarViewModel")?.find("browseEndpoint")?.text("browseId"),
     )
 }
 

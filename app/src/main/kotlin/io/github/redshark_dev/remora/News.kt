@@ -170,14 +170,14 @@ private fun <T> Flow<T>.slowly() = transform {
 }.distinctUntilChanged()
 
 /** Worded like the views YouTube tells elsewhere. What has yet to start has none. */
-private fun views(count: Long) = if (count == 0L) null else "${compact(count)} ${if (count == 1L) "view" else "views"}"
+fun views(count: Long) = if (count == 0L) null else "${compact(count)} ${if (count == 1L) "view" else "views"}"
 
 /** Unlike the sharper pictures this one exists for every video. */
-private fun thumbnail(video: String) = "https://i.ytimg.com/vi_webp/$video/sddefault.webp"
+fun thumbnail(video: String) = "https://i.ytimg.com/vi_webp/$video/sddefault.webp"
 
 private const val MINUTE = 60_000L
 private const val HOUR = 60 * MINUTE
-private const val DAY = 24 * HOUR
+const val DAY = 24 * HOUR
 
 /** From when on YouTube counts in a unit, and how long it is. */
 private enum class Span(val from: Long, val length: Long) {

@@ -28,6 +28,8 @@ class Remora : Application(), SingletonImageLoader.Factory {
     val storage by lazy { Room.databaseBuilder(this, Storage::class.java, "remora.db").build() }
     val lists by lazy { MyLists { storage.library() } }
     val playback by lazy { Playback(this) }
+    /** A page waits for all of its sources, so one that hangs is given up early. */
+    val suggestions by lazy { Suggestions(YouTube(5_000, ::connect), storage.preferences(), storage.history()) }
 
     @OptIn(ExperimentalCoilApi::class)
     override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context)
