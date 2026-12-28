@@ -39,7 +39,6 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource.HttpDataSourceException
 import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import androidx.media3.datasource.HttpEngineDataSource
-import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -764,11 +763,7 @@ class Playback(private val app: Remora) : Player.Listener {
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
             // Every answer names new URLs for the same stream.
             .setCacheKeyFactory { spec -> listOf("itag", "lmt", "xtags").joinToString(" ", id) { "$it=${spec.uri.getQueryParameter(it)}" } }
-            .setUpstreamDataSourceFactory(
-                ResolvingDataSource.Factory(streams) {
-                    it.withUri(it.uri.buildUpon().authority(video.server(it.uri.host!!)).build())
-                },
-            ),
+            .setUpstreamDataSourceFactory { FastestServer(streams, video) },
     ).setLoadErrorHandlingPolicy(StreamErrors)
 
     private fun loadVideoWhileVisible() {

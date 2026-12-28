@@ -1,6 +1,5 @@
 package io.github.redshark_dev.remora.youtube
 
-import java.util.concurrent.CompletableFuture
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -107,7 +106,7 @@ class PlayerResponseTest {
         assertEquals(false, videoIn(response("""{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"",$STREAM}""", seconds = 30)).short)
     }
 
-    private fun videoIn(response: String) = videoIn(response) { CompletableFuture.completedFuture(it.first()) }
+    private fun videoIn(response: String) = videoIn(response) {}
 
     private fun response(vararg formats: String, seconds: Int = 313) =
         """{"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"T","author":"A","channelId":"UCa","lengthSeconds":"$seconds","thumbnail":{"thumbnails":[
