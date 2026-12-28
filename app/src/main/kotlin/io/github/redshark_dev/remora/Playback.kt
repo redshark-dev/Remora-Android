@@ -592,7 +592,10 @@ class Playback(private val app: Remora) : Player.Listener {
         if (opening?.key == current.key) return
         val new = Opening(UUID.randomUUID().toString(), current.video, video.title, video.channel, video.author, video.seconds, video.thumbnail, published(), now(), player.currentPosition)
         opening = Recorded(current.key, new.id)
-        write { add(new) }
+        write {
+            history().add(new)
+            if (new.seconds > 0) preferences().learn(new.channel, new.name, 0.0, 1.0, new.opened)
+        }
     }
 
     private fun record(place: Long = player.currentPosition) {
@@ -601,11 +604,28 @@ class Playback(private val app: Remora) : Player.Listener {
         val more = from?.let { (place - it).coerceAtLeast(0) } ?: 0
         val published = published()
         if (from != null) from = place
-        write { reach(opening.id, place, more, watched(place, length), published) }
+        write {
+            val before = history().opening(opening.id) ?: return@write
+            history().reach(opening.id, place, more, watched(place, length), published)
+            val share = share(before.played + more, length) - share(before.played, length)
+            if (share > 0) preferences().learn(before.channel, before.name, share, -share, now())
+        }
     }
 
-    private fun write(change: History.() -> Unit) {
-        scope.launch(storage) { if (!app.storage.settings().on(Switch.PauseHistory)) app.storage.history().change() }
+    fun tap(thumb: Shelf) {
+        val listed = listed ?: return
+        val video = video ?: return
+        val before = listed.lists?.shelves() ?: return
+        listed.tap(thumb)
+        val after = before.tapped(thumb)
+        fun change(shelf: Shelf) = after.count { it == shelf } - before.count { it == shelf }
+        write { preferences().learn(video.channel, video.author, change(Shelf.Liked) * LIKE, change(Shelf.Disliked) * DISLIKE, now()) }
+    }
+
+    private fun write(change: Storage.() -> Unit) {
+        scope.launch(storage) {
+            app.storage.runInTransaction { if (!app.storage.settings().on(Switch.PauseHistory)) app.storage.change() }
+        }
     }
 
     fun takeOffer() {

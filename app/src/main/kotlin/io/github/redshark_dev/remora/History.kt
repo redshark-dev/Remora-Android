@@ -28,13 +28,43 @@ data class Opening(
     /** How much of the video ran, in ms, without what was jumped over. */
     val played: Long = 0,
     val watched: Boolean = false,
+    /** When the start page reminded of it. */
+    val reminded: Long? = null,
 )
 
 /** Where a video was left. It counts as [watched] if any of its openings does. */
 class Left(val place: Long, val watched: Boolean)
 
+/** All openings of a video together. */
+data class Seen(
+    val video: String,
+    val title: String,
+    val channel: String,
+    val name: String,
+    val seconds: Long,
+    val thumbnail: String?,
+    val published: Long?,
+    val opened: Long,
+    val played: Long = 0,
+    val watched: Boolean = false,
+    val reminded: Long? = null,
+    val thumb: Shelf? = null,
+)
+
 @Dao
 interface History {
+    @Query(
+        "SELECT video, title, channel, name, seconds, thumbnail, max(published) AS published, max(opened) AS opened, sum(played) AS played, max(watched) AS watched, max(reminded) AS reminded, " +
+            "(SELECT list FROM kept WHERE kept.video = history.video AND list IN ('Liked', 'Disliked') AND NOT gone) AS thumb FROM history GROUP BY video",
+    )
+    fun seen(): List<Seen>
+
+    @Query("UPDATE history SET reminded = :now WHERE video = :video")
+    fun remind(video: String, now: Long)
+
+    @Query("SELECT * FROM history WHERE id = :id")
+    fun opening(id: String): Opening?
+
     @Query("SELECT place, EXISTS(SELECT 1 FROM history WHERE video = :video AND watched) AS watched FROM history WHERE video = :video ORDER BY opened DESC LIMIT 1")
     fun left(video: String): Left?
 

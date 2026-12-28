@@ -156,9 +156,9 @@ fun SearchScreen(search: Search, news: () -> News, open: (SearchResult) -> Unit)
         search.search(query)
     }
 
-    val preferences = LocalPreferences.current
+    val startShelf = LocalSettings.current[startPage].shelf
     /** The shelf the library opens on, `null` while it is closed. */
-    var shelf by rememberSaveable { mutableStateOf(preferences[startPage].shelf) }
+    var shelf by rememberSaveable { mutableStateOf(startShelf) }
     val lists = LocalMyLists.current
     fun library(at: Int?) {
         lists.write { forgetGone() }

@@ -4,7 +4,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class PreferencesTest {
+class LiveSettingsTest {
     @Test
     fun `an unknown value counts as the default`() {
         for ((stored, option) in listOf(null to Theme.System, "Dark" to Theme.Dark, "Sepia" to Theme.System)) assertEquals(option, theme.of(stored))

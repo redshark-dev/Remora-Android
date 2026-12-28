@@ -63,21 +63,21 @@ import kotlinx.coroutines.withContext
 class Entry(@param:StringRes val label: Int, val words: List<Int> = emptyList(), val row: @Composable (colours: Colours, licences: () -> Unit) -> Unit)
 
 fun switch(@StringRes label: Int, switch: Switch) = Entry(label) { colours, _ ->
-    val preferences = LocalPreferences.current
-    val on = preferences[switch]
-    Line(stringResource(label), colours, Modifier.toggleable(on, role = Role.Switch) { preferences[switch] = it }) { Knob(on, colours) }
+    val settings = LocalSettings.current
+    val on = settings[switch]
+    Line(stringResource(label), colours, Modifier.toggleable(on, role = Role.Switch) { settings[switch] = it }) { Knob(on, colours) }
 }
 
 fun <T> choice(@StringRes label: Int, choice: Choice<T>, chosen: @Composable () -> (T) -> Unit = { {} }) where T : Enum<T>, T : Option =
     Entry(label, choice.options.map { it.label }) { colours, _ ->
-        val preferences = LocalPreferences.current
+        val settings = LocalSettings.current
         val menu = remember { MutableTransitionState(false) }
         val then = chosen()
         Line(stringResource(label), colours, Modifier.clickable(role = Role.DropdownList) { menu.targetState = true }) {
             Box {
-                Value(stringResource(preferences[choice].label), colours)
-                Choices(menu, choice.options, preferences[choice], { it.label }, colours, atEnd = true, 32.dp) {
-                    preferences[choice] = it
+                Value(stringResource(settings[choice].label), colours)
+                Choices(menu, choice.options, settings[choice], { it.label }, colours, atEnd = true, 32.dp) {
+                    settings[choice] = it
                     then(it)
                 }
             }
