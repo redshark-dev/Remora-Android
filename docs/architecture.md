@@ -26,7 +26,7 @@ Flow always means the [upstream app](https://github.com/Flow-Tube/Flow).
 
 - The first version plays videos only: search, player, mini player, background playback, subscriptions, watch history (#46), recommendations on the start page (#49) and settings (#35). Music comes after that feels perfect.
 - After that comes everything Flow offers (#34). The plan for each feature is signed off in its issue before any code.
-- Shorts show up like other videos. A setting hides them everywhere, also in the history, own lists and the queue, and deletes nothing (#35).
+- Shorts show up like other videos in every list and open in a player of their own (#45). A setting hides them everywhere, also in the history, own lists and the queue, and deletes nothing (#35).
 - Never a Google account. Subscriptions, history and playlists live on the device.
 - Sync comes later, through a server people host themselves. Records therefore get IDs that are unique across devices from the start.
 - Android 13 is the minimum. It has to run perfectly there, not just start.
@@ -77,6 +77,7 @@ A new module needs a reason such as build time or a platform boundary.
 | Unsubscribing | The row is only marked, and removed once the overview opens at least 1 min later | Subscribing again brings back the videos and the date without a request |
 | Settings | 1 table with a row per setting | A new setting needs no migration, and sync (#9) and backup (#53) take them along like everything else |
 | What is a Short | An upright or square video of at most 3 min | The player answer has no mark for it. The Shorts tab and the RSS feed name theirs, for others the app knows it once they have played |
+| Shorts after a swipe | Those of the list it was opened from, or of the channel after a link, then the end | YouTube's own feed works without an account, but brought any popular video after 3 to 4 Shorts (December 2026). Nobody asked for an endless one |
 | Storage | Room | |
 
 ## Own code or dependency
