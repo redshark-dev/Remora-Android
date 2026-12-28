@@ -58,7 +58,7 @@ fun LibraryLists(state: LazyGridState, selection: Selection<VideoList>, colours:
                 }
                 wide("heading") {
                     Row(Modifier.fillMaxWidth().height(32.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        Heading(R.string.my_lists, colours)
+                        Heading(stringResource(R.string.my_lists), colours)
                         // Its icon ends where the pictures do.
                         Box(Modifier.offset(x = 12.dp).requiredSize(48.dp).clickable(role = Role.Button, onClick = create), Alignment.Center) { Icon(R.drawable.ic_plus, stringResource(R.string.new_list), colours.text) }
                     }
@@ -87,7 +87,7 @@ fun LibraryLists(state: LazyGridState, selection: Selection<VideoList>, colours:
                 }
             }
             if (playlists.isEmpty()) return@Videos
-            wide("heading") { Heading(R.string.from_youtube, colours) }
+            wide("heading") { Heading(stringResource(R.string.from_youtube), colours) }
             items(playlists, { it.id }, contentType = { "list" }) { list ->
                 Swipeable(
                     if (list.gone) emptyList() else listOf(SwipeAction(R.string.remove, { R.drawable.ic_save }) { mine.write { put(list.copy(gone = true)) } }),
@@ -136,8 +136,8 @@ fun Selection<VideoList>.listActions(): List<SwipeAction> {
 }
 
 @Composable
-private fun Heading(text: Int, colours: Colours) = Box(Modifier.height(32.dp), Alignment.CenterStart) {
-    BasicText(stringResource(text), Modifier.semantics { heading() }, titleType.copy(colours.text))
+fun Heading(text: String, colours: Colours) = Box(Modifier.height(32.dp), Alignment.CenterStart) {
+    BasicText(text, Modifier.semantics { heading() }, titleType.copy(colours.text))
 }
 
 /** Its name stands below the picture, or on it when it is [low]. */

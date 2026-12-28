@@ -184,7 +184,7 @@ fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp,
                 selection.end()
             }
             val removes = list.feed == null && list.id != Shelf.Liked.name && list.id != Shelf.Disliked.name
-            Selecting(selection, selection.actions() + listOfNotNull(remove.takeIf { removes }), colours) {
+            Selecting(selection, selection.actions { it } + listOfNotNull(remove.takeIf { removes }), colours) {
                 Crossfade(if (editing) Pill.Edit else if (list.searching) Pill.Search else Pill.Play, animationSpec = tween(150)) {
                     when (it) {
                         Pill.Edit -> PillButton(R.drawable.ic_check, R.string.done, colours, white = true, press = ::endEditing)

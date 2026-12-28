@@ -102,13 +102,14 @@ fun Playback.queueing(videos: () -> List<Kept>) = listOf(
 
 /** What a bar offers for the selected videos. */
 @Composable
-fun Selection<Kept>.actions(): List<SwipeAction> {
+fun <T> Selection<T>.actions(kept: (T) -> Kept): List<SwipeAction> {
+    val videos = { chosen.map(kept).distinctBy(Kept::video) }
     val mine = LocalMyLists.current
     val list = SwipeAction(R.string.list, { R.drawable.ic_folder }) {
-        val videos = chosen
-        mine.ask(videos.map(Kept::video)) { videos }
+        val chosen = videos()
+        mine.ask(chosen.map(Kept::video)) { chosen }
     }
-    return LocalPlayback.current.queueing { chosen } + list + LocalWatched.current.marking { chosen }
+    return LocalPlayback.current.queueing(videos) + list + LocalWatched.current.marking(videos)
 }
 
 fun Modifier.marked(marked: Boolean?) = if (marked == null) this else drawWithContent {

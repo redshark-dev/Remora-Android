@@ -142,7 +142,7 @@ val LocalSunk = compositionLocalOf { { 0f } }
 fun underBar() = BAR + 24.dp + if (LocalJoined.current) ABOVE else 0.dp
 
 @Composable
-fun SearchScreen(search: Search, news: () -> News, open: (SearchResult) -> Unit) {
+fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, open: (SearchResult) -> Unit) {
     val colours = systemColours()
     val field = rememberTextFieldState()
     val list = rememberLazyGridState()
@@ -164,7 +164,7 @@ fun SearchScreen(search: Search, news: () -> News, open: (SearchResult) -> Unit)
         lists.write { forgetGone() }
         shelf = at
     }
-    shelf?.let { return LibraryScreen(it, news(), colours, { library(null) }, open) }
+    shelf?.let { return LibraryScreen(it, news(), history(), colours, { library(null) }, open) }
     val scope = rememberCoroutineScope()
     val settings = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it) })) { Sheet(scope) }
     val empty = search.results.rest == null
@@ -184,7 +184,7 @@ fun SearchScreen(search: Search, news: () -> News, open: (SearchResult) -> Unit)
             focus.clearFocus()
             if (selecting) selection.end() else library(0)
         },
-        { Selecting(selection, selection.actions(), colours) { SearchField(field, colours, { typing = it }, submit = ::submit) } },
+        { Selecting(selection, selection.actions { it }, colours) { SearchField(field, colours, { typing = it }, submit = ::submit) } },
         Modifier.below(settings),
     ) { edges ->
         if (typing) {
@@ -214,6 +214,7 @@ fun Screen(
     leave: () -> Unit,
     pill: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    search: (() -> Unit)? = null,
     list: @Composable BoxScope.(edges: PaddingValues) -> Unit,
 ) {
     val edges = WindowInsets.safeDrawing
@@ -221,7 +222,7 @@ fun Screen(
     Box(modifier.fillMaxSize().focusTarget().background(colours.background).windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal))) {
         val free = edges.asPaddingValues()
         list(PaddingValues(top = free.calculateTopPadding(), bottom = free.calculateBottomPadding() + underBar()))
-        Bar(colours, icon, label, leave, Modifier.windowInsetsPadding(edges.only(WindowInsetsSides.Bottom)), pill = pill)
+        Bar(colours, icon, label, leave, Modifier.windowInsetsPadding(edges.only(WindowInsetsSides.Bottom)), search, pill = pill)
     }
 }
 
@@ -389,14 +390,14 @@ private fun Modifier.awake(): Modifier {
 }
 
 @Composable
-fun Videos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp = 8.dp, width: Dp = 328.dp, gap: Dp = 16.dp, content: LazyGridScope.() -> Unit) {
+fun Videos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp = 8.dp, width: Dp = 328.dp, gap: Dp = 16.dp, between: Dp = LARGE_GAP, content: LazyGridScope.() -> Unit) {
     ClosesSwipe(list)
     LazyVerticalGrid(
         GridCells.Adaptive(width),
         Modifier.fillMaxSize().awake().shade(colours, edges.calculateTopPadding() + 8.dp),
         list,
         PaddingValues(16.dp, edges.calculateTopPadding() + head, 16.dp, edges.calculateBottomPadding()),
-        verticalArrangement = Arrangement.spacedBy(LARGE_GAP),
+        verticalArrangement = Arrangement.spacedBy(between),
         horizontalArrangement = Arrangement.spacedBy(gap),
         cacheWindow = LazyLayoutCacheWindow(1 / 3f, 1 / 3f),
         content = content,

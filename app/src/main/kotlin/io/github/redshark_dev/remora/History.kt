@@ -4,8 +4,12 @@ import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.RawQuery
+import androidx.room.RoomRawQuery
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -31,12 +35,16 @@ data class Opening(
     val watched: Boolean = false,
     /** When the start page reminded of it. */
     val reminded: Long? = null,
-)
+) {
+    val share get() = share(place, seconds, watched)
+}
 
 /** Where a video was left. It counts as [watched] if any of its openings does. */
 class Left(val video: String, val place: Long, val seconds: Long, val watched: Boolean) {
-    val share get() = if (watched) 1f else share(place, seconds).toFloat()
+    val share get() = share(place, seconds, watched)
 }
+
+private fun share(place: Long, seconds: Long, watched: Boolean) = if (watched) 1f else share(place, seconds).toFloat()
 
 /** All openings of a video together. */
 data class Seen(
@@ -88,13 +96,31 @@ interface History {
     @Query("DELETE FROM history WHERE id = :id")
     fun remove(id: String)
 
-    @Insert
+    @Transaction
+    fun remove(ids: List<String>) = ids.forEach(::remove)
+
+    @RawQuery([Opening::class])
+    fun openings(query: RoomRawQuery): Flow<List<Opening>>
+
+    /** The latest first, those with every word of the [query] in their title or the name of their channel. */
+    fun openings(query: String, limit: Int): Flow<List<Opening>> {
+        val words = query.split(' ').filter(String::isNotEmpty)
+        val found = words.joinToString("") { " AND title || ' ' || name LIKE ? ESCAPE '\\'" }
+        return openings(RoomRawQuery("SELECT * FROM history WHERE 1$found ORDER BY opened DESC, id LIMIT $limit") { statement ->
+            words.forEachIndexed { index, word -> statement.bindText(index + 1, containing(word)) }
+        })
+    }
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun add(opening: Opening)
 
     /** Does nothing if the row was removed meanwhile. [more] is what ran since the last time. */
     @Query("UPDATE history SET place = :place, played = played + :more, watched = watched OR :watched, published = coalesce(published, :published) WHERE id = :id")
     fun reach(id: String, place: Long, more: Long, watched: Boolean, published: Long?)
 }
+
+/** For LIKE, where % and _ stand for others. */
+fun containing(word: String) = "%${word.replace(Regex("""[\\%_]"""), """\\$0""")}%"
 
 @Entity(tableName = "setting")
 class Setting(@PrimaryKey val name: String, val value: String)

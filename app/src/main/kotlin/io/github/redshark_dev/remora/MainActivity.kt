@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
     private val playback get() = app.playback
     private val search by viewModels<Search> { viewModelFactory { initializer { Search(app.youtube) } } }
     private val news by viewModels<News> { viewModelFactory { initializer { News(app.youtube, app.storage.subscriptions(), app.storage.posts(), app.watched::hidden) } } }
+    private val history by viewModels<OpenHistory> { viewModelFactory { initializer { OpenHistory(app.storage.history()) } } }
     private var inPictureInPicture by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,7 +77,7 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalPlayback provides playback, LocalWatched provides app.watched, LocalSunk provides sunk::floatValue) {
                 Box(Modifier.showWhile { !playing || !mini.large && !inPictureInPicture }) {
                     CompositionLocalProvider(LocalJoined provides playing, LocalSeen provides { playback.id == null || !mini.large }) {
-                        SearchScreen(search, { news }, playback::open)
+                        SearchScreen(search, { news }, { history }, playback::open)
                     }
                 }
                 if (playing) CompositionLocalProvider(LocalSeen provides { !mini.small }) { PlayerScreen(playback, mini, inPictureInPicture) }

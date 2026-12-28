@@ -118,10 +118,10 @@ fun SmallVideo(
 /** The picture loses [cut] of its width and keeps its height, so that what stands before it moves nothing. */
 @Composable
 @Suppress("ModifierParameter")
-fun SmallRow(video: SearchResult, colours: Colours, gone: Boolean, picture: Modifier, cut: Dp = 0.dp, handle: @Composable () -> Unit = {}) =
+fun SmallRow(video: SearchResult, colours: Colours, gone: Boolean, picture: Modifier, cut: Dp = 0.dp, share: () -> Float = LocalWatched.current.shareOf(video.id), handle: @Composable () -> Unit = {}) =
     Small(
         Modifier.graphicsLayer { alpha = if (gone) FADED else 1f },
-        { Thumbnail(video, 4.dp, colours, picture.width(SMALL - cut), PICTURE * ((SMALL - cut) / SMALL)) },
+        { Thumbnail(video, 4.dp, colours, picture.width(SMALL - cut), PICTURE * ((SMALL - cut) / SMALL), share) },
         { BasicText(video.title, style = smallTitleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 2) },
         { below ->
             video.channel?.let { BasicText(it, below, metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1) }
@@ -160,8 +160,8 @@ fun Facts(facts: List<String>, colours: Colours, modifier: Modifier) {
 }
 
 @Composable
-fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifier, shape: Float = PICTURE) =
-    Box(modifier.aspectRatio(shape).reached(LocalWatched.current.shareOf(video.id))) {
+fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifier, shape: Float = PICTURE, share: () -> Float = LocalWatched.current.shareOf(video.id)) =
+    Box(modifier.aspectRatio(shape).reached(share)) {
         RoundedImage(video.thumbnail, 12.dp, { colours.fill }, Modifier.fillMaxSize())
         video.length?.let { Badge(it, edge) }
     }
