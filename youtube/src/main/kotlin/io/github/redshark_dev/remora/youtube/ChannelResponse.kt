@@ -31,7 +31,7 @@ internal const val NEXT = "continuationItemRenderer.continuationEndpoint.continu
 private const val LOCKUP =
     "lockupViewModel(contentId," +
         "contentImage.thumbnailViewModel(image.sources,overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text)," +
-        "metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows(badges.badgeViewModel.badgeText,metadataParts.text.content)))"
+        "metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows(badges.badgeViewModel.badgeText,metadataParts.text(content,commandRuns.onTap.innertubeCommand.browseEndpoint.browseId))))"
 
 private const val VIDEO =
     "richItemRenderer.content(shortsLockupViewModel(onTap.innertubeCommand.reelWatchEndpoint.videoId,overlayMetadata.primaryText.content," +
@@ -154,6 +154,7 @@ private fun videosIn(answer: JsonElement, named: Boolean = false): Batch<SearchR
             times.lastOrNull()?.let(::ageOf),
             video.find("thumbnailBadgeViewModel")?.text("text")?.let(::lengthOf),
             video.image,
+            channelId = video.find("contentMetadataViewModel")?.find("browseEndpoint")?.text("browseId"),
         )
     }
     val shorts = list.all("shortsLockupViewModel").mapNotNull { short ->

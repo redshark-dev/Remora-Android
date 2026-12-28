@@ -65,6 +65,7 @@ fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, m
     val queue = playback.queue
     val coming = queue.coming
     val mine = LocalMyLists.current
+    val watched = LocalWatched.current
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val list = rememberLazyGridState()
@@ -128,6 +129,7 @@ fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, m
                                 val videos = selection.chosen.map(Queued::kept).distinctBy(Kept::video)
                                 mine.ask(videos.map(Kept::video)) { videos }
                             },
+                            watched.marking { selection.chosen.map(Queued::kept).distinctBy(Kept::video) },
                             SwipeAction(R.string.remove, { R.drawable.ic_trash }) {
                                 playback.change(playback.queue.mark(selection.chosen.map(Queued::key), true))
                                 selection.end()

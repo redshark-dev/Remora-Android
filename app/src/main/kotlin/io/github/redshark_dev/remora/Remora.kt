@@ -27,6 +27,7 @@ class Remora : Application(), SingletonImageLoader.Factory {
     val youtube by lazy { YouTube(connect = ::connect) }
     val storage by lazy { Room.databaseBuilder(this, Storage::class.java, "remora.db").build() }
     val lists by lazy { MyLists { storage.library() } }
+    val watched by lazy { Watched { storage } }
     val playback by lazy { Playback(this) }
     val settings by lazy { LiveSettings { storage.settings() } }
     /** A page waits for all of its sources, so one that hangs is given up early. */

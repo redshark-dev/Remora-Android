@@ -161,7 +161,7 @@ fun Facts(facts: List<String>, colours: Colours, modifier: Modifier) {
 
 @Composable
 fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifier, shape: Float = PICTURE) =
-    Box(modifier.aspectRatio(shape)) {
+    Box(modifier.aspectRatio(shape).reached(LocalWatched.current.shareOf(video.id))) {
         RoundedImage(video.thumbnail, 12.dp, { colours.fill }, Modifier.fillMaxSize())
         video.length?.let { Badge(it, edge) }
     }

@@ -18,7 +18,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transform
@@ -34,7 +37,7 @@ class Channels(val all: List<SubscribedChannel>) {
 }
 
 /** Loads the new videos of the subscribed channels into the storage. */
-class News(private val youtube: YouTube, private val subscriptions: Subscriptions, private val posts: PostTaps) : ViewModel() {
+class News(private val youtube: YouTube, private val subscriptions: Subscriptions, private val posts: PostTaps, private val watched: () -> Set<String>) : ViewModel() {
     /** What the videos wait for, another one for each try. */
     var loading by mutableStateOf<Any?>(null)
         private set
@@ -46,9 +49,11 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     var failure by mutableStateOf<Failure?>(null)
     /** Kept here because a saved one only knows its place by number, which new videos shift. */
     val list = LazyGridState()
-    val videos = subscriptions.newVideos().slowly().map { all ->
+    /** As of the last load, so that no video leaves while somebody looks. */
+    private val hidden = MutableStateFlow<Set<String>?>(null)
+    val videos = subscriptions.newVideos().slowly().combine(hidden.filterNotNull()) { all, hidden ->
         val now = System.currentTimeMillis()
-        all.map { SearchResult(it.video, it.title, it.name, it.views, age(now - it.published), it.length, thumbnail(it.video), it.picture) }
+        all.filter { it.video !in hidden }.map { SearchResult(it.video, it.title, it.name, it.views, age(now - it.published), it.length, thumbnail(it.video), it.picture) }
     }.flowOn(Dispatchers.Default)
     val channels = subscriptions.channels().slowly().map(::Channels).flowOn(Dispatchers.Default)
     /** Kept here so it is still open after a video. */
@@ -124,6 +129,7 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
         if (loading != null) return
         loading = Any()
         job = viewModelScope.launch {
+            hidden.value = withContext(threads) { watched() }
             val outcomes = withContext(threads) { channels() }.map { async { it to runInterruptible(threads) { load(it) } } }.awaitAll()
             failed = outcomes.mapNotNullTo(mutableSetOf()) { (channel, outcome) -> channel.takeIf { outcome != Outcome.Loaded } }
             val untold = failed - told

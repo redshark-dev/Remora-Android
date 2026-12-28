@@ -7,6 +7,7 @@ import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
 
 /** One opening of a video. */
 @Entity(tableName = "history", indices = [Index("video", "opened"), Index("opened")])
@@ -33,7 +34,9 @@ data class Opening(
 )
 
 /** Where a video was left. It counts as [watched] if any of its openings does. */
-class Left(val place: Long, val watched: Boolean)
+class Left(val video: String, val place: Long, val seconds: Long, val watched: Boolean) {
+    val share get() = if (watched) 1f else share(place, seconds).toFloat()
+}
 
 /** All openings of a video together. */
 data class Seen(
@@ -54,7 +57,7 @@ data class Seen(
 @Dao
 interface History {
     @Query(
-        "SELECT video, title, channel, name, seconds, thumbnail, max(published) AS published, max(opened) AS opened, sum(played) AS played, max(watched) AS watched, max(reminded) AS reminded, " +
+        "SELECT video, title, max(channel) AS channel, name, seconds, thumbnail, max(published) AS published, max(opened) AS opened, sum(played) AS played, max(watched) AS watched, max(reminded) AS reminded, " +
             "(SELECT list FROM kept WHERE kept.video = history.video AND list IN ('Liked', 'Disliked') AND NOT gone) AS thumb FROM history GROUP BY video",
     )
     fun seen(): List<Seen>
@@ -65,8 +68,25 @@ interface History {
     @Query("SELECT * FROM history WHERE id = :id")
     fun opening(id: String): Opening?
 
-    @Query("SELECT place, EXISTS(SELECT 1 FROM history WHERE video = :video AND watched) AS watched FROM history WHERE video = :video ORDER BY opened DESC LIMIT 1")
-    fun left(video: String): Left?
+    @Query(
+        "SELECT video, place, seconds, (SELECT max(watched) FROM history AS other WHERE other.video = history.video) AS watched " +
+            "FROM history WHERE video IN (:videos) GROUP BY video HAVING max(opened)",
+    )
+    fun left(videos: Collection<String>): Flow<List<Left>>
+
+    @Query("SELECT DISTINCT video FROM history WHERE watched")
+    fun watched(): List<String>
+
+    /** The ID of the channel of a [video], as far as this device knows it. */
+    @Query("SELECT coalesce((SELECT max(channel) FROM history WHERE video = :video), (SELECT channel FROM new_video WHERE video = :video))")
+    fun channel(video: String): String?
+
+    /** Without its place, the video starts at the beginning again. */
+    @Query("UPDATE history SET watched = 0, place = 0 WHERE video = :video AND watched")
+    fun unwatch(video: String)
+
+    @Query("DELETE FROM history WHERE id = :id")
+    fun remove(id: String)
 
     @Insert
     fun add(opening: Opening)
@@ -84,6 +104,7 @@ enum class Switch(val initially: Boolean) {
     GoOn(true),
     OfferOther(true),
     PauseHistory(false),
+    HideWatched(true),
     ;
 
     fun of(stored: String?) = stored?.toBoolean() ?: initially
