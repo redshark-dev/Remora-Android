@@ -93,6 +93,7 @@ class HistoryTest {
         val rows = opened.toMutableList()
         override fun opening(id: String) = rows.find { it.id == id }
         override fun watched() = rows.filter { it.watched }.map { it.video }.distinct()
+        override fun opened() = error("")
         override fun channel(video: String) = rows.find { it.video == video }?.channel
         override fun unwatch(video: String) = rows.replaceAll { if (it.video == video && it.watched) it.copy(watched = false, place = 0) else it }
         override fun add(opening: Opening) {

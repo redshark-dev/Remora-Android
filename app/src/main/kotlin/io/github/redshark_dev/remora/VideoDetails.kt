@@ -69,22 +69,26 @@ val buttonStyle = buttonType.copy(dark.text)
 
 @Composable
 fun VideoDetails(playback: Playback, video: Video?, list: LazyGridState, selection: Selection<Kept>, edges: PaddingValues, start: Dp, standing: () -> Float, describe: () -> Unit, channel: (Video) -> Unit) {
-    val request = playback.asking
+    val related = playback.related
+    val none = related.items.isEmpty()
+    val request = playback.asking ?: related.request.takeIf { playback.about != null }
     val light = light(request)
     val error = playback.aboutError
+    LoadAhead(related, list)
     Videos(list, dark, edges, start) {
         wide("details", "details") { Details(playback, video, light, standing, describe, channel) }
-        entries(light, request != null, list, playback.related, { it.id }, "video", { index, row -> LargeShape(light, index, row, dark) }) { LargeVideo(it, selection, dark, playback::open) }
+        entries(light, request != null, list, related.items, { it.id }, "video", { index, row -> LargeShape(light, index, row, dark) }) { LargeVideo(it, selection, dark, playback::open) }
+        if (!none) wide("rest") { Rest(related, light, Missing.Videos, dark, Modifier.fillMaxWidth()) }
     }
-    if (request != null || error != null) Box(
+    if (none) Box(
         Modifier.padding(bottom = edges.calculateBottomPadding()).underHead(list, edges.calculateTopPadding() + UNDER_ROW),
         Alignment.Center,
     ) {
-        if (error == null) Late(light, dark, playback::loadAbout)
-        else {
+        if (error != null) {
             ShowAtTop(error)
             Retry(bodyType.copy(dark.text), playback::loadAbout)
-        }
+        } else if (playback.about == null) Late(light, dark, playback::loadAbout)
+        else Rest(related, light, Missing.Videos, dark, Modifier)
     }
 }
 

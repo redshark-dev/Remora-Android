@@ -86,6 +86,9 @@ interface History {
     @Query("SELECT DISTINCT video FROM history WHERE watched")
     fun watched(): List<String>
 
+    @Query("SELECT DISTINCT video FROM history")
+    fun opened(): List<String>
+
     /** The ID of the channel of a [video], as far as this device knows it. */
     @Query("SELECT coalesce((SELECT max(channel) FROM history WHERE video = :video), (SELECT channel FROM new_video WHERE video = :video))")
     fun channel(video: String): String?

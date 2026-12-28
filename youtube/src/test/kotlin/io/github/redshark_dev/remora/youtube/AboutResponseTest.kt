@@ -2,6 +2,8 @@ package io.github.redshark_dev.remora.youtube
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlinx.serialization.SerializationException
 
 class AboutResponseTest {
     @Test
@@ -88,12 +90,14 @@ class AboutResponseTest {
         val watching = """{"text":{"content":"6.1K watching"},"accessibilityLabel":"6.1 thousand watching"}"""
         fun avatar(name: String) = """{"avatarViewModel":{"image":{"sources":[{"url":"$name","width":68}]}}}"""
         val streamed = """{"text":{"content":"7mo ago"},"accessibilityLabel":"Streamed 7 months ago"}"""
+        fun more(token: String) = """{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"$token"}}}}"""
         val cards = listOf(
             card("a", "VIDEO", "$channel,${row(views, streamed)},{}", image = """{"decoratedAvatarViewModel":{"avatar":${avatar("one")},"rendererContext":{"commandContext":{"onTap":{"innertubeCommand":{"browseEndpoint":{"browseId":"UCa"}}}}}}}"""),
             card("b", "PLAYLIST", channel),
             """{"reelShelfRenderer":{}}""",
             card("c", "VIDEO", "$channel,${row(few)}", image = """{"avatarStackViewModel":{"avatars":[${avatar("first")},${avatar("second")}]}}"""),
             card("d", "VIDEO", "$channel,${row(watching)}", "LIVE"),
+            more("2"),
         )
         val about = aboutIn(answer("", "", cards.joinToString(), """"autoplay":{"autoplay":{"sets":[{"autoplayVideo":{"watchEndpoint":{"videoId":"c"}}}]}}"""))
         assertEquals("c", about.suggested)
@@ -103,8 +107,15 @@ class AboutResponseTest {
                 listOf("c", "Title", "Channel", "195 views", null, "10:35", "first", null),
                 listOf("d", "Title", "Channel", "6.1K watching", null, "Live", null, null),
             ),
-            about.related.map { listOf(it.id, it.title, it.channel, it.views, it.age, it.length, it.picture, it.channelId) },
+            about.related.items.map { listOf(it.id, it.title, it.channel, it.views, it.age, it.length, it.picture, it.channelId) },
         )
+        assertEquals("2", about.related.next)
+
+        fun page(vararg items: String) = moreRelatedIn("""{"onResponseReceivedEndpoints":[{"appendContinuationItemsAction":{"continuationItems":[${items.joinToString()}]}}]}""")
+        val next = page(card("e", "VIDEO", channel), more("3"))
+        assertEquals(listOf("e") to "3", next.items.map { it.id } to next.next)
+        assertEquals(null, page(card("f", "VIDEO", channel)).next)
+        assertFailsWith<SerializationException> { moreRelatedIn("{}") }
     }
 
     @Test

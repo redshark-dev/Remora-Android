@@ -170,6 +170,7 @@ class SuggestionsTest {
         override fun opening(id: String) = error("")
         override fun left(videos: Collection<String>) = error("")
         override fun watched() = error("")
+        override fun opened() = error("")
         override fun channel(video: String) = error("")
         override fun unwatch(video: String) = error("")
         override fun remove(id: String) = error("")
