@@ -22,7 +22,7 @@ import kotlinx.coroutines.test.setMain
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchTest {
     private var answer: (String) -> String = { throw IOException() }
-    private val search by lazy { Search(youtube { answer(it) }) }
+    private val search by lazy { Search(youtube { answer(it) }) { false } }
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())

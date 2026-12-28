@@ -119,8 +119,8 @@ class OpenList(val id: String, val playlist: KeptPlaylist? = null, val feed: Fee
     private fun <T> List<T>.found(text: (T) -> String) = if (query.text.isBlank()) this else matching(query.text, text)
 }
 
-fun openPlaylist(youtube: YouTube, scope: CoroutineScope, playlist: KeptPlaylist) =
-    OpenList(playlist.id, playlist, Feed(scope, R.string.loading_failed, youtube::moreOfPlaylist)).apply {
+fun openPlaylist(youtube: YouTube, shorts: Shorts, scope: CoroutineScope, playlist: KeptPlaylist) =
+    OpenList(playlist.id, playlist, Feed(scope, R.string.loading_failed, youtube::moreOfPlaylist, shorts::hides)).apply {
         feed?.start {
             val page = youtube.playlist(playlist.id)
             owner = page.owner

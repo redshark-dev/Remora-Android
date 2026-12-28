@@ -1,6 +1,7 @@
 package io.github.redshark_dev.remora
 
 import android.app.UiModeManager
+import android.content.res.Resources
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.derivedStateOf
@@ -45,6 +46,11 @@ class LiveSettings(private val table: () -> Settings) {
         get() = places
         set(places) = put(SWIPING, places.joinToString(",") { it.name })
 
+    /** Where search and suggestions are asked for. It follows the phone until somebody chooses another one. */
+    var country
+        get() = country(stored?.get(COUNTRY), phoneCountry)
+        set(code) = put(COUNTRY, if (code == country(null, phoneCountry)) "" else code)
+
     private fun put(name: String, value: String) {
         stored = stored.orEmpty() + (name to value)
         scope.launch(storage) { table().put(Setting(name, value)) }
@@ -62,6 +68,20 @@ fun placesOf(stored: String?): List<Swiping> {
 fun List<Swiping>.choosing(place: Int, action: Swiping) = mapIndexed { index, old ->
     if (index == place) action else if (old == action && action != Swiping.Nothing) this[place] else old
 }
+
+private const val COUNTRY = "Country"
+
+/** The region set for the phone. The default locale is the one of the texts of the app. */
+private val phoneCountry get() = Resources.getSystem().configuration.locales[0].country
+
+/** Those YouTube offers. For any other it finds nothing. */
+val countries = (
+    "AE AM AR AT AU AZ BA BD BE BG BH BO BR BY CA CH CL CO CR CY CZ DE DK DO DZ EC EE EG ES FI FR GB GE GH GR GT HK HN HR HU ID IE IL IN IQ IS IT JM JO JP " +
+        "KE KH KR KW KZ LA LB LI LK LT LU LV LY MA MD ME MK MT MX MY NG NI NL NO NP NZ OM PA PE PG PH PK PL PR PT PY QA RO RS RU SA SE SG SI SK SN SV TH TN TR TW TZ " +
+        "UA UG US UY VE VN YE ZA ZW"
+    ).split(" ")
+
+fun country(stored: String?, phone: String) = listOf(stored, phone).find { it in countries } ?: "US"
 
 interface Option {
     @get:StringRes

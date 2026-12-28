@@ -29,6 +29,7 @@ class Video(
     val author: String,
     val channel: String,
     val seconds: Long,
+    val short: Boolean,
     val thumbnail: String?,
     val storyboard: Storyboard?,
     val dash: String,
@@ -44,7 +45,7 @@ class Video(
 }
 
 /** All calls block. */
-class YouTube(private val limit: Long = LIMIT_MS, private val connect: (URL) -> URLConnection = URL::openConnection) {
+class YouTube(private val limit: Long = LIMIT_MS, private val country: () -> String = { "US" }, private val connect: (URL) -> URLConnection = URL::openConnection) {
     private var visitor: String? = null
 
     /** YouTube answers requests without a visitor with a bot check. */
@@ -135,7 +136,7 @@ class YouTube(private val limit: Long = LIMIT_MS, private val connect: (URL) -> 
 
     fun suggestions(text: String): List<String> {
         val query = URLEncoder.encode(text, Charsets.UTF_8)
-        return suggestionsIn(answer("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=en&oe=utf-8&q=$query"))
+        return suggestionsIn(answer("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=en&gl=${country()}&oe=utf-8&q=$query"))
     }
 
     private fun firstToAnswer(servers: List<String>): Future<String> {
@@ -169,7 +170,7 @@ class YouTube(private val limit: Long = LIMIT_MS, private val connect: (URL) -> 
                     put("clientName", client.name)
                     put("clientVersion", client.version)
                     put("hl", "en")
-                    put("gl", "US")
+                    put("gl", country())
                     client.device.forEach { (key, value) -> put(key, value) }
                     visitor?.let { put("visitorData", it) }
                 }

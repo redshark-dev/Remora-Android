@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
 private const val PAGE = 50
 
 /** The history while the library shows it, also behind a video. */
-class OpenHistory(private val history: History) : ViewModel() {
+class OpenHistory(private val history: History, private val shorts: Shorts) : ViewModel() {
     val list = LazyGridState()
     val query = TextFieldState()
     var searching by mutableStateOf(false)
@@ -70,9 +70,9 @@ class OpenHistory(private val history: History) : ViewModel() {
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun load() = snapshotFlow {
         val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-        query.text.trim().toString() to if (selection.whole) -1 else (last / PAGE + 2) * PAGE
-    }.flatMapLatest { (query, limit) ->
-        history.openings(query, limit).map { Loaded(query, it, it.size == limit) }
+        Triple(query.text.trim().toString(), if (selection.whole) -1 else (last / PAGE + 2) * PAGE, shorts.on)
+    }.flatMapLatest { (query, limit, hide) ->
+        history.openings(query, limit, hide).map { Loaded(query, it, it.size == limit) }
     }.collect { now ->
         loaded = now
         if (removed.isEmpty()) return@collect
@@ -124,7 +124,7 @@ fun List<Opening>.days(zone: ZoneId): Map<LocalDate, List<Opening>> {
     }
 }
 
-fun Opening.kept() = Kept(video, "", title, name, seconds, thumbnail, 0, published).also { it.channelId = channel.ifEmpty { null } }
+fun Opening.kept() = Kept(video, "", title, name, seconds, thumbnail, 0, published, short = short).also { it.channelId = channel.ifEmpty { null } }
 
 @Composable
 fun HistoryPage(history: OpenHistory, colours: Colours, edges: PaddingValues, open: (SearchResult) -> Unit) {

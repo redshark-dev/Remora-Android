@@ -89,10 +89,28 @@ class PlayerResponseTest {
         assertFailsWith<Unplayable> { videoIn(response()) }
     }
 
+    @Test
+    fun `a Short is upright or square and at most 3 min long`() {
+        val cases = mapOf(
+            Triple(1080, 1920, 180) to true,
+            Triple(1080, 1920, 181) to false,
+            Triple(1080, 1080, 180) to true,
+            Triple(1080, 1080, 181) to false,
+            Triple(1082, 1080, 30) to false,
+            Triple(1080, 1920, 0) to false,
+        )
+        for ((video, short) in cases) {
+            val (width, height, seconds) = video
+            val answer = response("""{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"",$STREAM}""", """{"itag":303,"mimeType":"video/webm; codecs=\"vp9\"","width":$width,"height":$height,"fps":60,$STREAM}""", seconds = seconds)
+            assertEquals(short, videoIn(answer).short, "$video")
+        }
+        assertEquals(false, videoIn(response("""{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"",$STREAM}""", seconds = 30)).short)
+    }
+
     private fun videoIn(response: String) = videoIn(response) { CompletableFuture.completedFuture(it.first()) }
 
-    private fun response(vararg formats: String) =
-        """{"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"T","author":"A","channelId":"UCa","lengthSeconds":"313","thumbnail":{"thumbnails":[
+    private fun response(vararg formats: String, seconds: Int = 313) =
+        """{"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"T","author":"A","channelId":"UCa","lengthSeconds":"$seconds","thumbnail":{"thumbnails":[
             {"url":"https://i.ytimg.com/small.jpg","width":320},{"url":"https://i.ytimg.com/large.jpg","width":1280}]}},
             "streamingData":{"adaptiveFormats":[${formats.joinToString()}]}}"""
 

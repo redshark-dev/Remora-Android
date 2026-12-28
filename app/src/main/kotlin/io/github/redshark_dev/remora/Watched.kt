@@ -98,7 +98,7 @@ fun mark(videos: List<Kept>, history: History, preferences: Preferences, paused:
         val length = video.seconds * 1_000
         val channel = video.channelId ?: history.channel(video.video).orEmpty()
         val played = if (paused) 0 else length
-        history.add(Opening(byHand(video.video), video.video, video.title, channel, video.channel, video.seconds, video.thumbnail, video.published, now, length, played, true))
+        history.add(Opening(byHand(video.video), video.video, video.title, channel, video.channel, video.seconds, video.thumbnail, video.published, now, length, played, true, short = video.short))
         if (played > 0 && channel.isNotEmpty()) preferences.learn(channel, video.channel, 1.0, 0.0, now)
     }
     if (open.isEmpty()) for (video in videos) {

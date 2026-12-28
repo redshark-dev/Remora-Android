@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 
 /** `votes` counts those who chose, `explanation` belongs to the right choice and `images` are squares. */
-class Post(
+data class Post(
     override val id: String,
     val text: List<Passage>,
     val age: String?,

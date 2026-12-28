@@ -60,6 +60,7 @@ class Home(
     private val settings: LiveSettings,
     private val table: () -> StoredFeed,
     private val preferences: () -> Preferences,
+    hides: (SearchResult) -> Boolean,
     private val scope: CoroutineScope = MainScope(),
     private val page: suspend (shown: Set<String>) -> List<SearchResult>,
 ) {
@@ -71,7 +72,7 @@ class Home(
     /** Before that the app draws nothing. */
     var known by mutableStateOf(false)
         private set
-    val feed = Feed<SearchResult>(scope, R.string.loading_failed) { runBlocking { follow() } }
+    val feed = Feed(scope, R.string.loading_failed, { runBlocking { follow() } }, hides)
 
     /** What a new feed waits for, another one for each try. */
     var loading by mutableStateOf<Any?>(null)
@@ -96,7 +97,7 @@ class Home(
             scope.launch {
                 preferences().learned().distinctUntilChanged().collect {
                     learned = it
-                    if (it && feed.items.isEmpty()) renew()
+                    if (it && feed.all.isEmpty()) renew()
                     known = true
                 }
             }
@@ -108,7 +109,7 @@ class Home(
         scope.launch {
             ready?.join()
             val age = System.currentTimeMillis() - (fresh?.firstOrNull()?.since ?: since)
-            if (if (feed.items.isEmpty()) learned else settings[renewal] == Renewal.Always || age !in 0..HOUR) renew()
+            if (if (feed.all.isEmpty()) learned else settings[renewal] == Renewal.Always || age !in 0..HOUR) renew()
         }
     }
 
@@ -122,7 +123,7 @@ class Home(
                 val videos = page(emptySet()).mapIndexed { place, it -> Suggestion(place, it, now) }
                 withContext(storage) { table().replace(videos) }
                 fresh = videos
-                if (feed.items.isEmpty()) swap()
+                if (feed.all.isEmpty()) swap()
             } catch (_: IOException) {
                 failed = true
                 untold = true
@@ -158,7 +159,7 @@ class Home(
 
     private suspend fun follow(): Batch<SearchResult> {
         val since = since
-        val shown = feed.items
+        val shown = feed.all
         val videos = page(shown.mapTo(mutableSetOf()) { it.id })
         withContext(storage) { table().follow(videos.mapIndexed { index, it -> Suggestion(shown.size + index, it, since) }, since) }
         return Batch(videos, "".takeIf { videos.isNotEmpty() })

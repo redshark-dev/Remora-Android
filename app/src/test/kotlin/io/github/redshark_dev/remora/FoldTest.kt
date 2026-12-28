@@ -21,7 +21,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 @OptIn(ExperimentalCoroutinesApi::class)
 class FoldTest {
     private val scope = CoroutineScope(UnconfinedTestDispatcher())
-    private val channel = OpenChannel(youtube { """{"contents":[{"tabRenderer":{"title":"Videos"}},{"tabRenderer":{"title":"Shorts"}}]}""" }, Taps(), scope, "id", "Name", null)
+    private val channel = OpenChannel(youtube { """{"contents":[{"tabRenderer":{"title":"Videos"}},{"tabRenderer":{"title":"Shorts"}}]}""" }, Taps(), shorts().first, scope, "id", "Name", null)
         .also { runBlocking { scope.coroutineContext.job.children.toList().joinAll() } }
 
     private fun fold(sheet: Sheet, info: Sheet = Sheet(TestScope())) = Fold(channel, sheet, Sheet(TestScope()), info, ScrollState(0)).apply {
