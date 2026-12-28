@@ -132,6 +132,9 @@ class Playback(private val app: Remora) : Player.Listener {
     var loading by mutableStateOf(false)
         private set
 
+    var playing by mutableStateOf(false)
+        private set
+
     private var small by mutableStateOf(false)
 
     /** Whether it is the bar above the search instead of the whole screen. */
@@ -584,6 +587,7 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
+        playing = isPlaying
         loadVideoWhileVisible()
         prepareNext()
         if (isPlaying) {

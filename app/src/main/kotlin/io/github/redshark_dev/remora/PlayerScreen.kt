@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.roundToIntSize
@@ -105,7 +106,7 @@ import kotlinx.coroutines.launch
 fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     val player = playback.player
     var size by remember(playback.id) { mutableStateOf(player.videoSize) }
-    var playing by remember { mutableStateOf(player.isPlaying) }
+    val playing = playback.playing
     var state by remember { mutableIntStateOf(player.playbackState) }
     var wanted by remember { mutableStateOf(player.playWhenReady) }
     var visibleId by remember { mutableStateOf<String?>(null) }
@@ -116,7 +117,6 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             override fun onEvents(player: Player, events: Player.Events) {
                 // Unknown for a moment when a refused stream is loaded again.
                 if (player.videoSize != VideoSize.UNKNOWN) size = player.videoSize
-                playing = player.isPlaying
                 state = player.playbackState
                 wanted = player.playWhenReady
             }
@@ -328,7 +328,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     .nestedScroll(remember(mini, density) { Shrinks(mini, density.density) }),
             ) {
                 val edges = with(density) { PaddingValues(top = safe.getTop(this).toDp(), bottom = edge + underBar()) }
-                val start = with(density) { inline.bottom.toDp() } - edges.calculateTopPadding()
+                // On the way out of picture-in-picture the window is still small for a moment.
+                val start = (with(density) { inline.bottom.toDp() } - edges.calculateTopPadding()).coerceAtLeast(0.dp)
                 VideoDetails(playback, playback.video, list, related, edges, start, { 1 - shrunk() }, { sheet.show(Page.Description) }) { openChannel(it.channel, it.author) }
             }
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(below)) {
