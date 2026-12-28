@@ -26,7 +26,7 @@ Flow always means the [upstream app](https://github.com/Flow-Tube/Flow).
 
 - The first version plays videos only: search, player, mini player, background playback, subscriptions, watch history (#46), recommendations on the start page (#49) and settings (#35). Music comes after that feels perfect.
 - After that comes everything Flow offers (#34). The plan for each feature is signed off in its issue before any code.
-- Shorts show up like other videos. A setting will hide them (#35).
+- Shorts show up like other videos. A setting hides them everywhere, also in the history, own lists and the queue, and deletes nothing (#35).
 - Never a Google account. Subscriptions, history and playlists live on the device.
 - Sync comes later, through a server people host themselves. Records therefore get IDs that are unique across devices from the start.
 - Android 13 is the minimum. It has to run perfectly there, not just start.
@@ -68,6 +68,8 @@ A new module needs a reason such as build time or a platform boundary.
 | Their durations, channel pictures | 1 browse request per channel with new videos or without a picture, as the web client with a field mask | The feed has neither, and the mask makes the answer 700 bytes instead of 44 KB. Shorts are missing from it |
 | Page of a channel | 1 browse request as the web client with a field mask, 1 more for each other order, for Shorts, posts, each kind of list, an opened list, and each next page | The feed ends after 15 uploads. The first answer tells what the channel has; the rest loads on the first look at it. The info is 1 more request, made only when it is opened. A search is YouTube's own within the channel, 1 request per page, and leaves out the Shorts it mixes in. It has none for Shorts and lists, so the app goes through their titles and loads on while they are searched. The mask makes it about 15 times smaller. Videos for members only are left out, they would not play here. The rows take the smallest image that is sharp, about 22 KB instead of 95 KB |
 | Unsubscribing | The row is only marked, and removed once the overview opens at least 1 min later | Subscribing again brings back the videos and the date without a request |
+| Settings | 1 table with a row per setting | A new setting needs no migration, and sync (#9) and backup (#53) take them along like everything else |
+| What is a Short | An upright or square video of at most 3 min | The player answer has no mark for it. The Shorts tab and the RSS feed name theirs, for others the app knows it once they have played |
 | Storage | Room | |
 
 ## Own code or dependency
