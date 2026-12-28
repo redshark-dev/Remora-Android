@@ -146,7 +146,15 @@ class Comparison {
         swipe(0.15, 0.85, 100)
     }
 
-    private fun videoFromList(app: String) = measure(app, FirstVideoFrame, setup = { search() }) {
+    private fun videoFromList(app: String) = measure(
+        app,
+        FirstVideoFrame,
+        setup = {
+            search()
+            // The result can be hidden under Remora's search bar, which then takes the tap.
+            swipe(0.6, 0.4, 100)
+        },
+    ) {
         val video = result()
         Trace.beginSection(TAP)
         video.click()
@@ -190,7 +198,7 @@ private fun MacrobenchmarkScope.search() {
     if (packageName == FLOW) find(By.desc(Pattern.compile("Search|Suche"))).click()
     val field = find(By.clazz("android.widget.EditText"))
     field.click()
-    field.text = "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film"
+    field.text = "big buck bunny 60fps 4k"
     device.pressEnter()
     find(By.clazz("android.widget.TextView").textStartsWith("Big Buck Bunny"))
     device.waitForIdle()
