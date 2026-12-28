@@ -154,7 +154,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     /** Starts by itself after the video that has ended. */
     val following by derivedStateOf {
-        countdown?.let { time -> if (app.settings[Switch.Autoplay]) queue.suggestion(about)?.let { Following(it, time) } else null }
+        countdown?.let { time -> if (app.settings[Switch.Autoplay]) queue.suggestion(about?.suggested, related)?.let { Following(it, time) } else null }
     }
 
     /** Whether something stands over the video that a tap beside it sends away. */

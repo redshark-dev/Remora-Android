@@ -1,6 +1,5 @@
 package io.github.redshark_dev.remora
 
-import io.github.redshark_dev.remora.youtube.About
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -173,16 +172,13 @@ class QueueTest {
 
     @Test
     fun `goes on with a suggestion only once nothing is left`() {
-        fun about(suggested: String?, related: String) =
-            About(null, null, null, null, null, emptyList(), emptyList(), related.map { linked("$it") }, suggested)
         val end = Queue().playOne(videos("a").single(), 0)
-        fun Queue.goesOnWith(suggested: String?, related: String) = suggestion(about(suggested, related))?.id
+        fun Queue.goesOnWith(suggested: String?, related: String) = suggestion(suggested, related.map { linked("$it") })?.id
         assertEquals("y", end.goesOnWith("y", "xyz"))
         // Hidden videos are not among the related ones.
         assertEquals("x", end.goesOnWith("h", "xyz"))
         assertEquals(null, end.goesOnWith("h", ""))
         assertEquals(null, end.goesOnWith(null, "xyz"))
-        assertEquals(null, end.suggestion(null))
         assertEquals(null, end.copy(repeat = Repeat.One).goesOnWith("y", "xyz"))
         assertEquals(null, end.copy(repeat = Repeat.All).goesOnWith("y", "xyz"))
         val more = end.last(videos("b"), 0)

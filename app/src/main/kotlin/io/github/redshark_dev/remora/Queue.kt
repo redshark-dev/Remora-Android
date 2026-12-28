@@ -2,7 +2,6 @@ package io.github.redshark_dev.remora
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import io.github.redshark_dev.remora.youtube.About
 import io.github.redshark_dev.remora.youtube.SearchResult
 
 enum class Repeat {
@@ -116,11 +115,10 @@ data class Queue(
         return left.copy(earlier = before).start(first, waiting + (round - first))
     }
 
-    /** What autoplay goes on with once nothing is left. A hidden suggestion is not among the related videos, so their first one takes its place. */
-    fun suggestion(about: About?): SearchResult? {
-        val suggested = about?.suggested
+    /** What autoplay goes on with once nothing is left. A hidden suggestion is not among the [related] videos, so their first one takes its place. */
+    fun suggestion(suggested: String?, related: List<SearchResult>): SearchResult? {
         if (suggested == null || next != null || repeat != Repeat.Off) return null
-        return about.related.find { it.id == suggested } ?: about.related.firstOrNull()
+        return related.find { it.id == suggested } ?: related.firstOrNull()
     }
 
     fun back(): Queue? {
