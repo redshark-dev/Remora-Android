@@ -49,6 +49,8 @@
     <string name="yesterday">Yesterday</string>
     <string name="new_videos">New videos</string>
     <string name="no_subscriptions">No subscriptions</string>
+    <string name="for_you">For you</string>
+    <string name="first_video">Search for a first video</string>
     <string name="settings">Settings</string>
     <string name="search_settings">Search settings</string>
     <string name="look">Look</string>
@@ -75,6 +77,13 @@
     <string name="choose_list">Choose list</string>
     <string name="saved_at_once">Saved at once</string>
     <string name="app">App</string>
+    <string name="about_videos">Suggestions</string>
+    <string name="renew_suggestions">Renew suggestions</string>
+    <string name="after_an_hour">After 1 h</string>
+    <string name="at_every_opening">At every opening</string>
+    <string name="about_history">Recommendations</string>
+    <string name="forget_recommendations">Forget recommendations</string>
+    <string name="undo">Undo</string>
     <string name="about_app">Version, licences</string>
     <string name="version">Version</string>
     <string name="source_code">Source code</string>

@@ -55,6 +55,7 @@ class Choice<T>(val name: String, val options: List<T>, private val initial: T =
 val theme = Choice("Theme", Theme.entries)
 val startPage = Choice("StartPage", StartPage.entries)
 val vibration = Choice("Vibration", Vibration.entries)
+val renewal = Choice("Renewal", Renewal.entries)
 val forgetPlayed = Choice("ForgetPlayed", Forget.entries)
 val forgetWaiting = Choice("ForgetWaiting", Forget.entries, Forget.Week)
 val bookmark = Choice("Bookmark", Bookmarking.entries)
@@ -85,6 +86,12 @@ enum class Vibration(override val label: Int) : Option {
         Gestures -> type != HapticFeedbackType.Confirm && type != HapticFeedbackType.ContextClick
         Off -> false
     }
+}
+
+/** When coming to the app renews the suggestions. */
+enum class Renewal(override val label: Int) : Option {
+    Hourly(R.string.after_an_hour),
+    Always(R.string.at_every_opening),
 }
 
 /** When a video leaves the queue by itself. */

@@ -3,6 +3,7 @@ package io.github.redshark_dev.remora
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +33,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import io.github.redshark_dev.remora.youtube.SearchResult
@@ -67,10 +69,6 @@ fun NewVideos(news: News, videos: MutableState<List<SearchResult>?>, channels: C
         message = Message(text, news::retry)
         news.failure = null
     }
-    val haptics = LocalHapticFeedback.current
-    val gap = with(LocalDensity.current) { GAP.toPx() }
-    val scope = rememberCoroutineScope()
-    val pull = remember(news, haptics, gap, scope) { Pull(news, haptics, gap, scope) }
     // The storage tells of the last videos up to 500 ms after they loaded.
     var held by remember { mutableStateOf<Any?>(null) }
     LaunchedEffect(news.loading) {
@@ -80,21 +78,32 @@ fun NewVideos(news: News, videos: MutableState<List<SearchResult>?>, channels: C
     val shown = videos.value ?: return
     val request = (news.loading ?: held).takeIf { shown.isEmpty() && channels.subscribed > 0 }
     val light = light(request)
-    Box(Modifier.fillMaxSize().nestedScroll(pull)) {
-        val row = channels.subscribed > 0
-        Arc(pull, colours, Modifier.padding(top = edges.calculateTopPadding()))
-        Box(Modifier.graphicsLayer { translationY = pull.at }) {
-            Videos(list, colours, edges, if (row) UNDER_ROW else 8.dp) {
-                entries(light, request != null, list, shown, { it.id }, "video", { index, row -> LargeShape(light, index, row, colours) }) { LargeVideo(it, selection, colours, open) }
-            }
-            if (shown.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) {
-                if (request != null) Late(light, colours, news::startOver)
-                else if (!row) Empty(R.drawable.ic_new, R.string.no_subscriptions, colours, Modifier)
-                else if (news.failed.isNotEmpty()) Retry(bodyType.copy(colours.text), news::retry)
-                else Empty(R.drawable.ic_new, R.string.no_videos, colours, Modifier)
-            }
-            if (row) ChannelsRow(channels, colours, list, Modifier.padding(top = edges.calculateTopPadding()), overview)
+    val row = channels.subscribed > 0
+    val top = edges.calculateTopPadding()
+    Pullable(news::loading, news::reload, colours, top) {
+        Videos(list, colours, edges, if (row) UNDER_ROW else 8.dp) {
+            entries(light, request != null, list, shown, { it.id }, "video", { index, row -> LargeShape(light, index, row, colours) }) { LargeVideo(it, selection, colours, open) }
         }
+        if (shown.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) {
+            if (request != null) Late(light, colours, news::startOver)
+            else if (!row) Empty(R.drawable.ic_new, R.string.no_subscriptions, colours, Modifier)
+            else if (news.failed.isNotEmpty()) Retry(bodyType.copy(colours.text), news::retry)
+            else Empty(R.drawable.ic_new, R.string.no_videos, colours, Modifier)
+        }
+        if (row) ChannelsRow(channels, colours, list, Modifier.padding(top = top), overview)
+    }
+}
+
+/** Pulling [content] down past its start calls [load]. The gap stays open while [loading] gives something. */
+@Composable
+fun Pullable(loading: () -> Any?, load: () -> Unit, colours: Colours, top: Dp, content: @Composable BoxScope.() -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val gap = with(LocalDensity.current) { GAP.toPx() }
+    val scope = rememberCoroutineScope()
+    val pull = remember(haptics, gap, scope) { Pull(loading, load, haptics, gap, scope) }
+    Box(Modifier.fillMaxSize().nestedScroll(pull)) {
+        Arc(pull, colours, Modifier.padding(top = top))
+        Box(Modifier.graphicsLayer { translationY = pull.at }, content = content)
     }
 }
 
@@ -113,7 +122,8 @@ private fun Arc(pull: Pull, colours: Colours, modifier: Modifier) {
 
 /** Pulling the list down past its start opens a gap; let go of beyond [enough], it loads and stays open meanwhile. */
 private class Pull(
-    private val news: News,
+    private val loading: () -> Any?,
+    private val load: () -> Unit,
     private val haptics: HapticFeedback,
     val enough: Float,
     private val scope: CoroutineScope,
@@ -137,12 +147,12 @@ private class Pull(
 
     override suspend fun onPreFling(available: Velocity): Velocity {
         if (at == 0f) return Velocity.Zero
-        val load = at >= enough
-        if (load) news.reload()
+        val far = at >= enough
+        if (far) load()
         settling = scope.launch {
-            if (load) {
+            if (far) {
                 settle(enough)
-                snapshotFlow { news.loading }.first { it == null }
+                snapshotFlow(loading).first { it == null }
             }
             settle(0f)
         }

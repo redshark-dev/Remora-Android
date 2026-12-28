@@ -95,6 +95,7 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         choice(R.string.start_with, startPage),
         choice(R.string.vibration, vibration),
     ),
+    Videos(R.string.videos, R.string.about_videos, choice(R.string.renew_suggestions, renewal)),
     Queue(
         R.string.queue_and_saving,
         R.string.about_queue,
@@ -102,6 +103,16 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         choice(R.string.forget_played, forgetPlayed),
         choice(R.string.forget_waiting, forgetWaiting),
         choice(R.string.bookmark, bookmark),
+    ),
+    History(
+        R.string.history,
+        R.string.about_history,
+        Entry(R.string.forget_recommendations) { colours, _ ->
+            val home = LocalHome.current
+            Line(stringResource(if (home.forgetting) R.string.undo else R.string.forget_recommendations), colours, Modifier.clickable(role = Role.Button) { home.forgetting = !home.forgetting }) {
+                if (home.forgetting) Icon(R.drawable.ic_undo, null, colours.secondary)
+            }
+        },
     ),
     App(
         R.string.app,
