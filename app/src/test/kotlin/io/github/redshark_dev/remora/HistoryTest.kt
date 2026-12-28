@@ -101,6 +101,7 @@ class HistoryTest {
         override fun remove(id: String) {
             rows.removeAll { it.id == id }
         }
+        override fun clear() = rows.clear()
         override fun openings(query: RoomRawQuery) = error("")
         override fun seen() = error("")
         override fun remind(video: String, now: Long) = error("")

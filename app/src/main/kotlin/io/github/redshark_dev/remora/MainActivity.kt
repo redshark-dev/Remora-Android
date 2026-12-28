@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
             SideEffect { composed = true }
             // Android 13 enters picture-in-picture by itself on Home, but not on back. First, so every other handler goes before it.
             BackHandler(playback.playing) {
-                if (!enterPictureInPictureMode(PictureInPictureParams.Builder().build())) moveTaskToBack(true)
+                if (!app.settings[Switch.SmallWindow] || !enterPictureInPictureMode(PictureInPictureParams.Builder().build())) moveTaskToBack(true)
             }
             val playing = playback.id != null
             val large = playing && !playback.mini
