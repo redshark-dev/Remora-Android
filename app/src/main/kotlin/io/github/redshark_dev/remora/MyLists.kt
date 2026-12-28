@@ -5,17 +5,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.redshark_dev.remora.youtube.SearchResult
 import java.text.Collator
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -25,10 +28,12 @@ import kotlinx.coroutines.withContext
 val LocalMyLists = staticCompositionLocalOf<MyLists> { error("No lists") }
 
 /** Everything kept on this device, for every screen. */
-class MyLists(open: () -> Library) {
+class MyLists(private val shorts: Shorts, open: () -> Library) {
     val library by lazy(open)
     private val scope = MainScope()
-    val contents by lazy { library.contents().map { all -> all.associateBy(Content::list) }.shared() }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val contents by lazy { snapshotFlow { shorts.on }.flatMapLatest(library::contents).map { all -> all.associateBy(Content::list) }.shared() }
 
     /** The last used first. */
     val own by lazy { library.own().map { all -> all.filter { it.id != Shelf.Saved.name } }.shared() }
@@ -48,7 +53,7 @@ class MyLists(open: () -> Library) {
     fun edit(list: String, how: OwnList.() -> OwnList) = write { edit(list, how) }
 
     /** In the order of the [list]. */
-    fun videos(list: String) = combine(library.videos(list), order(list)) { videos, order -> videos.arranged(order) }
+    fun videos(list: String) = combine(library.videos(list), order(list), shorts.changes) { videos, order, _ -> videos.filterNot { shorts.hides(it.video, it.short) }.arranged(order) }
         .flowOn(Dispatchers.Default)
 
     fun order(list: String) = library.own().map { all -> all.find { it.id == list }?.order ?: ListOrder.Latest }.distinctUntilChanged()
@@ -116,13 +121,13 @@ private fun Set<Shelf>.names() = map { it.name }.toSet()
 
 /** Its list and since when it is on it are set when it is put there. */
 fun SearchResult.kept(author: String?) =
-    Kept(id, "", title, channel ?: author.orEmpty(), secondsOf(length), thumbnail, 0, age?.let(::millisOf)?.let { System.currentTimeMillis() - it }).also { it.channelId = channelId }
+    Kept(id, "", title, channel ?: author.orEmpty(), secondsOf(length), thumbnail, 0, age?.let(::millisOf)?.let { System.currentTimeMillis() - it }, short = short).also { it.channelId = channelId }
 
 /** What a link tells about a video. */
 fun linked(id: String) = SearchResult(id, "", null, null, null, null, null)
 
 /** Without the views, which are out of date after some weeks. */
-fun Kept.result() = SearchResult(video, title, channel, null, published?.let { age(System.currentTimeMillis() - it) }, clock(seconds * 1_000).takeIf { seconds > 0 }, thumbnail)
+fun Kept.result() = SearchResult(video, title, channel, null, published?.let { age(System.currentTimeMillis() - it) }, clock(seconds * 1_000).takeIf { seconds > 0 }, thumbnail, short = short)
 
 fun List<Kept>.arranged(order: ListOrder) = when (order) {
     ListOrder.Mine -> sortedBy(Kept::position)

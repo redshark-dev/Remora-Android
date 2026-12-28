@@ -13,6 +13,12 @@ class LiveSettingsTest {
     }
 
     @Test
+    fun `a country YouTube does not know gives way`() {
+        val cases = listOf((null to "AT") to "AT", ("" to "AT") to "AT", ("DE" to "AT") to "DE", ("XX" to "AT") to "AT", (null to "AQ") to "US", (null to "") to "US")
+        for ((chosen, country) in cases) assertEquals(country, country(chosen.first, chosen.second), "$chosen")
+    }
+
+    @Test
     fun `gestures vibrate without the buttons`() {
         val gesture = HapticFeedbackType.GestureThresholdActivate
         val button = HapticFeedbackType.Confirm

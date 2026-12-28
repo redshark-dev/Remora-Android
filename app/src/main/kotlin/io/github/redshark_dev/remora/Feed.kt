@@ -1,6 +1,7 @@
 package io.github.redshark_dev.remora
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,9 +16,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 
 /** A list that loads page by page. */
-class Feed<T : Entry>(private val scope: CoroutineScope, @param:StringRes private val failure: Int, private val next: (token: String) -> Batch<T>) {
-    var items by mutableStateOf(emptyList<T>())
+class Feed<T : Entry>(private val scope: CoroutineScope, @param:StringRes private val failure: Int, private val next: (token: String) -> Batch<T>, private val hides: (T) -> Boolean = { false }) {
+    var all by mutableStateOf(emptyList<T>())
         private set
+
+    /** What of [all] the user gets to see. */
+    val items by derivedStateOf { all.filterNot(hides) }
     var rest by mutableStateOf<Rest?>(null)
         private set
     private var loading: Job? = null
@@ -34,19 +38,19 @@ class Feed<T : Entry>(private val scope: CoroutineScope, @param:StringRes privat
     }
 
     fun start(first: () -> Batch<T>) {
-        items = emptyList()
+        all = emptyList()
         load(first)
     }
 
     fun show(shown: List<T>, next: String?) {
         loading?.cancel()
-        items = shown.distinctBy { it.id }
+        all = shown.distinctBy { it.id }
         rest = next?.let { Rest.More(it) } ?: Rest.End
     }
 
     fun clear() {
         loading?.cancel()
-        items = emptyList()
+        all = emptyList()
         rest = null
     }
 
@@ -58,7 +62,7 @@ class Feed<T : Entry>(private val scope: CoroutineScope, @param:StringRes privat
         loading = scope.launch {
             rest = try {
                 val loaded = scope.request(page)
-                items = (items + loaded.items).distinctBy { it.id }
+                all = (all + loaded.items).distinctBy { it.id }
                 loaded.next?.let { Rest.More(it) } ?: Rest.End
             } catch (_: IOException) {
                 Rest.Failed(R.string.no_connection) { load(page) }

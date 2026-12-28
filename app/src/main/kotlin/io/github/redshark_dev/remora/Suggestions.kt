@@ -64,7 +64,7 @@ class Suggestions(private val youtube: YouTube, private val preferences: Prefere
         return uploads.map {
             val age = age(System.currentTimeMillis() - it.published)
             val views = page?.views?.get(it.id) ?: it.views?.let(::views)
-            Candidate(SearchResult(it.id, it.title, channel.name, views, age, page?.lengths?.get(it.id), thumbnail(it.id), page?.picture, channel.channel), null, it.published)
+            Candidate(SearchResult(it.id, it.title, channel.name, views, age, page?.lengths?.get(it.id), thumbnail(it.id), page?.picture, channel.channel, it.short), null, it.published)
         }
     }
 }

@@ -80,10 +80,14 @@
     <string name="choose_list">Choose list</string>
     <string name="saved_at_once">Saved at once</string>
     <string name="app">App</string>
-    <string name="about_videos">Suggestions</string>
+    <string name="about_videos">Shorts, suggestions, country</string>
+    <string name="hide_shorts">Hide Shorts</string>
+    <string name="hide_watched">Hide watched videos</string>
     <string name="renew_suggestions">Renew suggestions</string>
     <string name="after_an_hour">After 1 h</string>
     <string name="at_every_opening">At every opening</string>
+    <string name="show_dislikes">Show dislikes</string>
+    <string name="suggest_while_typing">Suggestions while typing</string>
     <string name="playing">Playing</string>
     <string name="about_playing">Start, small window, gestures</string>
     <string name="go_on">Continue where I stopped</string>

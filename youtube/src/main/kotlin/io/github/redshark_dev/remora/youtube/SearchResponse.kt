@@ -18,7 +18,7 @@ class Batch<out T : Entry>(val items: List<T>, val next: String?)
  * `length` is a word instead of a time for live streams and premieres. `picture` is that of the channel.
  * The page of a channel leaves out its `channelId`, and so does any list for a video that several channels made.
  */
-data class SearchResult(override val id: String, val title: String, val channel: String?, val views: String?, val age: String?, val length: String?, val thumbnail: String?, val picture: String? = null, val channelId: String? = null) : Entry
+data class SearchResult(override val id: String, val title: String, val channel: String?, val views: String?, val age: String?, val length: String?, val thumbnail: String?, val picture: String? = null, val channelId: String? = null, val short: Boolean = false) : Entry
 
 internal fun searchPageIn(response: String): Batch<SearchResult> {
     val answer = json.decodeFromString<SearchResponse>(response)

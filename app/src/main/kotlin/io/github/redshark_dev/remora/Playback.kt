@@ -106,9 +106,11 @@ class Playback(private val app: Remora) : Player.Listener {
         val seconds = video?.seconds ?: 0
         about?.chapters.orEmpty().takeIf { it.lastOrNull()?.let { last -> last.second < seconds } == true }.orEmpty()
     }
+    val related by derivedStateOf { about?.related.orEmpty().filterNot(app.shorts::hides) }
+
     /** Empty if there is no telling. */
-    var dislikes by mutableStateOf<String?>(null)
-        private set
+    val dislikes get() = if (app.settings[Switch.ShowDislikes]) counted else ""
+    private var counted by mutableStateOf<String?>(null)
 
     /** Unknown until the video has loaded. */
     var listed by mutableStateOf<Listed?>(null)
@@ -152,7 +154,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     /** Starts by itself after the video that has ended. */
     val following by derivedStateOf {
-        countdown?.let { time -> if (app.settings[Switch.Autoplay]) queue.suggestion(about)?.let { Following(it, time) } else null }
+        countdown?.let { time -> if (app.settings[Switch.Autoplay]) queue.suggestion(about?.suggested, related)?.let { Following(it, time) } else null }
     }
 
     /** Whether something stands over the video that a tap beside it sends away. */
@@ -226,7 +228,10 @@ class Playback(private val app: Remora) : Player.Listener {
     init {
         player.addListener(this)
         scope.launch(Dispatchers.Main.immediate) {
-            val stored = withContext(storage) { app.storage.queue().all() }.queue(now(), app.settings[forgetPlayed], app.settings[forgetWaiting])
+            // Before anything else, or a link that opens the app writes its video over them.
+            val rows = withContext(storage) { app.storage.queue().all() }
+            val hidden = app.shorts.changes.first()
+            val stored = rows.queue(now(), app.settings[forgetPlayed], app.settings[forgetWaiting], hidden)
             val opened = queue.current
             change(if (opened == null) stored else stored.adding { playOne(opened.kept(), now()) })
             if (opened == null && stored.current != null) {
@@ -234,6 +239,7 @@ class Playback(private val app: Remora) : Player.Listener {
                 standing = true
                 id = stored.current.video
             }
+            app.shorts.changes.collect { change(queue.copy(hidden = it)) }
         }
         val back = object : ConnectivityManager.NetworkCallback() {
             private var online = false
@@ -286,7 +292,7 @@ class Playback(private val app: Remora) : Player.Listener {
         play(queue.adding { play(list, now()) })
         this.views = views
         if (rest == null || rest.rest == Feed.Rest.End) return
-        val known = rest.items.size
+        val known = rest.all.size
         filling = scope.launch {
             reporting { rest.follow(known) { more -> change(queue.adding(moves = false) { append(more.map { it.kept(null) }, now()) }) } }
             if (filling == coroutineContext[Job]) filling = null
@@ -314,7 +320,7 @@ class Playback(private val app: Remora) : Player.Listener {
     /** With every video of the list, also those that have yet to load. */
     fun withAll(videos: List<Kept>, rest: Feed<SearchResult>, use: (List<Kept>) -> Unit) = gather(use) {
         addAll(videos)
-        rest.follow(rest.items.size) { more -> addAll(more.map { it.kept(null) }) }
+        rest.follow(rest.all.size) { more -> addAll(more.map { it.kept(null) }) }
     }
 
     fun withLists(lists: List<VideoList>, use: (List<Kept>) -> Unit) = gather(use) {
@@ -322,7 +328,7 @@ class Playback(private val app: Remora) : Player.Listener {
             is OwnList -> addAll(app.lists.videos(list.id).first().filterNot(Kept::gone))
             is KeptPlaylist -> {
                 val first = scope.request { youtube.playlist(list.id).videos }
-                addAll(first.items.map { it.kept(null) })
+                addAll(first.items.filterNot(app.shorts::hides).map { it.kept(null) })
                 follow(first.next) { more -> addAll(more.map { it.kept(null) }) }
             }
         }
@@ -347,7 +353,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private suspend fun Feed<SearchResult>.follow(known: Int, each: (List<SearchResult>) -> Unit) {
         val state = snapshotFlow { rest }.first { it !is Feed.Rest.Loading }
-        each(items.drop(known))
+        each(all.drop(known).filterNot(app.shorts::hides))
         if (state is Feed.Rest.Failed) throw IOException()
         follow((state as? Feed.Rest.More)?.token, each)
     }
@@ -356,7 +362,7 @@ class Playback(private val app: Remora) : Player.Listener {
         var next = token
         while (next != null) {
             val batch = scope.request { youtube.moreOfPlaylist(next!!) }
-            each(batch.items)
+            each(batch.items.filterNot(app.shorts::hides))
             next = batch.next
         }
     }
@@ -423,7 +429,7 @@ class Playback(private val app: Remora) : Player.Listener {
         views = null
         picture = null
         aboutError = null
-        dislikes = null
+        counted = null
         listed?.forget()
         listed = null
         subscriptions.clear()
@@ -464,7 +470,7 @@ class Playback(private val app: Remora) : Player.Listener {
     fun openChannel(id: String, name: String) {
         val known = about.takeIf { id == video?.channel }
         val open = channel?.takeIf { it.id == id }
-        if (open == null) channel = OpenChannel(youtube, app.storage.posts(), scope, id, name, known?.avatar, known?.subscribers) else open.reset()
+        if (open == null) channel = OpenChannel(youtube, app.storage.posts(), app.shorts, scope, id, name, known?.avatar, known?.subscribers) else open.reset()
         scope.launch { loadSubscription(id) }
     }
 
@@ -520,10 +526,11 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private fun show(id: String, loaded: Video) {
         video = loaded
-        change(queue.copy(current = queue.current?.copy(title = loaded.title, channel = loaded.author, seconds = loaded.seconds, thumbnail = loaded.thumbnail)))
+        change(queue.copy(current = queue.current?.run { copy(title = loaded.title, channel = loaded.author, seconds = loaded.seconds, thumbnail = loaded.thumbnail, short = short || loaded.short) }))
+        if (loaded.short) scope.launch(storage) { app.storage.shorts().learn(id) }
         scope.launch(Dispatchers.Main.immediate) { loadSubscription(loaded.channel) }
         if (listed == null) listed = Listed(app.storage.library(), scope, listOf(id)) {
-            listOf(Kept(id, "", loaded.title, loaded.author, loaded.seconds, loaded.thumbnail, 0, published()))
+            listOf(Kept(id, "", loaded.title, loaded.author, loaded.seconds, loaded.thumbnail, 0, published(), short = loaded.short))
         }
     }
 
@@ -633,7 +640,7 @@ class Playback(private val app: Remora) : Player.Listener {
         other?.let { offer = Offer(it, SystemClock.uptimeMillis()) }
         other = null
         if (opening?.key == current.key) return
-        val new = Opening(UUID.randomUUID().toString(), current.video, video.title, video.channel, video.author, video.seconds, video.thumbnail, published(), now(), player.currentPosition)
+        val new = Opening(UUID.randomUUID().toString(), current.video, video.title, video.channel, video.author, video.seconds, video.thumbnail, published(), now(), player.currentPosition, short = video.short)
         opening = Recorded(current.key, new.id)
         write {
             history().add(new)
@@ -710,13 +717,13 @@ class Playback(private val app: Remora) : Player.Listener {
         loadingAbout?.cancel()
         loadingAbout = scope.launch(Dispatchers.Main.immediate) {
             launch {
-                try {
-                    val count = withContext(Dispatchers.IO) { youtube.dislikes(id) }
-                    dislikes = compact(count)
+                snapshotFlow { app.settings[Switch.ShowDislikes] }.first { it }
+                counted = try {
+                    compact(withContext(Dispatchers.IO) { youtube.dislikes(id) })
                 } catch (_: IOException) {
-                    dislikes = ""
+                    ""
                 } catch (_: IllegalArgumentException) {
-                    dislikes = ""
+                    ""
                 }
             }
             try {

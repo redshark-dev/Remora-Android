@@ -325,6 +325,7 @@ suspend fun PagerState.choose(page: Int, list: LazyGridState) =
 
 @Composable
 private fun Suggestions(search: Search, field: TextFieldState, colours: Colours, edges: PaddingValues, pick: (String) -> Unit) {
+    if (!LocalSettings.current[Switch.SuggestWhileTyping]) return
     var suggestions by remember { mutableStateOf(emptyList<AnnotatedString>()) }
     LaunchedEffect(field, colours) {
         snapshotFlow { field.text.trim().toString() }.collectLatest { typed ->

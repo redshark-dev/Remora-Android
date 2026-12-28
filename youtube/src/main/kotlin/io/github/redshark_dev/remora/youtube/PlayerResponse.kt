@@ -35,8 +35,12 @@ internal fun videoIn(response: String, firstToAnswer: (List<String>) -> Future<S
     val fastest = firstToAnswer(servers)
     val thumbnail = details.thumbnail.largest
     val storyboard = player.storyboards?.playerStoryboardSpecRenderer?.spec?.let(::storyboardIn)
-    return Video(details.title, details.author, details.channelId, details.lengthSeconds, thumbnail, storyboard, dash(formats, details.lengthSeconds), servers.first(), fastest)
+    val picture = formats.find { it.width != null }
+    return Video(details.title, details.author, details.channelId, details.lengthSeconds, short(picture?.width, picture?.height, details.lengthSeconds), thumbnail, storyboard, dash(formats, details.lengthSeconds), servers.first(), fastest)
 }
+
+/** YouTube marks none in its answer. */
+internal fun short(width: Int?, height: Int?, seconds: Long) = width != null && height != null && width <= height && seconds in 1..180
 
 private fun dash(formats: List<Format>, seconds: Long) = buildString {
     append("""<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:dvb="urn:dvb:dash:dash-extensions:2014-1" """)

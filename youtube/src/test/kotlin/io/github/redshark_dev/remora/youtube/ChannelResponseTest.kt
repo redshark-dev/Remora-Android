@@ -81,7 +81,7 @@ class ChannelResponseTest {
                 "overlayMetadata":{"primaryText":{"content":"A Short"}},
                 "thumbnailViewModel":{"thumbnailViewModel":{"image":{"sources":[{"url":"tall","width":405}]}}}}}}},${more("next")}]}}}}]}}}""",
         )
-        assertEquals(listOf("s", "A Short", null, null, "tall"), page.items.single().let { listOf(it.id, it.title, it.age, it.length, it.thumbnail) })
+        assertEquals(listOf("s", "A Short", null, null, "tall", true), page.items.single().let { listOf(it.id, it.title, it.age, it.length, it.thumbnail, it.short) })
         assertEquals("next", page.next)
     }
 
