@@ -36,6 +36,7 @@
     <string name="zoomed">%1$d× zoom</string>
     <string name="chapters">Chapters</string>
     <string name="close">Close</string>
+    <string name="cancel">Cancel</string>
     <string name="share">Share</string>
     <string name="likes">Likes</string>
     <string name="dislikes">Dislikes</string>
@@ -87,6 +88,7 @@
     <string name="about_playing">Start, small window, gestures</string>
     <string name="go_on">Continue where I stopped</string>
     <string name="offer_other">Offer the other way</string>
+    <string name="autoplay">Autoplay</string>
     <string name="small_window">Small window on Home</string>
     <string name="double_tap">Double tap</string>
     <string name="five_seconds">5 s</string>

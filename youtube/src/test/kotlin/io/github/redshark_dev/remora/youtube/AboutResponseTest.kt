@@ -57,6 +57,7 @@ class AboutResponseTest {
         val nothing = aboutIn(answer("", ""))
         assertEquals(listOf(null, null, null, null, null), numbers(nothing))
         assertEquals(emptyList(), nothing.description)
+        assertEquals(null, nothing.suggested)
         fun live(count: String, since: String) = aboutIn(
             answer(
                 """"viewCount":{"videoViewCountRenderer":{"viewCount":{"runs":[{"text":"$count"},{"text":" watching now"}]}}},
@@ -94,14 +95,15 @@ class AboutResponseTest {
             card("c", "VIDEO", "$channel,${row(few)}", image = """{"avatarStackViewModel":{"avatars":[${avatar("first")},${avatar("second")}]}}"""),
             card("d", "VIDEO", "$channel,${row(watching)}", "LIVE"),
         )
-        val related = aboutIn(answer("", "", cards.joinToString())).related
+        val about = aboutIn(answer("", "", cards.joinToString(), """"autoplay":{"autoplay":{"sets":[{"autoplayVideo":{"watchEndpoint":{"videoId":"c"}}}]}}"""))
+        assertEquals("c", about.suggested)
         assertEquals(
             listOf(
                 listOf("a", "Title", "Channel", "36M views", "7 months", "10:35", "one", "UCa"),
                 listOf("c", "Title", "Channel", "195 views", null, "10:35", "first", null),
                 listOf("d", "Title", "Channel", "6.1K watching", null, "Live", null, null),
             ),
-            related.map { listOf(it.id, it.title, it.channel, it.views, it.age, it.length, it.picture, it.channelId) },
+            about.related.map { listOf(it.id, it.title, it.channel, it.views, it.age, it.length, it.picture, it.channelId) },
         )
     }
 
@@ -139,8 +141,8 @@ class AboutResponseTest {
         """{"menuRenderer":{"topLevelButtons":[{"segmentedLikeDislikeButtonViewModel":{"likeButtonViewModel":{"likeButtonViewModel":{
         "toggleButtonViewModel":{"toggleButtonViewModel":{"defaultButtonViewModel":{"buttonViewModel":{"title":"$title"}}}}}}}},{}]}}"""
 
-    private fun answer(primary: String, secondary: String, related: String = "") =
+    private fun answer(primary: String, secondary: String, related: String = "", suggested: String = """"autoplay":{}""") =
         """{"contents":{"twoColumnWatchNextResults":{"results":{"results":{"contents":[
         {"videoPrimaryInfoRenderer":{$primary}},{"videoSecondaryInfoRenderer":{$secondary}},{}]}},
-        "secondaryResults":{"secondaryResults":{"results":[$related]}}}}}"""
+        "secondaryResults":{"secondaryResults":{"results":[$related]}},$suggested}}}"""
 }

@@ -43,11 +43,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -99,6 +101,7 @@ import coil3.compose.rememberAsyncImagePainter
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -152,8 +155,12 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             delay(if (playback.mini) 5_000 else 250)
         }
     }
-    val stood = remember(playback.id) { playback.standing }
-    val poster = if (stood && visibleId != playback.id) rememberAsyncImagePainter(playback.queue.current?.thumbnail) else null
+    val thumbnail = remember(playback.id) { playback.queue.current?.thumbnail?.takeIf { playback.standing || playback.mini } }
+    val poster = if (thumbnail != null && visibleId != playback.id) rememberAsyncImagePainter(thumbnail) else null
+    val following = playback.following
+    val coming = following?.let { rememberAsyncImagePainter(it.video.thumbnail) }
+    var left by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(following) { following?.time?.run { runDown(last - first, first) { left = it } } }
     val ended = state == Player.STATE_ENDED
     val running = wanted && !ended
     val controls = remember { Controls(shown = !wanted) }
@@ -163,7 +170,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         if (waiting) delay(1_000)
         loading = waiting
     }
-    val dim by animateFloatAsState(if (controls.shown || playback.error != null || playback.offer != null) 1f else 0f, blink)
+    val dim by animateFloatAsState(if (controls.shown || playback.error != null || playback.asks) 1f else 0f, blink)
     val symbol by animateFloatAsState(if (controls.shown && !controls.scrubbing && playback.error == null) 1f else 0f, blink)
     val pause = painterResource(R.drawable.ic_pause)
     val play = painterResource(R.drawable.ic_play)
@@ -181,6 +188,11 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     val queueSheet = remember { Sheet(scope) }
     val related = remember(playback.id) { selection { playback.about?.related.orEmpty().map { it.kept(null) } } }
     val list = remember(playback.id) { LazyGridState() }
+    LaunchedEffect(list, following) {
+        if (following == null) return@LaunchedEffect
+        snapshotFlow { sheet.open || channelSheet.open || related.active || list.isScrollInProgress }.first { it }
+        playback.decline()
+    }
     val head = remember { VideoHead() }
     // The next video starts at the start of its list, so the picture grows there from where it is.
     val grown = remember(playback.id) { Animatable(head.last) }
@@ -356,7 +368,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     .clickable(null, null, onClickLabel = stringResource(R.string.to_start)) { scope.launch { list.animateScrollToItem(0) } },
             ) {
                 MiniDetails(
-                    playback, running, dark, pinnedFill, { thumb(Offset.Zero).right }, { if (shrunk() > 0) picture().right - pinned.left else 0f },
+                    playback, running, dark, pinnedFill, { thumb(Offset.Zero).right }, { if (shrunk() > 0) picture().right - pinned.left else 0f }, { left },
                     with(density) {
                         Modifier.offset { pinned.topLeft.round() }.size(pinned.width.toDp(), pinned.height.toDp())
                             .graphicsLayer { alpha = arriving(shrunk()) }
@@ -422,24 +434,25 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             Modifier.fillMaxSize().drawBehind {
                 val waits = visibleId != playback.id || fullscreen.still != null
                 val still = poster?.takeIf { it.intrinsicSize.isSpecified }
+                val next = coming?.takeIf { it.intrinsicSize.isSpecified }
                 val at = picture()
+                val line = maxOf(mini.arriving, arriving(shrunk()))
                 val inner = rounded()
                 clipRect(bottom = if (mini.large) this.size.height else minOf(this.size.height, visible())) {
                     // The surface ends on whole pixels, up to one further out.
-                    if (waits || still != null) clipPath(Path().apply { addRoundRect(RoundRect(at.inflate(1f), CornerRadius(inner))) }) {
+                    if (waits || still != null || next != null && line > 0) clipPath(Path().apply { addRoundRect(RoundRect(at.inflate(1f), CornerRadius(inner))) }) {
                         if (waits) drawRect(Color.Black)
-                        still?.run {
+                        for ((shown, alpha) in listOf(still to 1f, next to line)) shown?.run {
                             val whole = intrinsicSize * maxOf(at.width / intrinsicSize.width, at.height / intrinsicSize.height)
-                            translate(at.center.x - whole.width / 2, at.center.y - whole.height / 2) { draw(whole) }
+                            translate(at.center.x - whole.width / 2, at.center.y - whole.height / 2) { draw(whole, alpha) }
                         }
                     }
                     if (inPictureInPicture) return@clipRect
-                    val line = maxOf(mini.arriving, arriving(shrunk()))
                     val progress = {
                         val height = 2.dp.toPx()
                         seconds
                         val played = if (player.duration > 0) player.currentPosition.toFloat() / player.duration else 0f
-                        drawRect(Color.White, Offset(at.left, at.bottom - height), Size(at.width * played, height), alpha = line)
+                        if (coming == null) drawRect(Color.White, Offset(at.left, at.bottom - height), Size(at.width * played, height), alpha = line)
                     }
                     if (mini.large) {
                         if (line > 0) clipPath(Path().apply { addRoundRect(RoundRect(at, CornerRadius(inner))) }) { progress() }
@@ -523,7 +536,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                 },
             ) {
                 val beside = fullscreen.on && window.width > window.height
-                PlayerControls(playback, running, loading, ended, controls, fullscreen, mini, { loaded }, { 1 - listOf(sheet, channelSheet, queueSheet).minOf { if (it.beside) 1f else it.hidden }.coerceAtLeast(0f) }, beside, {
+                PlayerControls(playback, running, loading, ended, controls, fullscreen, mini, { loaded }, { left }, { 1 - listOf(sheet, channelSheet, queueSheet).minOf { if (it.beside) 1f else it.hidden }.coerceAtLeast(0f) }, beside, {
                     sheet.close()
                     if (queueSheet.open) queueSheet.close() else queueSheet.show(beside = beside)
                 }) {
@@ -534,7 +547,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         }
 
         MiniDetails(
-            playback, running, colours, inset, { thumb(Offset.Zero).right }, { if (mini.arrives) picture().right - frame().left else 0f },
+            playback, running, colours, inset, { thumb(Offset.Zero).right }, { if (mini.arrives) picture().right - frame().left else 0f }, { left },
             Modifier
                 .showWhile { !mini.large }
                 .layout { measurable, constraints ->

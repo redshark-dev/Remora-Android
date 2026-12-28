@@ -106,6 +106,7 @@ import androidx.compose.ui.util.lerp
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import io.github.redshark_dev.remora.youtube.Chapter
+import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.Storyboard
 import io.github.redshark_dev.remora.youtube.Video
 import kotlin.math.PI
@@ -176,12 +177,12 @@ class Controls(shown: Boolean) {
 }
 
 @Composable
-fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, mini: Mini, loaded: () -> List<LongRange>, covered: () -> Float, beside: Boolean, showQueue: () -> Unit, showChapters: () -> Unit) {
+fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, mini: Mini, loaded: () -> List<LongRange>, left: () -> Float, covered: () -> Float, beside: Boolean, showQueue: () -> Unit, showChapters: () -> Unit) {
     val player = playback.player
     val settings = LocalSettings.current
     var fast by remember { mutableStateOf(false) }
     var skipped by remember { mutableIntStateOf(0) }
-    LaunchedEffect(ended) { if (ended) controls.shown = true }
+    LaunchedEffect(ended, playback.following == null) { if (ended) controls.shown = playback.following == null }
     LaunchedEffect(playback.offer) { if (playback.offer != null) controls.shown = false }
     val accessibility = LocalAccessibilityManager.current
     LaunchedEffect(controls.shown, playing, controls.scrubbing) {
@@ -212,8 +213,8 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         controls.quick = false
         when {
             playback.error != null -> playback.retry()
-            playback.offer != null -> {
-                playback.declineOffer()
+            playback.asks -> {
+                playback.decline()
                 controls.toggled = false
             }
             again -> {
@@ -239,7 +240,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             .semantics {
                 contentDescription = label
                 onClick {
-                    if (playback.error != null) playback.retry() else if (playback.offer != null) playback.declineOffer() else controls.shown = !controls.shown
+                    if (playback.error != null) playback.retry() else if (playback.asks) playback.decline() else controls.shown = !controls.shown
                     true
                 }
             }
@@ -346,6 +347,9 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
     AnimatedContent(playback.offer.takeIf { failed == null }, Modifier.align(Alignment.Center), { fadeIn(blink) togetherWith fadeOut(blink) using null }, Alignment.Center) {
         if (it != null) Offered(it, playback)
     }
+    AnimatedContent(playback.following, Modifier.align(Alignment.Center), { fadeIn(blink) togetherWith fadeOut(blink) using null }, Alignment.Center) {
+        if (it != null) Following(it.video, playback, left)
+    }
     AnimatedContent(failed, Modifier.align(Alignment.Center), { fadeIn() togetherWith fadeOut() using null }, Alignment.Center) {
         if (it == null) return@AnimatedContent
         ShowAtTop(it)
@@ -360,7 +364,7 @@ private fun Offered(offer: Playback.Offer, playback: Playback) {
     LaunchedEffect(Unit) {
         val time = accessibility?.calculateRecommendedTimeoutMillis(OFFER_MS, containsText = true, containsControls = true) ?: OFFER_MS
         runDown(time, offer.since) { left = it }
-        if (playback.offer === offer) playback.declineOffer()
+        if (playback.offer === offer) playback.decline()
     }
     Column(
         Modifier.semantics { liveRegion = LiveRegionMode.Polite }.clickable(role = Role.Button, onClick = playback::takeOffer),
@@ -371,6 +375,25 @@ private fun Offered(offer: Playback.Offer, playback: Playback) {
             Image(painterResource(if (offer.place == 0L) R.drawable.ic_previous else R.drawable.ic_next), null)
         }
         BasicText(if (offer.place == 0L) stringResource(R.string.from_start) else stringResource(R.string.go_on_at, clock(offer.place)), style = noteStyle)
+    }
+}
+
+/** Above and below the ring is the same room, so it stands in the middle of the video. */
+@Composable
+private fun Following(video: SearchResult, playback: Playback, left: () -> Float) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        Modifier.heightIn(min = 56.dp).padding(start = 16.dp, end = 16.dp, bottom = 8.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        Arrangement.Bottom,
+        Alignment.CenterHorizontally,
+    ) {
+        BasicText(stringResource(R.string.next), style = metaType.copy(noteStyle.color, shadow = noteStyle.shadow))
+        BasicText(video.title, style = noteStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
+    }
+    Box(Modifier.clickable(role = Role.Button, onClick = playback::follow).size(64.dp).drawBehind { countdown(Color.White, left()) }, Alignment.Center) {
+        Image(painterResource(R.drawable.ic_next), stringResource(R.string.next_video))
+    }
+    Box(Modifier.heightIn(min = 56.dp)) {
+        BasicText(stringResource(R.string.cancel), Modifier.clickable(role = Role.Button, onClick = playback::decline).padding(horizontal = 24.dp, vertical = 12.dp), noteStyle)
     }
 }
 

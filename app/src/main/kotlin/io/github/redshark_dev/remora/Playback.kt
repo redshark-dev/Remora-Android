@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.view.accessibility.AccessibilityManager
 import androidx.annotation.OptIn
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -146,6 +147,16 @@ class Playback(private val app: Remora) : Player.Listener {
     var offer by mutableStateOf<Offer?>(null)
         private set
 
+    private var countdown by mutableStateOf<LongRange?>(null)
+
+    /** Starts by itself after the video that has ended. */
+    val following by derivedStateOf {
+        countdown?.let { time -> if (app.settings[Switch.Autoplay]) queue.suggestion(about)?.let { Following(it, time) } else null }
+    }
+
+    /** Whether something stands over the video that a tap beside it sends away. */
+    val asks get() = offer != null || following != null
+
     private var small by mutableStateOf(false)
 
     /** Whether it is the bar above the search instead of the whole screen. */
@@ -160,7 +171,11 @@ class Playback(private val app: Remora) : Player.Listener {
         set(value) {
             field = value
             loadVideoWhileVisible()
+            if (!value) follow()
         }
+
+    /** Whether it is in the small window over other apps. */
+    var floating = false
 
     private val scope = MainScope()
     private val http = app.http
@@ -205,6 +220,7 @@ class Playback(private val app: Remora) : Player.Listener {
     /** Where the part that runs now began. */
     private var from: Long? = null
     private var recording: Job? = null
+    private var counting: Job? = null
 
     init {
         player.addListener(this)
@@ -249,15 +265,16 @@ class Playback(private val app: Remora) : Player.Listener {
     /** Plays 1 video, the queue goes on after it. */
     fun open(video: SearchResult) {
         mini = false
-        if (video.id != id) {
-            play(queue.adding { playOne(video.kept(null), now()) })
-            views = video.views
-            picture = video.picture
-            return
-        }
+        if (video.id != id) return start(video)
         if (error != null) return retry()
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
         player.playWhenReady = true
+    }
+
+    private fun start(video: SearchResult) {
+        play(queue.adding { playOne(video.kept(null), now()) })
+        views = video.views
+        picture = video.picture
     }
 
     /** Plays a list from its first video, seen [views] times. What [rest] still has to load is added as it comes. */
@@ -569,9 +586,32 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     override fun onPlaybackStateChanged(state: Int) {
+        countdown = null
         if (state != Player.STATE_ENDED) return
         record()
-        goOn()
+        if (queue.next == null) suggest() else goOn()
+    }
+
+    /** The video has ended, and the queue with it. */
+    private fun suggest() {
+        offer = null
+        val now = SystemClock.uptimeMillis()
+        val time = app.getSystemService(AccessibilityManager::class.java)
+            .getRecommendedTimeoutMillis(FOLLOW_MS, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS)
+        countdown = now..now + time
+        if (!visible || floating) return follow()
+        counting?.cancel()
+        counting = scope.launch {
+            delay(time.toLong())
+            follow()
+        }
+    }
+
+    /** Does not wait any longer. */
+    fun follow() {
+        val video = following?.video
+        countdown = null
+        video?.let(::start)
     }
 
     override fun onPositionDiscontinuity(before: Player.PositionInfo, after: Player.PositionInfo, reason: Int) {
@@ -635,9 +675,13 @@ class Playback(private val app: Remora) : Player.Listener {
         offer = null
     }
 
-    fun declineOffer() {
+    fun decline() {
         offer = null
+        countdown = null
     }
+
+    /** Both ends of [time] are times of [SystemClock.uptimeMillis]. */
+    data class Following(val video: SearchResult, val time: LongRange)
 
     /** [since] is a time of [SystemClock.uptimeMillis]. */
     class Offer(val place: Long, val since: Long)
@@ -678,6 +722,7 @@ class Playback(private val app: Remora) : Player.Listener {
                     val hidden = app.watched.hidden()
                     loaded.copy(related = loaded.related.filter { it.id !in hidden })
                 }
+                if (player.playbackState == Player.STATE_ENDED) suggest()
             } catch (_: IOException) {
                 aboutError = Message(app.getString(R.string.loading_failed))
             } catch (_: IllegalArgumentException) {
@@ -772,6 +817,7 @@ class Playback(private val app: Remora) : Player.Listener {
         const val ADDRESS_TIMEOUT_MS = 3_000L
         const val BACK_BUFFER_MS = 30_000
         const val PREPARE_MS = 20_000
+        const val FOLLOW_MS = 5_000
         const val RECORD_MS = 10_000L
         const val CACHE_BYTES = 512L * 1024 * 1024
     }
