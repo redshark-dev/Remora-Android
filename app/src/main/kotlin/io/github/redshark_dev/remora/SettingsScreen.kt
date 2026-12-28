@@ -93,6 +93,8 @@ fun <T> choice(@StringRes label: Int, choice: Choice<T>, chosen: @Composable () 
         }
     }
 
+private fun example(places: IntRange, @StringRes label: Int) = Entry(label, Swiping.entries.map { it.label }) { colours, _ -> SwipedExample(places, label, colours) }
+
 /** An action that waits until the settings close. Until then its row takes it back. */
 fun later(@StringRes label: Int, waiting: @Composable () -> KMutableProperty0<Boolean>) = Entry(label) { colours, _ ->
     val state = waiting()
@@ -137,6 +139,12 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         switch(R.string.small_window, Switch.SmallWindow),
         choice(R.string.double_tap, doubleTap),
         choice(R.string.holding, holding),
+    ),
+    Swiping(
+        R.string.swiping,
+        R.string.about_swiping,
+        example(0..1, R.string.swiped_right),
+        example(2..3, R.string.swiped_left),
     ),
     Queue(
         R.string.queue_and_saving,

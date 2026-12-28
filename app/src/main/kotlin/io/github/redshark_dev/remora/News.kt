@@ -53,7 +53,7 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     private val hidden = MutableStateFlow<Set<String>?>(null)
     val videos = combine(subscriptions.newVideos().slowly(), hidden.filterNotNull(), shorts.changes) { all, hidden, _ ->
         val now = System.currentTimeMillis()
-        all.filterNot { it.video in hidden || shorts.hides(it.video, it.short) }.map { SearchResult(it.video, it.title, it.name, it.views, age(now - it.published), it.length, thumbnail(it.video), it.picture, short = it.short) }
+        all.filterNot { it.video in hidden || shorts.hides(it.video, it.short) }.map { SearchResult(it.video, it.title, it.name, it.views, age(now - it.published), it.length, thumbnail(it.video), it.picture, it.channel, short = it.short) }
     }.flowOn(Dispatchers.Default)
     val channels = subscriptions.channels().slowly().map(::Channels).flowOn(Dispatchers.Default)
     /** Kept here so it is still open after a video. */

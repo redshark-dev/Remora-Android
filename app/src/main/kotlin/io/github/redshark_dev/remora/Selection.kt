@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -75,6 +76,33 @@ class Selection<T>(private val key: (T) -> Any, private val seconds: (T) -> Long
 /** Of the videos a place shows. Every state it depends on has to be read in [all]. */
 fun selection(all: () -> List<Kept>) = Selection(Kept::video, Kept::seconds) { all().distinctBy(Kept::video) }
 
+class Swipes(val right: List<SwipeAction>, val left: List<SwipeAction>)
+
+/** What the settings put beside a video. One taken out of Saved can [stay] there until the list closes. */
+@Composable
+fun swipesOf(id: String, stay: Boolean = false, video: () -> Kept): Swipes {
+    val playback = LocalPlayback.current
+    val context = LocalContext.current
+    val openChannel = LocalOpenChannel.current
+    val videos = { listOf(video()) }
+    val (next, last) = playback.queueing(videos)
+    val (saved, list) = LocalMyLists.current.actions(id, stay, video)
+    val watched = LocalWatched.current.marking(videos)
+    val places = LocalSettings.current.swiping.map {
+        when (it) {
+            Swiping.Next -> next
+            Swiping.Last -> last
+            Swiping.Saved -> saved
+            Swiping.List -> list
+            Swiping.Watched -> watched
+            Swiping.Share -> SwipeAction(R.string.share, { R.drawable.ic_share }) { context.share(id) }
+            Swiping.Channel -> openChannel?.let { open -> SwipeAction(R.string.channel, { R.drawable.ic_people }) { playback.visit(video(), open) } }
+            Swiping.Nothing -> null
+        }
+    }
+    return Swipes(places.take(2).filterNotNull(), places.drop(2).filterNotNull())
+}
+
 /** Every video can be swiped to both sides and selected. */
 @Composable
 fun SwipeableVideo(
@@ -82,18 +110,21 @@ fun SwipeableVideo(
     selection: Selection<Kept>,
     colours: Colours,
     open: () -> Unit,
-    left: List<SwipeAction>? = null,
+    swipes: Swipes? = null,
     video: () -> Kept,
     content: @Composable (picture: Modifier) -> Unit,
-) = Swipeable(
-    left ?: LocalMyLists.current.actions(id, video = video),
-    colours,
-    open,
-    LocalPlayback.current.queueing { listOf(video()) },
-    marked = if (selection.active) id in selection else null,
-    mark = { selection.tap(id) },
-    content = content,
-)
+) {
+    val sides = swipes ?: swipesOf(id, video = video)
+    Swipeable(
+        sides.left,
+        colours,
+        open,
+        sides.right,
+        marked = if (selection.active) id in selection else null,
+        mark = { selection.tap(id) },
+        content = content,
+    )
+}
 
 fun Playback.queueing(videos: () -> List<Kept>) = listOf(
     SwipeAction(R.string.next, { R.drawable.ic_first }) { queueNext(videos()) },

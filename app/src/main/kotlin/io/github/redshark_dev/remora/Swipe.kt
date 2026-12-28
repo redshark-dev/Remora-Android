@@ -4,10 +4,13 @@
  */
 package io.github.redshark_dev.remora
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.DraggableState
@@ -19,9 +22,11 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +53,7 @@ import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
@@ -55,6 +61,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -304,6 +311,36 @@ private fun Ahead(swipe: Swipe, action: SwipeAction, colours: Colours) =
         }
     }
 
+@Composable
+private fun SwipeButton(@DrawableRes icon: Int?, @StringRes label: Int, colours: Colours, modifier: Modifier, ground: DrawScope.() -> Unit) =
+    Column(modifier, Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Box(Modifier.size(CIRCLE).drawBehind(ground), Alignment.Center) { if (icon != null) Icon(icon, null, colours.text, Modifier.size(20.dp)) }
+        BasicText(stringResource(label), style = labelType.copy(colours.secondary), softWrap = false, maxLines = 1)
+    }
+
+/** A video that was swiped to one side. Its buttons, those at the 2 [places], open the menu of all actions. */
+@Composable
+fun SwipedExample(places: IntRange, @StringRes label: Int, colours: Colours) {
+    val settings = LocalSettings.current
+    val toRight = places.first == 0
+    val buttons = @Composable {
+        // The first one stands next to the video, as in the lists.
+        Row {
+            for (place in if (toRight) places.reversed() else places) Box {
+                val menu = remember { MutableTransitionState(false) }
+                val action = settings.swiping[place]
+                SwipeButton(action.icon, action.label, colours, Modifier.clickable(role = Role.DropdownList) { menu.targetState = true }.size(SLOT, 84.dp)) { ring(0f, colours) }
+                Choices(menu, Swiping.entries, action, { it.label }, colours, atEnd = !toRight, 72.dp) { settings.swiping = settings.swiping.choosing(place, it) }
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        if (toRight) buttons()
+        Image(painterResource(R.drawable.example), stringResource(label), Modifier.padding(horizontal = 8.dp).size(148.dp, 84.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+        if (!toRight) buttons()
+    }
+}
+
 /** The first one stays next to what slides and fills its ring, the others disappear meanwhile. */
 @Composable
 private fun BoxScope.Beside(swipe: Swipe, colours: Colours) {
@@ -319,7 +356,10 @@ private fun BoxScope.Beside(swipe: Swipe, colours: Colours) {
         actions.forEachIndexed { index, action ->
             val first = index == 0
             val fromEdge = actions.lastIndex - index
-            Column(
+            SwipeButton(
+                action.icon(),
+                action.label,
+                colours,
                 Modifier
                     .layout { measurable, constraints ->
                         val slot = (slots(actions.size, constraints.maxWidth) / actions.size).roundToInt()
@@ -340,14 +380,7 @@ private fun BoxScope.Beside(swipe: Swipe, colours: Colours) {
                         scaleY = scaleX
                     }
                     .clickable(null, null, role = Role.Button) { swipe.run(action) },
-                Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-                Alignment.CenterHorizontally,
-            ) {
-                Box(Modifier.size(CIRCLE).drawBehind { if (first) ring(swipe.filled(actions.size), colours) else drawCircle(colours.chosen) }, Alignment.Center) {
-                    Icon(action.icon(), null, colours.text, Modifier.size(20.dp))
-                }
-                BasicText(stringResource(action.label), style = labelType.copy(colours.secondary), softWrap = false, maxLines = 1)
-            }
+            ) { if (first) ring(swipe.filled(actions.size), colours) else drawCircle(colours.chosen) }
         }
     }
 }

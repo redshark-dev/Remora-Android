@@ -65,7 +65,9 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -111,10 +113,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.redshark_dev.remora.youtube.Owner
 import io.github.redshark_dev.remora.youtube.SearchResult
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
@@ -171,6 +175,14 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
     shelf?.let { return LibraryScreen(it, news(), history(), colours, { library(null) }, open) }
     val scope = rememberCoroutineScope()
     val settings = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it) })) { Sheet(scope) }
+    val page = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it && news().channel != null, whole = true) })) { Sheet(scope, whole = true) }
+    // The news are first asked for once a channel opens, so the start does not wait for them.
+    LaunchedEffect(page) { snapshotFlow { page.visible }.drop(1).collect { if (!it) news().closeChannel() } }
+    val openChannel = { owner: Owner ->
+        focus.clearFocus()
+        news().open(owner)
+        page.show()
+    }
     LaunchedEffect(settings.open) {
         if (settings.open) return@LaunchedEffect
         watched.clear()
@@ -194,7 +206,7 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
             if (selecting) selection.end() else library(0)
         },
         { Selecting(selection, selection.actions { it }, colours) { SearchField(field, colours, { typing = it }, focus = inField, submit = ::submit) } },
-        Modifier.below(settings),
+        Modifier.under(page).below(settings),
     ) { edges ->
         if (typing) {
             Suggestions(search, field, colours, edges) {
@@ -203,13 +215,13 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
                 field.setTextAndPlaceCursorAtEnd(it)
                 submit()
             }
-        } else if (empty) {
-            HomePage(start, selection, colours, edges, inField::requestFocus, settings::show, open)
-        } else {
-            Results(search.results, list, selection, colours, edges, open)
+        } else CompositionLocalProvider(LocalOpenChannel provides openChannel) {
+            if (empty) HomePage(start, selection, colours, edges, inField::requestFocus, settings::show, open)
+            else Results(search.results, list, selection, colours, edges, open)
         }
     }
     InnerPage(settings, colours) { SettingsScreen(settings, colours) }
+    if (page.visible) ChannelOver(news(), news().channels.collectAsState(null).value, page, 1f, colours, open)
 }
 
 /** A list below a floating bar: a pill, and next to it the way to another screen. The list runs behind the bar and the status bar. */

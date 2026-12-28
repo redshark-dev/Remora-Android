@@ -23,10 +23,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -135,7 +137,7 @@ private fun Card(menu: MutableTransitionState<Boolean>, side: Alignment, down: D
             enter = scaleIn(spring(0.8f, 700f), 0.8f, corner) + fadeIn(spring(stiffness = 1500f)),
             exit = scaleOut(spring(stiffness = 1500f), 0.9f, corner) + fadeOut(spring(stiffness = 1500f)),
         ) {
-            Column(Modifier.padding(shadow).shadow(8.dp, RoundedCornerShape(16.dp)).background(ground).width(200.dp).padding(vertical = 8.dp), content = rows)
+            Column(Modifier.padding(shadow).shadow(8.dp, RoundedCornerShape(16.dp)).background(ground).verticalScroll(rememberScrollState()).width(200.dp).padding(vertical = 8.dp), content = rows)
         }
     }
 }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -14,6 +15,7 @@ import io.github.redshark_dev.remora.youtube.Batch
 import io.github.redshark_dev.remora.youtube.ChannelInfo
 import io.github.redshark_dev.remora.youtube.Kind
 import io.github.redshark_dev.remora.youtube.Order
+import io.github.redshark_dev.remora.youtube.Owner
 import io.github.redshark_dev.remora.youtube.Playlist
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.YouTube
@@ -29,6 +31,9 @@ enum class Inner { Info, List }
 
 /** The lists of one kind. */
 class Section(val kind: Kind, val lists: Feed<Playlist>)
+
+/** Shows the page of a channel. `null` on such a page itself. */
+val LocalOpenChannel = compositionLocalOf<((Owner) -> Unit)?> { null }
 
 /** The page of a channel. Starts with what the place it was opened from already knows. */
 class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, private val hiding: Shorts, private val scope: CoroutineScope, val id: String, name: String, picture: String?, subscribers: String? = null) {

@@ -55,6 +55,7 @@ import androidx.media3.exoplayer.source.WrappingMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
 import io.github.redshark_dev.remora.youtube.About
+import io.github.redshark_dev.remora.youtube.Owner
 import io.github.redshark_dev.remora.youtube.Refused
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.Unplayable
@@ -214,6 +215,7 @@ class Playback(private val app: Remora) : Player.Listener {
     /** The start of the next video, already in the player behind the current one. */
     private var upcoming: Upcoming? = null
     private var preparing: Job? = null
+    private var visiting: Job? = null
     private var skipped = false
 
     /** What the video offers once it plays. */
@@ -459,12 +461,27 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     /** The id of the channel at this address, `null` if YouTube does not tell in time. */
-    suspend fun channelAt(address: String) = try {
-        withTimeoutOrNull(ADDRESS_TIMEOUT_MS) { scope.request { youtube.channelAt(address) } }
+    suspend fun channelAt(address: String) = channelId { youtube.channelAt(address) }
+
+    private suspend fun channelId(ask: () -> String?) = try {
+        withTimeoutOrNull(ADDRESS_TIMEOUT_MS) { scope.request(ask) }
     } catch (_: IOException) {
+        null
+    } catch (_: Unplayable) {
         null
     } catch (_: IllegalArgumentException) {
         null
+    }
+
+    /** Stored videos do not know the id of their channel, so YouTube may have to tell it. */
+    fun visit(video: Kept, open: (Owner) -> Unit) {
+        visiting?.cancel()
+        visiting = scope.launch {
+            val id = video.channelId
+                ?: withContext(storage) { app.storage.history().channel(video.video) }?.ifEmpty { null }
+                ?: channelId { youtube.video(video.video).channel }
+            if (id == null) message.value = Message(app.getString(R.string.loading_failed)) else open(Owner(id, video.channel, null))
+        }
     }
 
     fun openChannel(id: String, name: String) {

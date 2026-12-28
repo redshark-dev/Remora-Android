@@ -75,7 +75,7 @@ class MyLists(private val shorts: Shorts, open: () -> Library) {
         listed?.run { change(lists.orEmpty() + list.id) }
     }
 
-    /** What a swipe to the left offers on every video. One taken out of Saved can [stay] there until the list closes. */
+    /** Saving a video and choosing its lists. One taken out of Saved can [stay] there until the list closes. */
     fun actions(id: String, stay: Boolean = false, video: () -> Kept) = listOf(
         SwipeAction(R.string.saved, {
             val lists by remember(id) { library.lists(listOf(id)) }.collectAsState(emptyList())

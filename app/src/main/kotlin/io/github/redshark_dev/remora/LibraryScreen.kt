@@ -22,6 +22,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.redshark_dev.remora.youtube.Owner
 import io.github.redshark_dev.remora.youtube.SearchResult
 import kotlinx.coroutines.launch
 
@@ -76,6 +78,11 @@ fun LibraryScreen(first: Int, news: News, history: OpenHistory, colours: Colours
     BackHandler(new.naming, new::cancel)
     BackHandler(history.searching, history::endSearch)
     BackHandler(selecting, selection::end)
+    val openChannel = { owner: Owner ->
+        focus.clearFocus()
+        news.open(owner)
+        (if (list.open) peek else page).show()
+    }
     Screen(
         colours,
         if (selecting || history.searching) R.drawable.ic_close else if (new.naming) R.drawable.ic_check else if (sheet.open) R.drawable.ic_down else R.drawable.ic_back,
@@ -107,20 +114,22 @@ fun LibraryScreen(first: Int, news: News, history: OpenHistory, colours: Colours
         Modifier.under(page).below(list),
         { history.searching = true }.takeIf { pager.currentPage == 2 && !history.searching && !selecting },
     ) { edges ->
-        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !selecting && !new.naming && !history.searching) { shelf ->
-            if (shelf == 0) NewVideos(news, newest, channels ?: return@HorizontalPager, videos, colours, edges, sheet::show, open)
-            else if (shelf == 2) HistoryPage(history, colours, edges) {
-                focus.clearFocus()
-                open(it)
-            }
-            else LibraryLists(lists, whole, colours, edges, new::start, {
-                focus.clearFocus()
-                news.open(it)
-                list.show()
-            }) {
-                focus.clearFocus()
-                news.open(it)
-                list.show()
+        CompositionLocalProvider(LocalOpenChannel provides openChannel) {
+            HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !selecting && !new.naming && !history.searching) { shelf ->
+                if (shelf == 0) NewVideos(news, newest, channels ?: return@HorizontalPager, videos, colours, edges, sheet::show, open)
+                else if (shelf == 2) HistoryPage(history, colours, edges) {
+                    focus.clearFocus()
+                    open(it)
+                }
+                else LibraryLists(lists, whole, colours, edges, new::start, {
+                    focus.clearFocus()
+                    news.open(it)
+                    list.show()
+                }) {
+                    focus.clearFocus()
+                    news.open(it)
+                    list.show()
+                }
             }
         }
         channels?.let { if (sheet.visible) ChannelSheet(news, it, sheet, colours, edges) { channel ->
@@ -140,28 +149,31 @@ fun LibraryScreen(first: Int, news: News, history: OpenHistory, colours: Colours
         val top = safe.calculateTopPadding() + 8.dp
         InnerPage(list, colours, top) {
             Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { 
-                ListPage(it, list, colours, top, safe.calculateBottomPadding()) { owner ->
-                    focus.clearFocus()
-                    news.open(owner)
-                    peek.show()
-                }
+                CompositionLocalProvider(LocalOpenChannel provides openChannel) { ListPage(it, list, colours, top, safe.calculateBottomPadding()) }
             }
         }
     }
-    val channel = news.channel ?: return
     // Above a list it opens at half its height.
     val shown = if (peek.visible) peek else page
-    LaunchedEffect(shown.visible) { if (!shown.visible) news.closeChannel() }
-    BackHandler(shown.open, shown::close)
+    ChannelOver(news, channels, shown, if (shown === peek) 0.6f else 1f, colours, open)
+}
+
+/** The page of the open channel, over [share] of the screen. */
+@Composable
+fun ChannelOver(news: News, channels: Channels?, sheet: Sheet, share: Float, colours: Colours, open: (SearchResult) -> Unit) {
+    val channel = news.channel ?: return
+    val safe = WindowInsets.safeDrawing.asPaddingValues()
+    LaunchedEffect(sheet.visible) { if (!sheet.visible) news.closeChannel() }
+    BackHandler(sheet.open, sheet::close)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val height = if (shown === peek) maxHeight * 0.6f else maxHeight
-        Scrim(shown)
+        val height = maxHeight * share
+        Scrim(sheet)
         val stored = remember(channels, channel) { channels?.all?.find { it.channel == channel.id } }
         ChannelPage(
             channel,
-            news.subscribed(channel.id, stored),
+            if (channels == null) null else news.subscribed(channel.id, stored),
             { news.subscribe(channel.id, channel.name, it) },
-            shown,
+            sheet,
             colours,
             safe.calculateBottomPadding(),
             Modifier.align(Alignment.BottomCenter).height(height),

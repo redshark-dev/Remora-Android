@@ -169,7 +169,8 @@ fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, m
         else Rows(list, end, between = SMALL_GAP, top = 8.dp) {
             if (unfolded) items(earlier, Queued::key, contentType = { "earlier" }) {
                 Box(Modifier.animateItem(fadeOutSpec = null)) {
-                    Swipeable(mine.actions(it.video, video = it::kept), colours, { playback.jump(it.key) }, playback.queueing { listOf(it.kept()) }, alone = true) { picture ->
+                    val swipes = swipesOf(it.video, video = it::kept)
+                    Swipeable(swipes.left, colours, { playback.jump(it.key) }, swipes.right, alone = true) { picture ->
                         Box(Modifier.graphicsLayer { alpha = if (it.key == queue.current?.key) 1f else 0.6f }) {
                             SmallRow(it.kept().result(), colours, false, picture)
                         }
@@ -191,7 +192,7 @@ fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, m
                     if (selection.active) key in selection else null,
                     { selection.tap(key) },
                     { playback.jump(key) },
-                    mine.actions(queued.video, video = queued::kept),
+                    swipesOf(queued.video, video = queued::kept).left,
                     alone = true,
                 ) { gone -> playback.change(playback.queue.mark(listOf(key), gone)) }
             }
