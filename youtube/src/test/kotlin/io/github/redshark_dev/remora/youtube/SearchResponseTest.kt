@@ -9,7 +9,7 @@ class SearchResponseTest {
         val page = searchPageIn(
             """{"contents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[
             {"compactVideoRenderer":{"videoId":"aqz-KE-bpKQ","title":{"runs":[{"text":"Big Buck "},{"text":"Bunny"}]},
-              "shortBylineText":{"runs":[{"text":"Blender"}]},"publishedTimeText":{"runs":[{"text":"Streamed 12 years ago"}]},"shortViewCountText":{"runs":[{"text":"24M views"}]},
+              "shortBylineText":{"runs":[{"text":"Blender","navigationEndpoint":{"browseEndpoint":{"browseId":"UC1"}}}]},"publishedTimeText":{"runs":[{"text":"Streamed 12 years ago"}]},"shortViewCountText":{"runs":[{"text":"24M views"}]},
               "channelThumbnail":{"thumbnails":[{"url":"https://yt3.ggpht.com/a=s68","width":68}]},
               "thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/small.jpg","width":320,"height":180},
                 {"url":"https://i.ytimg.com/large.jpg","width":1280,"height":720}]},
@@ -24,10 +24,10 @@ class SearchResponseTest {
         assertEquals("token", page.next)
         assertEquals(
             listOf(
-                listOf("aqz-KE-bpKQ", "Big Buck Bunny", "Blender", "24M views", "12 years", "10:35", "https://i.ytimg.com/large.jpg", "https://yt3.ggpht.com/a=s68"),
-                listOf("rFZHOHl-L8A", "lofi", null, "5.7K watching", null, "Live", null, null),
+                listOf("aqz-KE-bpKQ", "Big Buck Bunny", "Blender", "24M views", "12 years", "10:35", "https://i.ytimg.com/large.jpg", "https://yt3.ggpht.com/a=s68", "UC1"),
+                listOf("rFZHOHl-L8A", "lofi", null, "5.7K watching", null, "Live", null, null, null),
             ),
-            page.items.map { listOf(it.id, it.title, it.channel, it.views, it.age, it.length, it.thumbnail, it.picture) },
+            page.items.map { listOf(it.id, it.title, it.channel, it.views, it.age, it.length, it.thumbnail, it.picture, it.channelId) },
         )
     }
 

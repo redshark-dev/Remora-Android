@@ -175,7 +175,11 @@ class SuggestionsTest {
             reminded += video
         }
         override fun opening(id: String) = error("")
-        override fun left(video: String) = error("")
+        override fun left(videos: Collection<String>) = error("")
+        override fun watched() = error("")
+        override fun channel(video: String) = error("")
+        override fun unwatch(video: String) = error("")
+        override fun remove(id: String) = error("")
         override fun add(opening: Opening) = error("")
         override fun reach(id: String, place: Long, more: Long, watched: Boolean, published: Long?) = error("")
     }

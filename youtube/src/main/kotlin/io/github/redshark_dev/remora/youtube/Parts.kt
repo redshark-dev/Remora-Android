@@ -20,10 +20,19 @@ internal class Thumbnails(private val thumbnails: List<Thumbnail> = emptyList())
 
 @Serializable
 internal class Text(private val runs: List<Run> = emptyList()) {
+    /** The first one it links to. */
+    val channel get() = runs.firstNotNullOfOrNull { it.navigationEndpoint?.browseEndpoint?.browseId }
+
     override fun toString() = runs.joinToString("") { it.text }
 
     @Serializable
-    class Run(val text: String)
+    class Run(val text: String, val navigationEndpoint: Target? = null)
+
+    @Serializable
+    class Target(val browseEndpoint: Browse? = null)
+
+    @Serializable
+    class Browse(val browseId: String)
 }
 
 private val aroundAge = Regex("^(Streamed|Started streaming|Premiered) (on )?| ago\\b")

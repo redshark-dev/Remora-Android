@@ -11,7 +11,7 @@ class ChannelResponseTest {
             "image":{"sources":[{"url":"small","width":360},{"url":"large","width":720}]},
             "overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"$badge"}}]}},{}]}},
             "metadata":{"lockupMetadataViewModel":{"title":{"content":"Title $id"},"metadata":{"contentMetadataViewModel":{"metadataRows":[
-            ${channel?.let { """{"metadataParts":[{"text":{"content":"$it"}}]},""" }.orEmpty()}{"metadataParts":[${parts.joinToString { """{"text":{"content":"$it"}}""" }}]}
+            ${channel?.let { """{"metadataParts":[{"text":{"content":"$it","commandRuns":[{"onTap":{"innertubeCommand":{"browseEndpoint":{"browseId":"UC1"}}}}]}}]},""" }.orEmpty()}{"metadataParts":[${parts.joinToString { """{"text":{"content":"$it"}}""" }}]}
             ${if (members) """,{"badges":[{"badgeViewModel":{"badgeText":"Members only"}}]}""" else ""}]}}}}}}}}"""
 
     private fun more(token: String) = """{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"$token"}}}}"""
@@ -127,7 +127,7 @@ class ChannelResponseTest {
             """{"contents":[${video("a", "1:00", "3K views", "2 years ago", channel = "Name")},{"continuationItemViewModel":{"continuationCommand":
                 {"innertubeCommand":{"continuationCommand":{"token":"next"}}}}}]}"""
         val page = playlistVideosIn(answer)
-        assertEquals(listOf("a", "Name", "3K views", "2 years", "next"), page.items.single().let { listOf(it.id, it.channel, it.views, it.age, page.next) })
+        assertEquals(listOf("a", "Name", "UC1", "3K views", "2 years", "next"), page.items.single().let { listOf(it.id, it.channel, it.channelId, it.views, it.age, page.next) })
         fun ownerIn(by: String) = playlistPageIn("""{"sidebar":{"playlistSidebarRenderer":{"items":[{},{"playlistSidebarSecondaryInfoRenderer":{"videoOwner":{"videoOwnerRenderer":$by}}}]}},${answer.drop(1)}""")
         val owned = ownerIn(
             """{"thumbnail":{"thumbnails":[{"url":"https://yt3/x=s48-c","width":48},{"url":"https://yt3/x=s176-c","width":176}]},

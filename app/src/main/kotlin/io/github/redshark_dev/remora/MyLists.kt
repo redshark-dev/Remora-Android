@@ -116,7 +116,7 @@ private fun Set<Shelf>.names() = map { it.name }.toSet()
 
 /** Its list and since when it is on it are set when it is put there. */
 fun SearchResult.kept(author: String?) =
-    Kept(id, "", title, channel ?: author.orEmpty(), secondsOf(length), thumbnail, 0, age?.let(::millisOf)?.let { System.currentTimeMillis() - it })
+    Kept(id, "", title, channel ?: author.orEmpty(), secondsOf(length), thumbnail, 0, age?.let(::millisOf)?.let { System.currentTimeMillis() - it }).also { it.channelId = channelId }
 
 /** What a link tells about a video. */
 fun linked(id: String) = SearchResult(id, "", null, null, null, null, null)

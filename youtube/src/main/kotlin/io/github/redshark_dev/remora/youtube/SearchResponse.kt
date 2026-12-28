@@ -16,7 +16,7 @@ class Batch<out T : Entry>(val items: List<T>, val next: String?)
 /**
  * `views` reads "83K views", or "4.6K watching" while it is live, and `age` reads "8 days".
  * `length` is a word instead of a time for live streams and premieres. `picture` is that of the channel.
- * Only related videos know their `channelId`, unless several channels made the video.
+ * The page of a channel leaves out its `channelId`, and so does any list for a video that several channels made.
  */
 data class SearchResult(override val id: String, val title: String, val channel: String?, val views: String?, val age: String?, val length: String?, val thumbnail: String?, val picture: String? = null, val channelId: String? = null) : Entry
 
@@ -34,6 +34,7 @@ internal fun searchPageIn(response: String): Batch<SearchResult> {
             video.thumbnailOverlays.firstNotNullOfOrNull { it.time }?.text?.toString()?.let(::lengthOf),
             video.thumbnail.largest,
             video.channelThumbnail.smallest,
+            video.shortBylineText?.channel,
         )
     }
     return Batch(videos, sections.flatMap { it.continuations }.firstNotNullOfOrNull { it.next }?.continuation)

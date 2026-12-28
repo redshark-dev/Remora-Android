@@ -10,7 +10,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /** What YouTube shows around a video but leaves out of the answer that plays it. */
-class About(
+data class About(
     val avatar: String?,
     val subscribers: String?,
     val likes: String?,
