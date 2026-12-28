@@ -66,6 +66,7 @@ enum class StartPage(override val label: Int, val shelf: Int?) : Option {
     Home(R.string.home, null),
     New(R.string.new_videos, 0),
     Lists(R.string.lists, 1),
+    History(R.string.history, 2),
 }
 
 enum class Vibration(override val label: Int) : Option {

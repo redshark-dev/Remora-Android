@@ -1,5 +1,6 @@
 package io.github.redshark_dev.remora
 
+import androidx.room.RoomRawQuery
 import io.github.redshark_dev.remora.youtube.SearchResult
 import java.io.IOException
 import java.util.Random
@@ -161,6 +162,7 @@ class SuggestionsTest {
 
     private class Past(private vararg val seen: Seen) : History {
         val reminded = mutableListOf<String>()
+        override fun openings(query: RoomRawQuery) = error("")
         override fun seen() = seen.toList()
         override fun remind(video: String, now: Long) {
             reminded += video

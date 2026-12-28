@@ -3,6 +3,8 @@ package io.github.redshark_dev.remora
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,16 +38,17 @@ import androidx.compose.ui.unit.dp
 import io.github.redshark_dev.remora.youtube.SearchResult
 import kotlinx.coroutines.launch
 
-private val shelves = listOf(R.drawable.ic_new to R.string.new_videos, R.drawable.ic_folder to R.string.lists)
+private val shelves = listOf(R.drawable.ic_new to R.string.new_videos, R.drawable.ic_folder to R.string.lists, R.drawable.ic_history to R.string.history)
 
 @Composable
-fun LibraryScreen(first: Int, news: News, colours: Colours, leave: () -> Unit, open: (SearchResult) -> Unit) {
+fun LibraryScreen(first: Int, news: News, history: OpenHistory, colours: Colours, leave: () -> Unit, open: (SearchResult) -> Unit) {
     val mine = LocalMyLists.current
     val pager = rememberPagerState(first) { shelves.size }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     fun close() {
         news.list.requestScrollToItem(0)
+        history.close()
         leave()
     }
     val channels by news.channels.collectAsState(null)
@@ -66,32 +69,50 @@ fun LibraryScreen(first: Int, news: News, colours: Colours, leave: () -> Unit, o
             (own.value.orEmpty() + playlists.value.orEmpty()).filterNot(VideoList::gone)
         }
     }
-    val selection = if (pager.currentPage == 0) videos else whole
+    val selection = listOf(videos, whole, history.selection)[pager.currentPage]
     val selecting = selection.active
     BackHandler(onBack = ::close)
     BackHandler(sheet.open, sheet::close)
     BackHandler(new.naming, new::cancel)
+    BackHandler(history.searching, history::endSearch)
     BackHandler(selecting, selection::end)
     Screen(
         colours,
-        if (selecting) R.drawable.ic_close else if (new.naming) R.drawable.ic_check else if (sheet.open) R.drawable.ic_down else R.drawable.ic_back,
-        if (new.naming) R.string.create else if (selecting || sheet.open) R.string.close else R.string.back,
-        { if (selecting) selection.end() else if (new.naming) new.done() else if (sheet.open) sheet.close() else close() },
+        if (selecting || history.searching) R.drawable.ic_close else if (new.naming) R.drawable.ic_check else if (sheet.open) R.drawable.ic_down else R.drawable.ic_back,
+        if (new.naming) R.string.create else if (selecting || history.searching || sheet.open) R.string.close else R.string.back,
+        { if (selecting) selection.end() else if (history.searching) history.endSearch() else if (new.naming) new.done() else if (sheet.open) sheet.close() else close() },
         {
-            Selecting(selection, if (selection === videos) videos.actions() else whole.listActions(), colours) {
-                Naming(new, colours) {
-                    Tabs(pager, shelves, colours) { index ->
-                        val covered = sheet.open && index == pager.targetPage
-                        sheet.close()
-                        if (!covered) scope.launch { pager.choose(index, if (index == 0) news.list else lists) }
+            val remove = SwipeAction(R.string.remove, { R.drawable.ic_trash }) {
+                history.remove(history.selection.chosen)
+                history.selection.end()
+            }
+            val actions = when (selection) {
+                videos -> videos.actions { it }
+                whole -> whole.listActions()
+                else -> history.selection.actions(Opening::kept) + remove
+            }
+            Selecting(selection, actions, colours) {
+                Crossfade(history.searching, animationSpec = tween(150)) { searching ->
+                    if (searching) SearchField(history.query, colours, {}, start = history.query.text.isEmpty()) { focus.clearFocus() }
+                    else Naming(new, colours) {
+                        Tabs(pager, shelves, colours) { index ->
+                            val covered = sheet.open && index == pager.targetPage
+                            sheet.close()
+                            if (!covered) scope.launch { pager.choose(index, listOf(news.list, lists, history.list)[index]) }
+                        }
                     }
                 }
             }
         },
         Modifier.under(page).below(list),
+        { history.searching = true }.takeIf { pager.currentPage == 2 && !history.searching && !selecting },
     ) { edges ->
-        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !selecting && !new.naming) { shelf ->
+        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !selecting && !new.naming && !history.searching) { shelf ->
             if (shelf == 0) NewVideos(news, newest, channels ?: return@HorizontalPager, videos, colours, edges, sheet::show, open)
+            else if (shelf == 2) HistoryPage(history, colours, edges) {
+                focus.clearFocus()
+                open(it)
+            }
             else LibraryLists(lists, whole, colours, edges, new::start, {
                 focus.clearFocus()
                 news.open(it)

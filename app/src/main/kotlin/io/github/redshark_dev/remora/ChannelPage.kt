@@ -196,7 +196,7 @@ fun ChannelPage(
                                     channel::startSearch.takeUnless { field || selecting },
                                 ) {
                                     val stored = LocalMyLists.current.playlists.collectAsState().value.orEmpty()
-                                    val actions = if (chosen === selection) selection.actions()
+                                    val actions = if (chosen === selection) selection.actions { it }
                                     else LocalPlayback.current.queueing(*lists.chosen.toTypedArray()) + LocalMyLists.current.keep(lists.chosen, stored)
                                     Selecting(chosen, actions, colours, pill)
                                 }
