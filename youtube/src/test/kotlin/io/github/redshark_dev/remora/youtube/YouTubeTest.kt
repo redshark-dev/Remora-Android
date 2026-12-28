@@ -175,6 +175,7 @@ class YouTubeTest {
     @Test
     fun `a refusal counts even if an unreachable server fails first`() {
         val servers = Servers(bad = setOf("v1"))
+        servers.down = OTHER
         val unreachable = CompletableFuture<Thread>()
         val video = servers.youtube().video(ID)
         val answer = video.open(video.address, {}) { url ->
@@ -220,6 +221,9 @@ class YouTubeTest {
 
         @Volatile
         var online = true
+
+        @Volatile
+        var down: String? = null
         var refusal: Pair<Int, String>? = null
         val asked = mutableListOf<String>()
         private var visitors = 0
@@ -232,7 +236,7 @@ class YouTubeTest {
                 override fun usingProxy() = false
                 override fun getOutputStream() = ByteArrayOutputStream()
                 override fun getResponseCode() = when {
-                    !online -> throw IOException("offline")
+                    !online || url.host == down -> throw IOException("offline")
                     url.path.endsWith("player") -> refusal?.first ?: 200
                     url.path != "/videoplayback" -> 200
                     url.path == "/videoplayback" && "$url".substringAfter("&v=") in bad -> 403
