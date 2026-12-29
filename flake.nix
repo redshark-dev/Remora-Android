@@ -20,6 +20,7 @@
           shellHook = "unset ANDROID_SDK_ROOT";
           GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${sdk}/libexec/android-sdk/build-tools/37.0.0/aapt2";
         };
+        icon = pkgs.mkShell { packages = [ (pkgs.python3.withPackages (p: [ p.numpy p.shapely p.pillow ])) ]; };
       });
   };
 }
