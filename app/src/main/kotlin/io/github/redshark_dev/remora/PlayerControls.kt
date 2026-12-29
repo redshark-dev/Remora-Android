@@ -362,7 +362,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
     ) {
         when (it) {
             is Playback.Skip -> Skipped(it, playback)
-            is Part -> Skippable(it, playback)
+            is Segment -> Skippable(it, playback)
         }
     }
 
@@ -414,7 +414,7 @@ private fun Skipped(skip: Playback.Skip, playback: Playback) {
 }
 
 @Composable
-private fun Skippable(part: Part, playback: Playback) {
+private fun Skippable(part: Segment, playback: Playback) {
     val player = playback.player
     fun left() = ((part.until - player.currentPosition).toFloat() / (part.until - part.from)).coerceIn(0f, 1f)
     var left by remember { mutableFloatStateOf(left()) }
@@ -428,7 +428,7 @@ private fun Skippable(part: Part, playback: Playback) {
 }
 
 @Composable
-private fun Pill(@StringRes text: Int, part: Part, @DrawableRes icon: Int, @StringRes action: Int, left: () -> Float, press: () -> Unit) = Row(
+private fun Pill(@StringRes text: Int, part: Segment, @DrawableRes icon: Int, @StringRes action: Int, left: () -> Float, press: () -> Unit) = Row(
     Modifier
         .semantics { liveRegion = LiveRegionMode.Polite }
         .clip(CircleShape)

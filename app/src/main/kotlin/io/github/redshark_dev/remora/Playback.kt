@@ -111,13 +111,13 @@ class Playback(private val app: Remora) : Player.Listener {
     val dislikes get() = if (app.settings[Switch.ShowDislikes]) counted else ""
     private var counted by mutableStateOf<String?>(null)
 
-    private var known by mutableStateOf(emptyList<Part>())
+    private var known by mutableStateOf(emptyList<Segment>())
 
     /** The parts the viewer brought back, which play from then on. */
-    private var kept by mutableStateOf(emptySet<Part>())
+    private var kept by mutableStateOf(emptySet<Segment>())
 
     /** The part somebody has sought into, as long as it runs. */
-    private var staying by mutableStateOf<Part?>(null)
+    private var staying by mutableStateOf<Segment?>(null)
 
     /** Of the kinds that are not off. */
     val parts by derivedStateOf { if (app.settings[Switch.SponsorBlock]) known.filter { app.settings[it.kind.choice] != Skipping.Off } else emptyList() }
@@ -126,7 +126,7 @@ class Playback(private val app: Remora) : Player.Listener {
     private val offered by derivedStateOf { parts.filter { app.settings[it.kind.choice] == Skipping.Button }.joined() }
 
     /** The part that runs now and has a button. */
-    var skippable by mutableStateOf<Part?>(null)
+    var skippable by mutableStateOf<Segment?>(null)
         private set
 
     /** Tells for a while what was skipped. */
@@ -823,7 +823,7 @@ class Playback(private val app: Remora) : Player.Listener {
     class Offer(val place: Long, val since: Long)
 
     /** [position] is where [part] would have gone on, [since] a time of [SystemClock.uptimeMillis]. */
-    class Skip(val part: Part, val position: Long, val since: Long)
+    class Skip(val part: Segment, val position: Long, val since: Long)
 
     /** Which row of the history belongs to which place in the queue. */
     private class Recorded(val key: Long, val id: String)
@@ -848,7 +848,7 @@ class Playback(private val app: Remora) : Player.Listener {
             launch { counted = service(Switch.ShowDislikes) { compact(youtube.dislikes(id)) }.orEmpty() }
             launch {
                 val kinds = PartKind.entries.associateBy { it.category }
-                known = service(Switch.SponsorBlock) { youtube.parts(id, kinds.keys.toList()) }.orEmpty().mapNotNull { part -> kinds[part.category]?.let { Part(it, part.from, part.until) } }
+                known = service(Switch.SponsorBlock) { youtube.parts(id, kinds.keys.toList()) }.orEmpty().mapNotNull { part -> kinds[part.category]?.let { Segment(it, part.from, part.until) } }
             }
             try {
                 val (loaded, first) = withContext(Dispatchers.IO) { youtube.about(id).let { it to app.watched.unopened(it.related) } }

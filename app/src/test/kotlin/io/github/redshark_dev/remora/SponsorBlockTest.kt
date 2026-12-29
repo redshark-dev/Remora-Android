@@ -6,7 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class SponsorBlockTest {
-    private fun part(from: Long, until: Long, kind: PartKind = Sponsor) = Part(kind, from, until)
+    private fun part(from: Long, until: Long, kind: PartKind = Sponsor) = Segment(kind, from, until)
 
     @Test
     fun `parts that overlap are skipped at once and short ones play`() {

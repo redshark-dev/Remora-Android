@@ -27,23 +27,23 @@ enum class PartKind(val category: String, @param:StringRes val label: Int, @para
 }
 
 /** Both ends are ms. */
-data class Part(val kind: PartKind, val from: Long, val until: Long) {
+data class Segment(val kind: PartKind, val from: Long, val until: Long) {
     operator fun contains(position: Long) = position in from..<until
 }
 
 private const val SHORTEST_MS = 5_000
 
 /** What is skipped at once: parts that overlap are 1, and short ones play. */
-fun List<Part>.joined() = sortedBy { it.from }.fold(emptyList<Part>()) { parts, next ->
+fun List<Segment>.joined() = sortedBy { it.from }.fold(emptyList<Segment>()) { parts, next ->
     val last = parts.lastOrNull()
     if (last == null || next.from > last.until) parts + next else parts.dropLast(1) + last.copy(until = maxOf(last.until, next.until))
 }.filter { it.until - it.from >= SHORTEST_MS }
 
 /** The part a seek lands in the middle of. At its very start it is still to come, as after a replay, and at the [end] of the video nothing of it is left. */
-fun List<Part>.around(position: Long, end: Long) = find { position in it && position > it.from && position < end }
+fun List<Segment>.around(position: Long, end: Long) = find { position in it && position > it.from && position < end }
 
 /** How long the video ran up to [position] without these parts. */
-fun List<Part>.without(position: Long) = position - sumOf { (minOf(position, it.until) - it.from).coerceAtLeast(0) }
+fun List<Segment>.without(position: Long) = position - sumOf { (minOf(position, it.until) - it.from).coerceAtLeast(0) }
 
 /** Where each part has a row of dots, between the pieces of the [line]. A row has room for 1 dot of this [size] at least; what is left of the line beside it is longer than a dot. */
 fun rows(parts: List<Pair<Float, Float>>, line: List<Pair<Float, Float>>, size: Float, gap: Float): List<Pair<Float, Float>> {

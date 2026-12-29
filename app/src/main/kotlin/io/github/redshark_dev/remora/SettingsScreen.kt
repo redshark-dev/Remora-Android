@@ -219,7 +219,7 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
                 Action(R.string.choose, backup.reading, colours) { picker.launch(arrayOf("*/*")) }
             }
         },
-        first = 1,
+        cuts = listOf(1),
     ),
     App(
         R.string.app,
