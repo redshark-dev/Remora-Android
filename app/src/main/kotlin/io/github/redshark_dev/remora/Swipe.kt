@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -147,9 +148,13 @@ fun closeSwipe() {
 
 /** Pulling the sheet a [list] is in does not move the list, and an open swipe stays. */
 @Composable
-fun ClosesSwipe(list: LazyGridState) = LaunchedEffect(list) {
-    snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }.drop(1).collect { closeSwipe() }
-}
+fun ClosesSwipe(list: LazyGridState) = ClosesSwipe(list) { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }
+
+@Composable
+fun ClosesSwipe(list: LazyListState) = ClosesSwipe(list) { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }
+
+@Composable
+private fun ClosesSwipe(list: Any, place: () -> Any) = LaunchedEffect(list) { snapshotFlow(place).drop(1).collect { closeSwipe() } }
 
 private class Swipe(private val scope: CoroutineScope, private val density: Density, private val haptics: HapticFeedback) {
     var left = emptyList<SwipeAction>()
@@ -235,6 +240,7 @@ private class Swipe(private val scope: CoroutineScope, private val density: Dens
  * Holding it calls [mark]. While others are [marked] or not, a tap does so too and nothing slides.
  * The button on the [right] can stand [ahead] of the content all the time, and pulling on runs it.
  * With others beside it, it stays where it is and the buttons show in its picture, unless it stands [alone].
+ * Something too low for their names is not [named].
  */
 @Composable
 fun Swipeable(
@@ -244,6 +250,7 @@ fun Swipeable(
     right: List<SwipeAction> = emptyList(),
     spoken: List<SwipeAction> = emptyList(),
     alone: Boolean = false,
+    named: Boolean = true,
     ahead: Boolean = false,
     marked: Boolean? = null,
     mark: (() -> Unit)? = null,
@@ -268,7 +275,7 @@ fun Swipeable(
             }
             .draggable(swipe.drag, Orientation.Horizontal, marked == null, onDragStarted = { swipe.start() }, onDragStopped = { swipe.stop(it) }),
     ) {
-        if (buttons && !stays()) Beside(swipe, colours)
+        if (buttons && !stays()) Beside(swipe, named, colours)
         Box(
             Modifier
                 .layout { measurable, constraints ->
@@ -312,10 +319,10 @@ private fun Ahead(swipe: Swipe, action: SwipeAction, colours: Colours) =
     }
 
 @Composable
-private fun SwipeButton(@DrawableRes icon: Int?, @StringRes label: Int, colours: Colours, modifier: Modifier, ground: DrawScope.() -> Unit) =
+private fun SwipeButton(@DrawableRes icon: Int?, @StringRes label: Int?, colours: Colours, modifier: Modifier, ground: DrawScope.() -> Unit) =
     Column(modifier, Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Box(Modifier.size(CIRCLE).drawBehind(ground), Alignment.Center) { if (icon != null) Icon(icon, null, colours.text, Modifier.size(20.dp)) }
-        BasicText(stringResource(label), style = labelType.copy(colours.secondary), softWrap = false, maxLines = 1)
+        if (label != null) BasicText(stringResource(label), style = labelType.copy(colours.secondary), softWrap = false, maxLines = 1)
     }
 
 /** A video that was swiped to one side. Its buttons, those at the 2 [places], open the menu of all actions. */
@@ -343,7 +350,7 @@ fun SwipedExample(places: IntRange, @StringRes label: Int, colours: Colours) {
 
 /** The first one stays next to what slides and fills its ring, the others disappear meanwhile. */
 @Composable
-private fun BoxScope.Beside(swipe: Swipe, colours: Colours) {
+private fun BoxScope.Beside(swipe: Swipe, named: Boolean, colours: Colours) {
     val side = swipe.side
     val actions = swipe.actions(side.toFloat())
     Box(
@@ -358,7 +365,7 @@ private fun BoxScope.Beside(swipe: Swipe, colours: Colours) {
             val fromEdge = actions.lastIndex - index
             SwipeButton(
                 action.icon(),
-                action.label,
+                action.label.takeIf { named },
                 colours,
                 Modifier
                     .layout { measurable, constraints ->

@@ -199,7 +199,9 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         R.string.history,
         R.string.about_history,
         switch(R.string.pause_history, Switch.PauseHistory),
+        switch(R.string.remember_searches, Switch.RememberSearches),
         later(R.string.clear_history) { LocalWatched.current::clearing },
+        later(R.string.clear_searches) { LocalSearches.current::clearing },
         later(R.string.forget_recommendations) { LocalHome.current::forgetting },
     ),
     Backup(
