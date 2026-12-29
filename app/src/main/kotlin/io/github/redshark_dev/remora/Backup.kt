@@ -161,7 +161,7 @@ class Backup(private val app: Remora) {
             deletePart()
             val trouble = try {
                 val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-                val new = DocumentsContract.createDocument(app.contentResolver, parent, BACKUP_TYPE, backupName()) ?: throw IOException("$tree takes no file")
+                val new = DocumentsContract.createDocument(app.contentResolver, parent, BACKUP_TYPE, "remora-auto-${LocalDate.now()}.db") ?: throw IOException("$tree takes no file")
                 notes.edit { putString(PART, new.toString()) }
                 write(new)
                 val written = notes.getString(WRITTEN, null).orEmpty().lines().filter(String::isNotEmpty) + new.toString()
@@ -374,8 +374,6 @@ class BackupService : JobService() {
 }
 
 const val BACKUP_TYPE = "application/octet-stream"
-
-fun backupName() = "remora-${LocalDate.now()}.db"
 
 /** So many that the app saved by itself stay. */
 private const val KEPT = 5

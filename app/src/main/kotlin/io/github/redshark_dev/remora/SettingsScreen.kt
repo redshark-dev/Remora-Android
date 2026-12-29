@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -70,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import java.text.Collator
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
@@ -215,7 +217,7 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
             val backup = LocalBackup.current
             val picker = rememberLauncherForActivityResult(CreateDocument(BACKUP_TYPE)) { if (it != null) backup.save(it) }
             Line(stringResource(R.string.save_backup), colours, about = stringResource(R.string.about_save_backup)) {
-                Action(if (backup.saved) R.string.saved else R.string.save, backup.saving, colours) { picker.launch(backupName()) }
+                Action(if (backup.saved) R.string.saved else R.string.save, backup.saving, colours) { picker.launch("remora-${LocalDate.now()}.db") }
             }
         },
         Entry(R.string.save_by_itself, Often.entries.map { it.label } + R.string.folder + R.string.last_backup) { colours, _ ->
@@ -231,7 +233,9 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
                 }
                 AnimatedVisibility(settings[saveByItself] != Often.Off) {
                     Column {
-                        Line(stringResource(R.string.folder), colours, Modifier.clickable(role = Role.Button) { picker.launch(null) }) { Value(folder?.name ?: stringResource(R.string.choose), colours) }
+                        Line(stringResource(R.string.folder), colours, Modifier.clickable(role = Role.Button) { picker.launch(null) }) {
+                            Box(Modifier.widthIn(max = 200.dp)) { Value(folder?.name ?: stringResource(R.string.choose), colours) }
+                        }
                         if (folder != null) Line(
                             stringResource(R.string.last_backup),
                             colours,
@@ -489,7 +493,7 @@ private fun Line(name: String, colours: Colours, modifier: Modifier = Modifier, 
 }
 
 @Composable
-private fun Value(value: String, colours: Colours) = BasicText(value, style = bodyType.copy(colours.secondary), maxLines = 1)
+private fun Value(value: String, colours: Colours) = BasicText(value, style = bodyType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
 
 @Composable
 private fun Knob(on: Boolean, colours: Colours) {
