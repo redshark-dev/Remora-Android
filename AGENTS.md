@@ -43,6 +43,7 @@ If a rule here fights the task, say so and get sign-off before breaking it.
 ## Workflow
 
 - Work is an issue. `later` names a condition inside the project, `blocked` waits on something outside.
+- `test:device` needs real hardware for its proof: measured numbers, sensors, codecs, sound, background work or a TV. For `test:emulator` the emulator is enough. Neither: a computer is enough.
 - Each issue gets its own branch and worktree. Code reaches `main` through a PR with `Closes #<n>`, squash merged once CI is green.
 - Branch off `origin/main`, never stack on another open PR. Before opening one, `git diff --stat origin/main...HEAD` lists only files the issue needs.
 - Docs and agent rules may go to `main` directly.
