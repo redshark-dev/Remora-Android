@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
                     app.updates.look()
                 }
             }
-            val notice = app.updates.notice.takeIf { !playing }
+            val notice = app.updates.notice.takeIf { !playing && !app.home.asking }
             val scope = rememberCoroutineScope()
             val sunk = remember { mutableFloatStateOf(1f) }
             // Stays down after a video, so the card does not come up again behind it.

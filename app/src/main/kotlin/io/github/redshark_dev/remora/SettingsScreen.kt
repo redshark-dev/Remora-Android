@@ -215,11 +215,7 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
             }
         },
         Entry(R.string.import_file) { colours, _ ->
-            val backup = LocalBackup.current
-            val picker = rememberLauncherForActivityResult(OpenMultipleDocuments()) { if (it.isNotEmpty()) backup.read(it) }
-            Line(stringResource(R.string.import_file), colours, about = stringResource(R.string.about_import)) {
-                Action(R.string.choose, backup.reading, colours) { picker.launch(arrayOf("*/*")) }
-            }
+            Line(stringResource(R.string.import_file), colours, about = stringResource(R.string.about_import)) { ImportAction(R.string.choose, colours) }
         },
         cuts = listOf(1),
     ),
@@ -257,7 +253,6 @@ private fun countryName(code: String) = Locale.Builder().setRegion(code).build()
 @Composable
 fun SettingsScreen(page: Sheet, colours: Colours) {
     val focus = LocalFocusManager.current
-    val scope = rememberCoroutineScope()
     val field = rememberTextFieldState()
     var typing by remember { mutableStateOf(false) }
     val searching = typing || field.text.isNotEmpty()
@@ -265,30 +260,20 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
     val inCountries = rememberPage()
     val inLicences = rememberPage()
     val inText = rememberPage()
-    val backup = LocalBackup.current
-    val inImport = remember { Sheet(scope, backup.found != null) }
-    // Stays while the page slides away.
-    var imported by remember { mutableStateOf(backup.found) }
     var group by rememberSaveable { mutableStateOf(Group.Look) }
     var work by rememberSaveable { mutableIntStateOf(0) }
-    val front = listOf(inImport, inText, inLicences, inCountries, inGroup).find { it.open } ?: page
     fun endSearch() {
         focus.clearFocus()
         field.clearText()
     }
+    val (inImport, imported) = rememberImport(::endSearch)
+    val front = listOf(inImport, inText, inLicences, inCountries, inGroup).find { it.open } ?: page
     fun open(inner: SettingsPage) {
         endSearch()
         when (inner) {
             SettingsPage.Countries -> inCountries
             SettingsPage.Licences -> inLicences
         }.show()
-    }
-    LaunchedEffect(backup.found) {
-        imported = backup.found ?: return@LaunchedEffect inImport.close()
-        endSearch()
-        inImport.show()
-        snapshotFlow { inImport.visible }.first { !it }
-        backup.forget()
     }
     BackHandler(page.open) { if (searching) endSearch() else front.close() }
     Screen(
@@ -297,7 +282,7 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
         if (searching) R.string.close else R.string.back,
         { if (searching) endSearch() else front.close() },
         {
-            if (inImport.open) PillButton(R.drawable.ic_import, R.string.import_file, colours, white = true) { imported?.let(backup::take) }
+            if (inImport.open) imported?.let { ImportButton(it, colours) }
             else SearchField(field, colours, { typing = it }, hint = R.string.search_settings) { focus.clearFocus() }
         },
     ) { edges ->
@@ -372,7 +357,38 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
 }
 
 @Composable
-private fun Importing(found: Backup.Found, colours: Colours, edges: PaddingValues) = Named(stringResource(found.title), colours, edges) {
+fun ImportAction(@StringRes text: Int, colours: Colours) {
+    val backup = LocalBackup.current
+    val picker = rememberLauncherForActivityResult(OpenMultipleDocuments()) { if (it.isNotEmpty()) backup.read(it) }
+    Action(text, backup.reading, colours) { picker.launch(arrayOf("*/*")) }
+}
+
+@Composable
+fun ImportButton(found: Backup.Found, colours: Colours) {
+    val backup = LocalBackup.current
+    PillButton(R.drawable.ic_import, R.string.import_file, colours, white = true) { backup.take(found) }
+}
+
+/** The page that [opens] once a file was read, and what was found in it. */
+@Composable
+fun rememberImport(opens: () -> Unit): Pair<Sheet, Backup.Found?> {
+    val scope = rememberCoroutineScope()
+    val backup = LocalBackup.current
+    val page = remember { Sheet(scope, backup.found != null) }
+    // Stays while the page slides away.
+    var shown by remember { mutableStateOf(backup.found) }
+    LaunchedEffect(backup.found) {
+        shown = backup.found ?: return@LaunchedEffect page.close()
+        opens()
+        page.show()
+        snapshotFlow { page.visible }.first { !it }
+        backup.forget()
+    }
+    return page to shown
+}
+
+@Composable
+fun Importing(found: Backup.Found, colours: Colours, edges: PaddingValues) = Named(stringResource(found.title), colours, edges) {
     wide("card") {
         GreyCard(colours) {
             found.held.forEach { part ->

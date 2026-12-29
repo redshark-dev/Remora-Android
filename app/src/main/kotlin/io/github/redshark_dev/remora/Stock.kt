@@ -12,6 +12,7 @@ data class Stock(
     val subscriptions: List<Subscription> = emptyList(),
     val history: List<Opening> = emptyList(),
     val preferences: List<Preference> = emptyList(),
+    val words: List<Word> = emptyList(),
     val lists: List<OwnList> = emptyList(),
     val kept: List<Kept> = emptyList(),
     val playlists: List<KeptPlaylist> = emptyList(),
@@ -20,7 +21,7 @@ data class Stock(
     val settings: Map<String, String>? = null,
 )
 
-/** What the import page offers to take. The history brings what was learned from it and the skipped time, the lists what was tapped on posts. */
+/** What the import page offers to take. The history brings what was learned or said and the skipped time, the lists what was tapped on posts. */
 enum class Part(@param:StringRes val label: Int) {
     Subscriptions(R.string.subscriptions),
     History(R.string.history),
@@ -34,6 +35,7 @@ fun Stock.only(parts: Set<Part>): Stock {
         subscriptions.of(Part.Subscriptions),
         history.of(Part.History),
         preferences.of(Part.History),
+        words.of(Part.History),
         lists.of(Part.Lists),
         kept.of(Part.Lists),
         playlists.of(Part.Lists),
@@ -56,6 +58,7 @@ fun Stock.newTo(old: Stock) = Stock(
     subscriptions.newTo(old.subscriptions, Subscription::channel),
     history.newTo(old.history, Opening::id),
     preferences.newTo(old.preferences, Preference::channel),
+    words.newTo(old.words, Word::text),
     lists.newTo(old.lists, OwnList::id),
     kept.newTo(old.kept) { it.video to if (it.list == Shelf.Disliked.name) Shelf.Liked.name else it.list },
     playlists.newTo(old.playlists, KeptPlaylist::id),
@@ -82,6 +85,9 @@ interface Stocks {
     @Query("SELECT * FROM preference")
     fun preferences(): List<Preference>
 
+    @Query("SELECT * FROM word")
+    fun words(): List<Word>
+
     @Query("SELECT * FROM own_list WHERE NOT gone")
     fun lists(): List<OwnList>
 
@@ -100,16 +106,16 @@ interface Stocks {
     @Query("SELECT * FROM setting")
     fun settings(): List<Setting>
 
-    fun all() = Stock(subscriptions(), history(), preferences(), lists(), kept(), playlists(), posts(), skipped(), settings().associate { it.name to it.value })
+    fun all() = Stock(subscriptions(), history(), preferences(), words(), lists(), kept(), playlists(), posts(), skipped(), settings().associate { it.name to it.value })
 
     /** Takes the place of rows that are only kept to bring them back. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun add(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>, skipped: List<Skipped>)
+    fun add(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, words: List<Word>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>, skipped: List<Skipped>)
 
-    fun add(stock: Stock) = stock.run { add(subscriptions, history, preferences, lists, kept, playlists, posts, skipped) }
+    fun add(stock: Stock) = stock.run { add(subscriptions, history, preferences, words, lists, kept, playlists, posts, skipped) }
 
     @Delete
-    fun remove(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>, skipped: List<Skipped>)
+    fun remove(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, words: List<Word>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>, skipped: List<Skipped>)
 
-    fun remove(stock: Stock) = stock.run { remove(subscriptions, history, preferences, lists, kept, playlists, posts, skipped) }
+    fun remove(stock: Stock) = stock.run { remove(subscriptions, history, preferences, words, lists, kept, playlists, posts, skipped) }
 }

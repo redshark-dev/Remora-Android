@@ -60,6 +60,9 @@ import kotlinx.coroutines.launch
 private fun type(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
     TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight)
 
+/** The question at the first start. */
+val sentenceType = type(28, 36, FontWeight.SemiBold)
+
 /** The name of a list on its own page. */
 val nameType = type(22, 28, FontWeight.SemiBold)
 val titleType = type(18, 23, FontWeight.SemiBold)

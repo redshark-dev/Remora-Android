@@ -6,6 +6,7 @@ import java.io.IOException
 import java.util.Random
 import kotlin.math.ln
 import kotlin.math.sqrt
+import kotlin.random.asKotlinRandom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -14,10 +15,21 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import org.xml.sax.SAXException
 
-/** Leads to related videos. Without a [video], the newest one of the [channel] takes its place. */
-data class Source(val channel: String, val video: String?, val weight: Double)
+/** What leads to videos. */
+sealed interface Source {
+    val weight: Double
 
-/** A video related to that of [source], or a new one of a channel watched often. */
+    /** To those related to it. */
+    data class Watched(val video: String, override val weight: Double) : Source
+
+    /** To those related to its newest one. */
+    data class Channel(val id: String, override val weight: Double) : Source
+
+    /** To those a search finds. */
+    data class Said(val word: String, override val weight: Double) : Source
+}
+
+/** A video that [source] leads to, or a new one of a channel watched often. */
 class Candidate(val video: SearchResult, val source: Source?, val published: Long = 0)
 
 /** [reminder] is the one of the [videos] that was left unfinished. */
@@ -30,9 +42,13 @@ class Suggestions(private val youtube: YouTube, private val preferences: Prefere
     /** The page after the videos already [shown]. Fails only if nothing at all could be loaded. */
     suspend fun page(shown: Set<String>): Suggested = coroutineScope {
         val now = System.currentTimeMillis()
-        val (liked, seen) = withContext(threads) { preferences.all().map { it.at(now) } to history.seen() }
+        val (liked, seen, sources) = withContext(threads) {
+            val liked = preferences.all().map { it.at(now) }
+            val seen = history.seen()
+            Triple(liked, seen, sources(liked, seen, preferences.words(), preferences.subscribed(), now, random))
+        }
         val new = if (shown.isEmpty()) favourites(liked).map { async { load { newOf(it) } } } else emptyList()
-        val related = sources(liked, seen, now, random).map { async { load { relatedTo(it) } } }
+        val related = sources.map { async { load { foundBy(it, shown) } } }
         val loaded = (new + related).awaitAll()
         if (loaded.isNotEmpty() && loaded.all { it == null }) throw IOException("No source answered")
         val page = rank(liked, seen, loaded.filterNotNull().flatten(), shown, now, random)
@@ -52,10 +68,15 @@ class Suggestions(private val youtube: YouTube, private val preferences: Prefere
         null
     }
 
-    private fun relatedTo(source: Source): List<Candidate> {
-        val video = source.video ?: youtube.uploads(source.channel).maxByOrNull { it.published }?.id ?: return emptyList()
-        return youtube.related(video).map { Candidate(it, source) }
-    }
+    private fun foundBy(source: Source, shown: Set<String>) = when (source) {
+        is Source.Watched -> youtube.related(source.video)
+        is Source.Channel -> youtube.uploads(source.id).maxByOrNull { it.published }?.let { youtube.related(it.id) }.orEmpty()
+        is Source.Said -> {
+            val found = youtube.search(source.word).items
+            // Once all of them were shown, 1 of them leads on.
+            if (found.any { it.id !in shown }) found else found.randomOrNull(random.asKotlinRandom())?.let { youtube.related(it.id) }.orEmpty()
+        }
+    }.map { Candidate(it, source) }
 
     private fun newOf(channel: Preference): List<Candidate> {
         val uploads = youtube.uploads(channel.channel)
@@ -78,14 +99,20 @@ private val Preference.familiar get() = good >= 0.5 && estimate(good, bad) >= 0.
 
 fun favourites(preferences: List<Preference>) = preferences.filter { it.familiar }.sortedByDescending { it.good }.take(5)
 
-/** 8 at random, those that weigh more more often. */
-fun sources(preferences: List<Preference>, seen: List<Seen>, now: Long, random: Random): List<Source> {
+/** An import tells of some videos neither their length nor how much of them ran. */
+private val Seen.share get() = if (seconds == 0L && played == 0L) 0.5 else share(played, seconds)
+
+/** 8 at random, those that weigh more more often. All that is [subscribed] to and never watched weighs as much as 1 video. */
+fun sources(preferences: List<Preference>, seen: List<Seen>, words: List<Word>, subscribed: List<String>, now: Long, random: Random): List<Source> {
     val watched = seen.filter { it.thumb != Shelf.Disliked }.map {
-        Source(it.channel, it.video, share(it.played, it.seconds) * fade(now - it.opened) * if (it.thumb == Shelf.Liked) 2 else 1)
+        Source.Watched(it.video, it.share * fade(now - it.opened) * if (it.thumb == Shelf.Liked) 2 else 1)
     }
+    val said = words.map { Source.Said(it.text, fade(now - it.since)) }
     val known = seen.mapTo(mutableSetOf()) { it.channel }
-    val forgotten = preferences.filter { it.familiar && it.channel !in known }.map { Source(it.channel, null, it.good.coerceAtMost(1.0)) }
-    return (watched + forgotten).filter { it.weight > 0 }.map { it to ln(1 - random.nextDouble()) / it.weight }.sortedByDescending { it.second }.take(8).map { it.first }
+    val forgotten = preferences.filter { it.familiar && it.channel !in known }
+    val unseen = subscribed - known - preferences.mapTo(mutableSetOf()) { it.channel }
+    val channels = forgotten.map { Source.Channel(it.channel, it.good.coerceAtMost(1.0)) } + unseen.map { Source.Channel(it, 1.0 / unseen.size) }
+    return (watched + said + channels).filter { it.weight > 0 }.map { it to ln(1 - random.nextDouble()) / it.weight }.sortedByDescending { it.second }.take(8).map { it.first }
 }
 
 /** [preferences] are those of [now]. */
