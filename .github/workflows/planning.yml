@@ -1,0 +1,67 @@
+name: planning
+
+on:
+  issues:
+    types: [opened, reopened, labeled, unlabeled, milestoned, demilestoned]
+  # Links between issues trigger no workflow.
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: planning
+
+jobs:
+  check:
+    if: github.repository == 'redshark-dev/Remora-Android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh api graphql --paginate -F owner='{owner}' -F name='{repo}' -f query='
+            query($owner: String!, $name: String!, $endCursor: String) {
+              repository(owner: $owner, name: $name) {
+                issues(first: 50, states: OPEN, after: $endCursor) {
+                  pageInfo { hasNextPage endCursor }
+                  nodes {
+                    number title
+                    milestone { title }
+                    labels(first: 50) { nodes { name } }
+                    subIssues { totalCount }
+                    blocking(first: 100) { nodes { title } }
+                    comments(first: 100) { nodes { body viewerDidAuthor } }
+                  }
+                }
+              }
+            }' --jq '
+            .data.repository.issues.nodes[]
+            | (first(.comments.nodes[] | select(.viewerDidAuthor) | .body) // "") as $old
+            | [.labels.nodes[].name] as $labels
+            | "release: publish version \(.milestone.title)" as $release
+            | [
+                if any($labels[]; IN("bug", "enhancement", "documentation")) then empty
+                else "a type (`bug`, `enhancement` or `documentation`)" end,
+                if .subIssues.totalCount > 0 or any($labels[]; startswith("size:")) then empty
+                else "a size (`size:XS` to `size:XL`)" end,
+                if .milestone == null or .title == $release or any(.blocking.nodes[]; .title == $release) then empty
+                else "a link that it blocks the issue \"\($release)\"" end
+              ] as $missing
+            | (if $missing == [] then "" else
+                "For the team: this issue still needs \($missing | join(", ")). This comment goes away once nothing is missing, after a new link within about an hour."
+              end) as $new
+            | select($new != $old)
+            | "\(.number)\t\($new)"' > changes
+          cat changes
+          while IFS=$'\t' read -r issue comment; do
+            if [ -n "$comment" ]; then
+              gh issue comment "$issue" --edit-last --create-if-none --body "$comment"
+            else
+              gh issue comment "$issue" --delete-last --yes
+            fi
+          done < changes
