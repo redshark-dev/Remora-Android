@@ -103,6 +103,12 @@
     <string name="speed">Speed</string>
     <string name="normal_speed">Back to 1×</string>
     <string name="time_left">%s left</string>
+    <string name="captions">Captions</string>
+    <string name="by_the_channel">by the channel</string>
+    <string name="automatic">automatic</string>
+    <string name="automatic_captions">%s, automatic</string>
+    <string name="all_languages">All languages</string>
+    <string name="captions_failed">Captions failed to load</string>
     <string name="video_settings">Settings for this video</string>
     <string name="sponsorblock">SponsorBlock</string>
     <string name="about_sponsorblock">Sponsors, intros, reminders</string>

@@ -53,9 +53,11 @@ import androidx.media3.exoplayer.source.WrappingMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
 import io.github.redshark_dev.remora.youtube.About
+import io.github.redshark_dev.remora.youtube.Line
 import io.github.redshark_dev.remora.youtube.Owner
 import io.github.redshark_dev.remora.youtube.Refused
 import io.github.redshark_dev.remora.youtube.SearchResult
+import io.github.redshark_dev.remora.youtube.Track
 import io.github.redshark_dev.remora.youtube.Unplayable
 import io.github.redshark_dev.remora.youtube.Video
 import io.github.redshark_dev.remora.youtube.YouTube
@@ -177,6 +179,17 @@ class Playback(private val app: Remora) : Player.Listener {
             chosen = speed
         }
 
+    private var wanted by mutableStateOf<String?>(null)
+
+    /** The captions of this video that are on. Choosing others holds for this video only. */
+    val track by derivedStateOf { video?.captions?.find { it.id == wanted } }
+
+    /** What stands on the video now. */
+    var caption by mutableStateOf<String?>(null)
+        private set
+    private var lines = emptyList<Line>()
+    private var reading: Job? = null
+
     /** Goes before [speed] while a finger holds the video. */
     var held by mutableStateOf<Float?>(null)
 
@@ -208,7 +221,7 @@ class Playback(private val app: Remora) : Player.Listener {
         set(value) {
             field = value
             loadVideoWhileVisible()
-            if (!value) follow()
+            if (value) watch() else follow()
         }
 
     /** Whether it is in the small window over other apps. */
@@ -463,6 +476,7 @@ class Playback(private val app: Remora) : Player.Listener {
         from = null
         standing = false
         chosen = null
+        choose(null)
         video = null
         about = null
         related.clear()
@@ -490,6 +504,32 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     fun retry() = load()
+
+    fun choose(track: Track?) {
+        if (track?.id == wanted) return
+        reading?.cancel()
+        wanted = track?.id
+        lines = emptyList()
+        caption = null
+        val id = id ?: return
+        if (track == null) return
+        fun failed() {
+            wanted = null
+            message.value = Message(app.getString(R.string.captions_failed), { if (this.id == id) choose(track) })
+        }
+        reading = scope.launch {
+            try {
+                lines = scope.request { youtube.lines(id, track) }
+                watch()
+            } catch (_: IOException) {
+                failed()
+            } catch (_: Unplayable) {
+                failed()
+            } catch (_: IllegalArgumentException) {
+                failed()
+            }
+        }
+    }
 
     fun subscribed(channel: String) = subscriptions[channel]
 
@@ -705,13 +745,14 @@ class Playback(private val app: Remora) : Player.Listener {
     /** The last place a seek lands at: the player stops it 1 ms before the video is over. */
     private val end get() = player.duration - 1
 
-    /** Waits for the next end of a part. Whatever moves the video, or changes the parts, starts it anew. */
+    /** Waits for the next end of a part or a caption. Whatever moves the video, or changes them, starts it anew. */
     private fun watch() {
         watching?.cancel()
         watching = scope.launch {
             while (!player.isScrubbingModeEnabled) {
                 val position = player.currentPosition
                 staying = staying?.takeIf { position in it }
+                caption = lines.at(position)
                 skippable = offered.find { position in it && position < end }
                 if (!player.isPlaying) return@launch
                 val part = passed.find { position in it && position < end }
@@ -719,7 +760,8 @@ class Playback(private val app: Remora) : Player.Listener {
                     skip = Skip(part, position, SystemClock.uptimeMillis(), leap(part))
                     return@launch
                 }
-                val next = (passed + offered + listOfNotNull(staying)).flatMap { listOf(it.from, it.until) }.filter { it > position }.minOrNull() ?: return@launch
+                val read = if (visible) lines else emptyList()
+                val next = ((passed + offered + listOfNotNull(staying)).flatMap { listOf(it.from, it.until) } + read.flatMap { listOf(it.from, it.until) }).filter { it > position }.minOrNull() ?: return@launch
                 delay(((next - position) / player.playbackParameters.speed).toLong().coerceAtLeast(1))
             }
         }
