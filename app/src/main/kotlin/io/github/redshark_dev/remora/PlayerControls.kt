@@ -350,19 +350,27 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
 
     // Above the buttons, or in their place.
     val raised by animateFloatAsState(if (controls.shown) 1f else 0f, blink)
-    AnimatedContent(
-        (playback.skip ?: playback.skippable).takeIf { failed == null },
+    Column(
         Modifier
-            .align(Alignment.BottomEnd)
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
             .then(if (fullscreen.on) Modifier.safeDrawingPadding().padding(bottom = 24.dp + 8.dp) else Modifier)
-            .padding(end = 12.dp, bottom = 8.dp)
+            .padding(bottom = 8.dp)
             .graphicsLayer { translationY = -40.dp.toPx() * raised },
-        { fadeIn(blink) togetherWith fadeOut(blink) using null },
-        Alignment.BottomEnd,
+        Arrangement.spacedBy(8.dp),
+        Alignment.CenterHorizontally,
     ) {
-        when (it) {
-            is Playback.Skip -> Skipped(it, playback)
-            is Segment -> Skippable(it, playback)
+        if (failed == null && !controls.scrubbing) playback.caption?.let { Caption(it, if (fullscreen.on) titleType else smallTitleType) }
+        AnimatedContent(
+            (playback.skip ?: playback.skippable).takeIf { failed == null },
+            Modifier.align(Alignment.End).padding(end = 12.dp),
+            { fadeIn(blink) togetherWith fadeOut(blink) using null },
+            Alignment.BottomEnd,
+        ) {
+            when (it) {
+                is Playback.Skip -> Skipped(it, playback)
+                is Segment -> Skippable(it, playback)
+            }
         }
     }
 
