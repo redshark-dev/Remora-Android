@@ -1,18 +1,29 @@
-# Remora for Android
+<p align="center">
+  <img src=".github/readme/icon.webp" width="80" height="80" alt="Remora Video icon" />
+</p>
 
-Remora Video is a native YouTube client for Android, built to be the smoothest one there is.
-Kotlin, Jetpack Compose and Media3.
+<h1 align="center">Remora Video</h1>
 
-**Status:** planning. There is no app to install yet.
+<p align="center">A native YouTube client for Android, built to be the smoothest one there is.</p>
 
-- [Architecture](docs/architecture.md): the decisions and their reasons
-- [Design](docs/design.md): how it looks and behaves
-- [Rules for contributors and agents](AGENTS.md)
-- [Issues](https://github.com/redshark-dev/Remora-Android/issues): what comes next
+<p align="center">
+  <a href="https://github.com/redshark-dev/Remora-Android/releases"><strong>Download</strong></a> ·
+  <a href="docs/architecture.md">Architecture</a> ·
+  <a href="docs/design.md">Design</a> ·
+  <a href="AGENTS.md">Contributing</a> ·
+  <a href="https://github.com/redshark-dev/Remora-Android/issues">Issues</a>
+</p>
+
+<p align="center">
+  <img src=".github/readme/hero.webp" width="100%" alt="3 phones: search results with the mini player, a playing video with its description, and a channel" />
+</p>
+
+Needs Android 13 or newer. This is an early version.
 
 ## Credits
 
-The streaming code will build on [Flow](https://github.com/Flow-Tube/Flow) (GPL-3.0).
+[Flow](https://github.com/Flow-Tube/Flow) is the app we measure against and learn from.
+The screenshots show open movies by [Blender Studio](https://studio.blender.org).
 
 ## License
 
