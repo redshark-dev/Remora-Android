@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,11 +40,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -354,16 +359,15 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
-            .then(if (fullscreen.on) Modifier.safeDrawingPadding().padding(bottom = 24.dp + 8.dp) else Modifier)
+            .then(if (fullscreen.on) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)).padding(bottom = 24.dp + 8.dp) else Modifier)
             .padding(bottom = 8.dp)
             .graphicsLayer { translationY = -40.dp.toPx() * raised },
-        Arrangement.spacedBy(8.dp),
-        Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (failed == null && !controls.scrubbing) playback.caption?.let { Caption(it, if (fullscreen.on) titleType else smallTitleType) }
         AnimatedContent(
             (playback.skip ?: playback.skippable).takeIf { failed == null },
-            Modifier.align(Alignment.End).padding(end = 12.dp),
+            Modifier.align(Alignment.End).then(if (fullscreen.on) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) else Modifier),
             { fadeIn(blink) togetherWith fadeOut(blink) using null },
             Alignment.BottomEnd,
         ) {
@@ -438,6 +442,7 @@ private fun Skippable(part: Segment, playback: Playback) {
 @Composable
 private fun Pill(@StringRes text: Int, part: Segment, @DrawableRes icon: Int, @StringRes action: Int, left: () -> Float, press: () -> Unit) = Row(
     Modifier
+        .padding(top = 8.dp, end = 12.dp)
         .semantics { liveRegion = LiveRegionMode.Polite }
         .clip(CircleShape)
         .background(Color(0x99000000))
