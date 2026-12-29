@@ -7,5 +7,9 @@
       "about": "Remora loads new versions by itself, and 1 tap installs them."
     }
   ],
-  "fixed": []
+  "fixed": [
+    "The app and videos took longer than needed to start.",
+    "Scrolling through a very long history stuttered.",
+    "Marking a video as watched in a list or the queue did not change what is suggested."
+  ]
 }
