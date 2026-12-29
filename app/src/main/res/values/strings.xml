@@ -126,7 +126,7 @@
     <string name="unknown_file">Remora does not know this file</string>
     <string name="newer_backup">This backup needs a newer Remora</string>
     <string name="import_from_remora">Import from Remora</string>
-    <string name="import_note">Nothing here is deleted. What exists already stays as it is.</string>
+    <string name="import_note">Nothing here is deleted. What exists stays as it is.</string>
     <string name="import_failed">Importing failed</string>
     <string name="subscriptions">Subscriptions</string>
     <string name="number">%,d</string>
