@@ -33,7 +33,7 @@ private val leftStyle = metaType.copy(dark.secondary, fontFeatureSettings = DIGI
 fun VideoSheet(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifier) {
     val player = playback.player
     val speed = playback.speed
-    fun left() = maxOf(player.duration, (playback.video?.seconds ?: 0) * 1000L).let { if (it > 0) clock(timeLeft(player.currentPosition, it, speed)) else null }
+    fun left() = maxOf(player.duration, (playback.video?.seconds ?: 0) * 1000L).let { if (it > 0) clock(timeLeft(playback.running(player.currentPosition), playback.running(it), speed)) else null }
     val left by produceState(left(), speed, playback.video) {
         while (true) {
             value = left()

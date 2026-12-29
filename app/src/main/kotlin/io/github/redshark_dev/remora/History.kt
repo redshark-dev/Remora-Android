@@ -146,6 +146,8 @@ enum class Switch(val initially: Boolean) {
     ShowDislikes(true),
     SuggestWhileTyping(true),
     UpdateByItself(true),
+    SponsorBlock(false),
+    LengthWithoutParts(true),
     ;
 
     fun of(stored: String?) = stored?.toBoolean() ?: initially

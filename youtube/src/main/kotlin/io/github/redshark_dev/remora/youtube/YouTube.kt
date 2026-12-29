@@ -246,6 +246,12 @@ class YouTube(
     /** YouTube keeps this number to itself, so Return YouTube Dislike estimates it. */
     fun dislikes(id: String) = dislikesIn(answer("https://returnyoutubedislikeapi.com/votes?videoId=$id"))
 
+    /** Of the given categories. SponsorBlock answers 404 if it knows none. */
+    fun parts(id: String, categories: List<String>): List<Part> {
+        val wanted = URLEncoder.encode(categories.joinToString(",", "[", "]") { "\"$it\"" }, "UTF-8")
+        return partsIn(answer("https://sponsor.ajay.app/api/skipSegments/${hashStart(id)}?categories=$wanted"), id)
+    }
+
     fun search(query: String) = searchPageIn(
         post("search", null) {
             put("query", query)
