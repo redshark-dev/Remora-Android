@@ -1,0 +1,176 @@
+package io.github.redshark_dev.remora
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/** What the icons in `whats_new.json` are called. */
+val changeIcons = mapOf(
+    "channel" to R.drawable.ic_people,
+    "history" to R.drawable.ic_history,
+    "library" to R.drawable.ic_library,
+    "like" to R.drawable.ic_like,
+    "list" to R.drawable.ic_lists,
+    "play" to R.drawable.ic_play_small,
+    "post" to R.drawable.ic_posts,
+    "save" to R.drawable.ic_save,
+    "search" to R.drawable.ic_search,
+    "settings" to R.drawable.ic_settings,
+    "share" to R.drawable.ic_share,
+    "short" to R.drawable.ic_shorts,
+    "update" to R.drawable.ic_update,
+    "video" to R.drawable.ic_new,
+)
+
+/** Lies where the mini player does and sinks behind the bar like it. */
+@Composable
+fun BoxScope.Notice(news: WhatsNew, updates: Updates, sunk: MutableFloatState) {
+    val colours = systemColours()
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val depth = with(density) { ABOVE.toPx() }
+    suspend fun sink(to: Float, speed: Float = 0f) =
+        animate(sunk.floatValue, to, speed, spring(stiffness = 700f, visibilityThreshold = 0.005f)) { value, _ -> sunk.floatValue = value.coerceIn(0f, 1f) }
+    fun leave(speed: Float = 0f) = scope.launch {
+        sink(1f, speed)
+        updates.dismiss()
+    }
+    LaunchedEffect(news) { sink(0f) }
+    Row(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .safeDrawingPadding()
+            .padding(16.dp, 0.dp, 16.dp, 8.dp + BAR)
+            .drawWithContent {
+                if (sunk.floatValue == 0f) drawContent() else clipRect { this@drawWithContent.drawContent() }
+            }
+            .graphicsLayer { translationY = sunk.floatValue * size.height }
+            .draggable(
+                rememberDraggableState { sunk.floatValue = (sunk.floatValue + it / depth).coerceIn(0f, 1f) },
+                Orientation.Vertical,
+                onDragStopped = { if (flips(sunk.floatValue, it / density.density)) leave(it / depth) else sink(0f, it / depth) },
+            )
+            .semantics { dismiss { leave(); true } }
+            .fillMaxWidth()
+            .height(ABOVE)
+            .drawWithContent {
+                drawRoundRect(colours.fill, size = Size(size.width, size.height + CARD_GAP.toPx()), cornerRadius = CornerRadius(CARD_CORNER.toPx()))
+                drawContent()
+            }
+            .padding(CARD_EDGE, CARD_EDGE, CARD_EDGE, CARD_GAP)
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.whats_new), onClick = updates::show)
+            .ground(RoundedCornerShape(CARD_CORNER - CARD_EDGE)) { colours.inset }
+            .padding(start = 16.dp, end = 12.dp),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        Icon(R.drawable.ic_update, null, colours.text)
+        Column(Modifier.weight(1f)) {
+            BasicText(stringResource(R.string.version_name, news.version), style = textType.copy(colours.text, fontWeight = FontWeight.SemiBold), overflow = TextOverflow.Ellipsis, maxLines = 1)
+            BasicText(news.changes.joinToString { it.name }.ifEmpty { stringResource(R.string.fixed) }, style = timeType.copy(colours.secondary, fontWeight = FontWeight.Normal), overflow = TextOverflow.Ellipsis, maxLines = 1)
+        }
+        Install(updates, colours)
+    }
+}
+
+/** Keeps its size while Android installs. */
+@Composable
+fun Install(updates: Updates, colours: Colours) = Box(
+    Modifier.clickable(!updates.installing, role = Role.Button, onClick = updates::install).height(48.dp).pill { colours.text }.padding(horizontal = 16.dp),
+    Alignment.Center,
+) {
+    BasicText(stringResource(R.string.install), Modifier.graphicsLayer { alpha = if (updates.installing) 0f else 1f }, buttonType.copy(colours.background), maxLines = 1)
+    if (updates.installing) Spinner(20.dp, colours.background)
+}
+
+@Composable
+fun BoxScope.NewsSheet(news: WhatsNew, updates: Updates) {
+    val colours = systemColours()
+    val scope = rememberCoroutineScope()
+    val sheet = remember(news) { Sheet(scope) }
+    LaunchedEffect(sheet) {
+        sheet.show()
+        snapshotFlow { sheet.visible }.first { !it }
+        updates.hide()
+    }
+    BackHandler(sheet.open, sheet::close)
+    val bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+    val installs: (@Composable () -> Unit)? = if (news === updates.ready) {
+        { PillButton(R.drawable.ic_update, R.string.install, colours, white = true, press = updates::install) }
+    } else null
+    val name = stringResource(R.string.version_name, news.version)
+    Scrim(sheet)
+    SheetFrame(sheet, name, Modifier.align(Alignment.BottomCenter).fillMaxHeight(0.66f).wrapContentHeight(Alignment.Bottom), colours, {
+        Bar(colours, R.drawable.ic_down, R.string.close, sheet::close, Modifier.padding(bottom = bottom), pill = installs)
+    }) {
+        BasicText(name, Modifier.padding(16.dp, 12.dp), titleType.copy(colours.text))
+        LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, bottom + underBar()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            items(news.changes) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).ground { colours.fill }, Alignment.Center) {
+                        Icon(changeIcons[it.icon] ?: R.drawable.ic_check, null, colours.text)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        BasicText(it.name, style = smallTitleType.copy(colours.text))
+                        BasicText(it.about, style = textType.copy(colours.secondary))
+                    }
+                }
+            }
+            if (news.fixed.isNotEmpty()) item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    BasicText(stringResource(R.string.fixed), style = buttonType.copy(colours.secondary))
+                    news.fixed.forEach { BasicText(it, style = textType.copy(colours.text)) }
+                }
+            }
+        }
+    }
+}

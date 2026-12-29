@@ -88,6 +88,10 @@ A new module needs a reason such as build time or a platform boundary.
 | Shorts after a swipe | Those of the list it was opened from, or of the channel after a link, then the end | YouTube's own feed works without an account, but brought any popular video after 3 to 4 Shorts (December 2026). Nobody asked for an endless one |
 | Sync (#9) | The devices merge, the server only stores. As much as possible is kept; a deletion counts unless another device has changed the same thing meanwhile, and where only 1 can be right, the later change does | Each person can choose to encrypt, and then the server cannot read what it would have to merge |
 | Connecting to the server | Name and password, or "Allow" on a device that is connected already. With encryption the key comes from the password, and an emergency key of simple words is shown once | Nobody needs a second device, a camera or a long code |
+| Updates | The app asks the releases of this repo on GitHub at most once a day, only on unmetered Wi-Fi and some seconds after the start, and loads the APK at once. It shows up only after its sum matches `SHA256SUMS.txt`. The list of releases is asked for, because `/releases/latest` leaves out prereleases such as `v0.*` | GitHub learns nothing about the user, nothing slows down the start, and "Install" never has to wait for a download. A failed try waits for the next day |
+| Installing | A `PackageInstaller` session that asks for no confirmation | Android asks for the permission by itself, and later updates need 1 tap. It ends the app, so it never happens without that tap |
+| What is new | `whats_new.json`, written by hand for each version. It is part of the app and also a file of its release, and `release.yml` stops if it is about another version | The old app shows it before installing and the new one afterwards without a request. An icon the old app does not know becomes a check |
+| Builds of our own | Never ask for updates; they keep `versionCode` 1 | They have another key, so Android would refuse the release, and a download would disturb measurements |
 | Storage | Room | |
 
 ## Own code or dependency

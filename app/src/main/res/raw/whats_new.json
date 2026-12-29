@@ -1,0 +1,11 @@
+{
+  "version": "0.1.1",
+  "changes": [
+    {
+      "icon": "update",
+      "name": "Updates",
+      "about": "Remora loads new versions by itself, and 1 tap installs them."
+    }
+  ],
+  "fixed": []
+}

@@ -27,10 +27,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.redshark_dev.remora.youtube.videoId
@@ -65,8 +67,15 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(bars, bars)
                 app.lists.forgetAsked()
             }
+            LaunchedEffect(Unit) {
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    withFrameNanos {}
+                    app.updates.look()
+                }
+            }
+            val notice = app.updates.notice.takeIf { !playing }
             val scope = rememberCoroutineScope()
-            val sunk = remember { mutableFloatStateOf(0f) }
+            val sunk = remember { mutableFloatStateOf(1f) }
             // Stays down after a video, so the card does not come up again behind it.
             val mini = remember(playing) {
                 if (playing) sunk.floatValue = 0f
@@ -74,17 +83,19 @@ class MainActivity : ComponentActivity() {
             }
             val phone = LocalHapticFeedback.current
             val haptics = remember(phone) { Haptics(phone, app.settings) }
-            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalHome provides app.home, LocalPlayback provides playback, LocalWatched provides app.watched, LocalSunk provides sunk::floatValue) {
+            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalHome provides app.home, LocalPlayback provides playback, LocalWatched provides app.watched, LocalUpdates provides app.updates, LocalSunk provides sunk::floatValue) {
                 Box(Modifier.showWhile { !playing || !mini.large && !inPictureInPicture }) {
-                    CompositionLocalProvider(LocalJoined provides playing, LocalSeen provides { playback.id == null || !mini.large }) {
+                    CompositionLocalProvider(LocalJoined provides (playing || notice != null), LocalSeen provides { playback.id == null || !mini.large }) {
                         SearchScreen(search, { news }, { history }, playback::open)
                     }
                 }
+                if (notice != null) Box(Modifier.fillMaxSize()) { Notice(notice, app.updates, sunk) }
                 if (playing) CompositionLocalProvider(LocalSeen provides { !mini.small }) { PlayerScreen(playback, mini, inPictureInPicture) }
                 if (!large) app.lists.asked?.let {
                     val bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
                     Box(Modifier.fillMaxSize()) { SaveTo(app.lists, it, systemColours(), bottom, true, Modifier.align(Alignment.BottomCenter).fillMaxHeight(0.66f)) }
                 }
+                if (!large) app.updates.shown?.let { Box(Modifier.fillMaxSize()) { NewsSheet(it, app.updates) } }
                 if (!inPictureInPicture) Messages(if (large) dark else systemColours())
             }
         }

@@ -35,6 +35,7 @@ class Remora : Application(), SingletonImageLoader.Factory {
     val watched by lazy { Watched { storage } }
     val playback by lazy { Playback(this) }
     val settings by lazy { LiveSettings { storage.settings() } }
+    val updates by lazy { Updates(this, settings, ::connect) { playback.message.value = it } }
     /** A page waits for all of its sources, so one that hangs is given up early. */
     val suggestions by lazy { Suggestions(YouTube(5_000, settings::country, connect = ::connect), storage.preferences(), storage.history()) }
 
