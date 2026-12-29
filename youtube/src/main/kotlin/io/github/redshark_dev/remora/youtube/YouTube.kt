@@ -42,6 +42,8 @@ class Video(
     val short: Boolean,
     val thumbnail: String?,
     val storyboard: Storyboard?,
+    val captions: List<Track>,
+    val language: String?,
     val dash: String,
     internal val visitor: String,
     private val servers: List<String>,
@@ -250,6 +252,16 @@ class YouTube(
     fun parts(id: String, categories: List<String>): List<Part> {
         val wanted = URLEncoder.encode(categories.joinToString(",", "[", "]") { "\"$it\"" }, "UTF-8")
         return partsIn(answer("https://sponsor.ajay.app/api/skipSegments/${hashStart(id)}?categories=$wanted"), id)
+    }
+
+    /** Of the video [id]. An old address is refused, so its video names a new one. */
+    fun lines(id: String, track: Track): List<Line> {
+        fun ask(track: Track) = linesIn(answer("${track.address}&fmt=json3"))
+        return try {
+            ask(track)
+        } catch (e: Refused) {
+            ask(video(id).captions.find { it.id == track.id } ?: throw e)
+        }
     }
 
     fun search(query: String) = searchPageIn(

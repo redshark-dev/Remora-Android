@@ -35,7 +35,8 @@ internal fun videoIn(response: String, id: String, visitor: String, youtube: You
     val thumbnail = details.thumbnail.largest
     val storyboard = player.storyboards?.playerStoryboardSpecRenderer?.spec?.let(::storyboardIn)
     val picture = formats.find { it.width != null }
-    return Video(details.title, details.author, details.channelId, details.lengthSeconds, short(picture?.width, picture?.height, details.lengthSeconds), thumbnail, storyboard, dash(formats, details.lengthSeconds), visitor, servers, formats.map { it.url!! }, youtube, id)
+    val captions = player.captions?.playerCaptionsTracklistRenderer
+    return Video(details.title, details.author, details.channelId, details.lengthSeconds, short(picture?.width, picture?.height, details.lengthSeconds), thumbnail, storyboard, captions?.tracks.orEmpty(), captions?.language, dash(formats, details.lengthSeconds), visitor, servers, formats.map { it.url!! }, youtube, id)
 }
 
 /** YouTube marks none in its answer. */
@@ -101,6 +102,7 @@ private class PlayerResponse(
     val videoDetails: Details? = null,
     val streamingData: Streams? = null,
     val storyboards: Storyboards? = null,
+    val captions: Captions? = null,
 ) {
     @Serializable
     class Status(val status: String, val reason: String? = null)
