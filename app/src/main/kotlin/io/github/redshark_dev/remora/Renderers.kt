@@ -20,7 +20,7 @@ import androidx.media3.exoplayer.video.VideoRendererEventListener
 /** Creating a decoder blocks the player for about 50 ms: the one for the picture is created while the first bytes are on their way, the one for the sound after the first picture. */
 @OptIn(UnstableApi::class)
 class Renderers(context: Context) : DefaultRenderersFactory(context) {
-    private var pictureDue = false
+    private var pictureDue = { false }
 
     override fun buildVideoRenderers(
         context: Context,
@@ -40,7 +40,7 @@ class Renderers(context: Context) : DefaultRenderersFactory(context) {
             .setEventHandler(handler)
             .setEventListener(listener)
             .setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY)
-        out += object : MediaCodecVideoRenderer(builder) {
+        val video = object : MediaCodecVideoRenderer(builder) {
             /** The first picture shows without waiting for the clock, which may wait for the sound. */
             private var starting = false
             private var fresh = false
@@ -61,27 +61,21 @@ class Renderers(context: Context) : DefaultRenderersFactory(context) {
                 super.render(positionUs, elapsedRealtimeUs)
             }
 
-            override fun onCodecInitialized(name: String, configuration: MediaCodecAdapter.Configuration, atMs: Long, tookMs: Long) {
-                super.onCodecInitialized(name, configuration, atMs, tookMs)
-                pictureDue = starting
-            }
-
             override fun onProcessedOutputBuffer(presentationTimeUs: Long) {
                 super.onProcessedOutputBuffer(presentationTimeUs)
                 starting = false
-                pictureDue = false
-            }
-
-            override fun onCodecReleased(name: String) {
-                super.onCodecReleased(name)
-                pictureDue = false
             }
 
             override fun onDisabled() {
                 super.onDisabled()
-                pictureDue = false
+                starting = false
             }
+
+            /** Without a surface, as behind the lock screen, no picture comes before the clock runs. */
+            fun due() = starting && codec != null && surface != null
         }
+        pictureDue = video::due
+        out += video
     }
 
     override fun buildAudioRenderers(
@@ -95,7 +89,7 @@ class Renderers(context: Context) : DefaultRenderersFactory(context) {
         out: ArrayList<Renderer>,
     ) {
         out += object : MediaCodecAudioRenderer(context, codecAdapterFactory, selector, fallback, handler, listener, sink) {
-            override fun shouldInitCodec(info: MediaCodecInfo) = !pictureDue
+            override fun shouldInitCodec(info: MediaCodecInfo) = !pictureDue()
         }
     }
 }
