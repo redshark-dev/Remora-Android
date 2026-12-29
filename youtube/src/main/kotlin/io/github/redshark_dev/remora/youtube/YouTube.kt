@@ -175,6 +175,11 @@ class YouTube(
     @Synchronized
     fun visitor() = visitor ?: (memory.visitor ?: visitorIn(post("visitor_id", null))).also { visitor = it }
 
+    /** Leaves an open connection to YouTube for the first video, which asking for a visitor does as well. */
+    fun warmUp() {
+        if (memory.visitor == null) visitor() else connectTo(listOf("www.youtube.com"))
+    }
+
     @Synchronized
     internal fun trusts(visitor: String) = memory.visitor == visitor
 
@@ -305,7 +310,7 @@ class YouTube(
         return suggestionsIn(answer("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=en&gl=${country()}&oe=utf-8&q=$query"))
     }
 
-    /** Only opens the connections, so the player's first request finds them ready. */
+    /** Only opens the connections, so the first request finds them ready. */
     private fun connectTo(servers: List<String>) = servers.forEach { server ->
         thread(isDaemon = true) {
             try {

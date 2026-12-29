@@ -7,6 +7,8 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -109,6 +111,16 @@ class YouTubeTest {
         servers.asked.clear()
         servers.youtube().video(ID).check()
         assertEquals(listOf("player v1"), servers.asked)
+    }
+
+    @Test
+    fun `warming up reaches YouTube with and without a kept visitor`() {
+        for ((kept, path) in listOf("v0" to "/generate_204", null to "/youtubei/v1/visitor_id")) {
+            val servers = Servers(kept)
+            servers.youtube().warmUp()
+            assertEquals("www.youtube.com$path", servers.reached.poll(10, TimeUnit.SECONDS))
+            assertEquals(kept, servers.visitor)
+        }
     }
 
     @Test
@@ -226,10 +238,12 @@ class YouTubeTest {
         var down: String? = null
         var refusal: Pair<Int, String>? = null
         val asked = mutableListOf<String>()
+        val reached = LinkedBlockingQueue<String>()
         private var visitors = 0
         private var answers = 0
 
         fun youtube() = YouTube(memory = this) { url ->
+            reached += url.host + url.path
             object : HttpURLConnection(url) {
                 override fun connect() = Unit
                 override fun disconnect() = Unit
