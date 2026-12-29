@@ -63,7 +63,6 @@ import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -330,14 +329,11 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         val edge = with(density) { bottom.toDp() }
         val standing = with(density) { Modifier.align(Alignment.Center).requiredSize(upright.width.toDp(), upright.height.toDp()) }
             .graphicsLayer { rotationZ = if (sideways) -fullscreen.degrees else 0f }
-        val below = Modifier.graphicsLayer {
-            alpha = (1 - 3 * fullscreen.turn).coerceAtLeast(0f) * mini.leaving
-            // Else each part gets a buffer as large as the window, at the start of a drag, when the GPU still runs at its lowest clock.
-            compositingStrategy = CompositingStrategy.ModulateAlpha
-        }
+        val below = Modifier.graphicsLayer { alpha = (1 - 3 * fullscreen.turn).coerceAtLeast(0f) }
         val showsBelow = !inPictureInPicture && (!fullscreen.on || fullscreen.still != null)
         Box(
             Modifier.showWhile { !mini.small }.then(standing)
+                .graphicsLayer { alpha = if (mini.covers) 0f else 1f }
                 .draggable(
                     rememberDraggableState { if (!mini.large || it > 0) mini.drag(it) },
                     Orientation.Vertical,
@@ -480,6 +476,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     }
                     // The bar drawn next covers its corners.
                     if (line > 0) progress()
+                    if (!mini.covers) return@clipRect
                     // Skia has other shaders for corners below half a pixel.
                     val outer = ((CARD_CORNER - CARD_EDGE).toPx() * mini.way).coerceAtLeast(1f)
                     val within = inner.coerceAtLeast(1f)

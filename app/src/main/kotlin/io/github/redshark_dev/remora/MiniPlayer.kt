@@ -65,6 +65,9 @@ class Mini(private val playback: Playback, private val scope: CoroutineScope, pr
 
     val rehearses get() = way == REHEARSAL
 
+    /** From the first step on, the card hides the page below the video. */
+    val covers get() = !large && !rehearses
+
     /** What belongs to the large player leaves in the first third, what belongs to the bar comes in the last. */
     val leaving get() = (1 - 3 * way).coerceAtLeast(0f)
     val arriving get() = if (rehearses) 1.01f / 255 else arriving(way)
