@@ -15,6 +15,10 @@ data class Preference(@PrimaryKey val channel: String, val name: String, val goo
     fun at(now: Long) = fade(now - since).let { copy(good = good * it, bad = bad * it, since = now) }
 }
 
+/** Something somebody said they like. */
+@Entity(tableName = "word")
+data class Word(@PrimaryKey val text: String, val since: Long)
+
 @Dao
 interface Preferences {
     @Query("SELECT * FROM preference")
@@ -24,11 +28,32 @@ interface Preferences {
     fun of(channel: String): Preference?
 
     /** Whether there is anything to make suggestions from. */
-    @Query("SELECT EXISTS(SELECT 1 FROM preference WHERE good >= 0.5) OR EXISTS(SELECT 1 FROM history WHERE played > 0)")
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM preference WHERE good >= 0.5) OR EXISTS(SELECT 1 FROM history WHERE played > 0 OR seconds = 0) " +
+            "OR EXISTS(SELECT 1 FROM word) OR EXISTS(SELECT 1 FROM subscription WHERE left_at IS NULL)",
+    )
     fun learned(): Flow<Boolean>
 
+    @Query("SELECT * FROM word")
+    fun words(): List<Word>
+
+    @Query("SELECT channel FROM subscription WHERE left_at IS NULL")
+    fun subscribed(): List<String>
+
+    @Upsert
+    fun like(words: List<Word>)
+
     @Query("DELETE FROM preference")
-    fun forget()
+    fun forgetChannels()
+
+    @Query("DELETE FROM word")
+    fun forgetWords()
+
+    @Transaction
+    fun forget() {
+        forgetChannels()
+        forgetWords()
+    }
 
     @Upsert
     fun put(preference: Preference)

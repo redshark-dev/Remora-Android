@@ -152,7 +152,6 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
     val field = rememberTextFieldState()
     val list = rememberLazyGridState()
     val start = rememberLazyGridState()
-    val inField = remember { FocusRequester() }
     val home = LocalHome.current
     val watched = LocalWatched.current
     val searches = LocalSearches.current
@@ -176,6 +175,7 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
         shelf = at
     }
     shelf?.let { return LibraryScreen(it, news(), history(), colours, { library(null) }, open) }
+    if (home.asking) return Question(search, colours)
     val scope = rememberCoroutineScope()
     val settings = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it) })) { Sheet(scope) }
     val page = rememberSaveable(saver = Saver({ it.open }, { Sheet(scope, it && news().channel != null, whole = true) })) { Sheet(scope, whole = true) }
@@ -209,7 +209,7 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
             focus.clearFocus()
             if (selecting) selection.end() else library(0)
         },
-        { Selecting(selection, selection.actions { it }, colours) { SearchField(field, colours, { typing = it }, focus = inField, submit = ::submit) } },
+        { Selecting(selection, selection.actions { it }, colours) { SearchField(field, colours, { typing = it }, submit = ::submit) } },
         Modifier.under(page).below(settings),
     ) { edges ->
         if (typing) {
@@ -220,7 +220,7 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
                 submit()
             }
         } else CompositionLocalProvider(LocalOpenChannel provides openChannel) {
-            if (empty) HomePage(start, selection, colours, edges, inField::requestFocus, settings::show, open)
+            if (empty) HomePage(start, selection, colours, edges, settings::show, open)
             else Results(search.results, list, selection, colours, edges, open)
         }
     }
@@ -386,13 +386,19 @@ private fun Suggestions(search: Search, field: TextFieldState, colours: Colours,
 private fun Suggestion(offer: Offer, typed: String, colours: Colours, modifier: Modifier) =
     Row(modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp + 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         if (offer.mine) Icon(R.drawable.ic_history, null, colours.secondary) else Spacer(Modifier.size(20.dp))
-        val text = buildAnnotatedString {
-            append(offer.text)
-            val at = offer.text.indexOf(typed, ignoreCase = true)
-            if (typed.isNotEmpty() && at >= 0) addStyle(SpanStyle(colours.text, fontWeight = FontWeight.SemiBold), at, at + typed.length)
-        }
-        BasicText(text, style = bodyType.copy(if (typed.isEmpty()) colours.text else colours.secondary), overflow = TextOverflow.StartEllipsis, maxLines = 1)
+        Offered(offer.text, typed, colours)
     }
+
+/** What was [typed] stands out. */
+@Composable
+fun Offered(offer: String, typed: String, colours: Colours) {
+    val text = buildAnnotatedString {
+        append(offer)
+        val at = offer.indexOf(typed, ignoreCase = true)
+        if (typed.isNotEmpty() && at >= 0) addStyle(SpanStyle(colours.text, fontWeight = FontWeight.SemiBold), at, at + typed.length)
+    }
+    BasicText(text, style = bodyType.copy(if (typed.isEmpty()) colours.text else colours.secondary), overflow = TextOverflow.StartEllipsis, maxLines = 1)
+}
 
 @Composable
 fun LoadAhead(feed: Feed<*>, list: LazyGridState, ahead: Int = 10, shown: () -> Int = { feed.items.size }) = LaunchedEffect(feed, list) {
@@ -494,8 +500,9 @@ fun EndsWithKeyboard() {
 }
 
 @Composable
-fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> Unit, start: Boolean = false, name: Boolean = false, @StringRes hint: Int = if (name) R.string.name else R.string.search, focus: FocusRequester = remember { FocusRequester() }, submit: () -> Unit) {
+fun SearchField(field: TextFieldState, colours: Colours, onTyping: (Boolean) -> Unit, start: Boolean = false, name: Boolean = false, @StringRes hint: Int = if (name) R.string.name else R.string.search, submit: () -> Unit) {
     val style = bodyType.copy(colours.text)
+    val focus = remember { FocusRequester() }
     EndsWithKeyboard()
     LaunchedEffect(Unit) { if (start) focus.requestFocus() }
     BasicTextField(

@@ -12,7 +12,7 @@ import kotlinx.coroutines.runBlocking
 
 class SuggestionsTest {
     private val now = 1_000 * DAY
-    private val source = Source("known", "seen", 1.0)
+    private val source = Source.Watched("seen", 1.0)
 
     @Test
     fun `learning adds up, fades by half in 60 days and never falls below nothing`() {
@@ -35,7 +35,7 @@ class SuggestionsTest {
 
     @Test
     fun `leaves out what was opened or shown and shows nothing twice`() {
-        val other = Source("known", "seen too", 1.0)
+        val other = Source.Watched("seen too", 1.0)
         val found = listOf("seen", "shown", "a", "b").flatMap { listOf(related(it, it), related(it, it, other)) } + listOf(related("later", "later", length = "Upcoming"))
         assertEquals(setOf("a", "b"), rank(found, seen = listOf(seen("seen")), shown = setOf("shown")).ids().also { assertEquals(2, it.size) }.toSet())
     }
@@ -72,7 +72,7 @@ class SuggestionsTest {
 
     @Test
     fun `videos from the same source do not follow each other while there are others`() {
-        val sources = (0 until 4).map { Source("known", "source $it", 1.0) }
+        val sources = (0 until 4).map { Source.Watched("source $it", 1.0) }
         val found = (0 until 40).map { related("$it", "channel $it", sources[it % 4]) }
         val from = rank(found).ids().map { it.toInt() % 4 }
         assertTrue(from.zipWithNext().none { (one, next) -> one == next }, "$from")
@@ -84,7 +84,7 @@ class SuggestionsTest {
         val disliked = Preference("disliked", "", 1.0, DISLIKE, now)
         val found = listOf(related("bad", "disliked"), related("good", "unknown"))
         assertTrue(first(found, listOf(disliked))["good"]!! > 700)
-        val stronger = listOf(related("one", "a"), related("two", "b"), related("two", "b", Source("known", "other", 1.0)))
+        val stronger = listOf(related("one", "a"), related("two", "b"), related("two", "b", Source.Watched("other", 1.0)))
         assertTrue(first(stronger)["two"]!! > 550)
     }
 
@@ -94,16 +94,34 @@ class SuggestionsTest {
         assertEquals(emptyList(), favourites(listOf(old.at(now))))
         assertEquals(listOf("a"), favourites(listOf(old)).map { it.channel })
         val seen = listOf(seen("old", opened = now - 300 * DAY), seen("fresh", opened = now))
-        val drawn = Random(1).let { random -> (1..1000).count { sources(emptyList(), seen, now, random).first().video == "fresh" } }
+        val drawn = Random(1).let { random -> (1..1000).count { sources(emptyList(), seen, emptyList(), emptyList(), now, random).first() == Source.Watched("fresh", 1.0) } }
         assertTrue(drawn > 900, "$drawn")
     }
 
     @Test
     fun `sources are what was watched, and the channel where the history no longer holds it`() {
-        val seen = listOf(seen("a"), seen("disliked").copy(thumb = Shelf.Disliked), seen("not played", played = 0), seen("live").copy(seconds = 0))
-        val found = sources(listOf(liked("known", 1.0), liked("cleared", 4.0)), seen, now, Random(1))
-        assertEquals(setOf(Source("known", "a", 1.0), Source("cleared", null, 1.0)), found.toSet())
-        assertEquals(8, sources(emptyList(), (0 until 20).map { seen("$it") }, now, Random(1)).size)
+        val seen = listOf(seen("a"), seen("disliked").copy(thumb = Shelf.Disliked), seen("not played", played = 0), seen("live").copy(seconds = 0), seen("imported", played = 0).copy(seconds = 0))
+        val found = sources(listOf(liked("known", 1.0), liked("cleared", 4.0)), seen, emptyList(), emptyList(), now, Random(1))
+        assertEquals(setOf(Source.Watched("a", 1.0), Source.Watched("imported", 0.5), Source.Channel("cleared", 1.0)), found.toSet())
+        assertEquals(8, sources(emptyList(), (0 until 20).map { seen("$it") }, emptyList(), emptyList(), now, Random(1)).size)
+    }
+
+    @Test
+    fun `what somebody said fades like a video, and all channels never watched are worth 1`() {
+        val words = listOf(Word("hiking", now), Word("chess", now - 60 * DAY))
+        val found = sources(listOf(liked("once", 0.1)), listOf(seen("a")), words, listOf("known", "once", "b", "c"), now, Random(1))
+        assertEquals(setOf(Source.Watched("a", 1.0), Source.Said("hiking", 1.0), Source.Said("chess", 0.5), Source.Channel("b", 0.5), Source.Channel("c", 0.5)), found.toSet())
+    }
+
+    @Test
+    fun `a word leads to what a search finds, and once all of it was shown to what is related`() = runBlocking {
+        val youtube = youtube { request ->
+            if ("\"hiking\"" in request) """{"contents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[{"compactVideoRenderer":{"videoId":"found","title":{"runs":[{"text":"T"}]}}}]}}]}}}"""
+            else """{"lockupViewModel":{"contentId":"related","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","title":{"content":"T"}}}"""
+        }
+        val suggestions = Suggestions(youtube, Learned().apply { like(listOf(Word("hiking", System.currentTimeMillis()))) }, Past())
+        assertEquals(listOf("found"), suggestions.page(emptySet()).ids())
+        assertEquals(listOf("related"), suggestions.page(setOf("found")).ids())
     }
 
     @Test

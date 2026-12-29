@@ -5,8 +5,17 @@ import kotlinx.coroutines.flow.flowOf
 
 class Learned(private val anything: Flow<Boolean> = flowOf(true)) : Preferences {
     private val stored = mutableMapOf<String, Preference>()
+    private var words = emptyList<Word>()
     override fun learned() = anything
-    override fun forget() = stored.clear()
+    override fun words() = words
+    override fun subscribed() = emptyList<String>()
+    override fun like(words: List<Word>) {
+        this.words += words
+    }
+    override fun forgetChannels() = stored.clear()
+    override fun forgetWords() {
+        words = emptyList()
+    }
     override fun all() = stored.values.toList()
     override fun of(channel: String) = stored[channel]
     override fun put(preference: Preference) {

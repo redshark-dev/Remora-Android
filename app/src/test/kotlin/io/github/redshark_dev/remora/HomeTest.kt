@@ -24,6 +24,7 @@ import kotlinx.coroutines.yield
 class HomeTest {
     private val table = Table()
     private var hidden = emptySet<String>()
+    private var first = false
     private val settings = LiveSettings { NoSettings }
     private val scope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
     private var answer: suspend (shown: Set<String>) -> List<String> = { error("") }
@@ -84,7 +85,7 @@ class HomeTest {
                 listOf("late")
             }
         }
-        val home = opened(0)
+        val home = opened(1)
         home.feed.more(home.feed.rest as Feed.Rest.More)
         runBlocking { asked.await() }
         home.renew()
@@ -129,6 +130,44 @@ class HomeTest {
     }
 
     @Test
+    fun `only the very first start asks, until something is learned or said`() {
+        val watched = CompletableDeferred<Unit>()
+        fun started() = home(Learned(flow {
+            emit(false)
+            watched.await()
+            emit(true)
+        })).apply {
+            load()
+            runBlocking { while (!known) yield() }
+        }
+        assertEquals(false, started().asking)
+        first = true
+        answer = { listOf("first") }
+        val told = started()
+        val other = started()
+        assertEquals(true to true, told.asking to other.asking)
+        told.like(listOf("hiking"))
+        runBlocking { while (told.asking || told.loading != null) yield() }
+        assertEquals("first", told.shown())
+        watched.complete(Unit)
+        finish()
+        assertEquals(false to "first", other.asking to other.shown())
+    }
+
+    @Test
+    fun `without a connection the question ends too, and the words stay`() {
+        first = true
+        answer = { throw IOException() }
+        val learned = Learned(flowOf(false))
+        val home = home(learned)
+        home.load()
+        finish()
+        home.like(listOf("hiking"))
+        finish()
+        assertEquals(Triple(false, true, listOf("hiking")), Triple(home.asking, home.failed, learned.words().map { it.text }))
+    }
+
+    @Test
     fun `forgetting can be undone until it is carried out, then the feed goes too`() {
         answer = { emptyList() }
         val learned = Learned().apply { put(Preference("a", "A", 1.0, 0.0, 0)) }
@@ -143,7 +182,7 @@ class HomeTest {
         assertEquals(Triple(0, "", ""), Triple(learned.all().size, home.shown(), table.shown()))
     }
 
-    private fun home(learned: Learned) = Home(settings, { table }, { learned }, { it.id in hidden }, scope) { shown -> answer(shown).map(::video) }
+    private fun home(learned: Learned) = Home(settings, { table }, { learned }, { first }, { it.id in hidden }, scope) { shown -> answer(shown).map(::video) }
 
     private fun opened(age: Long, learned: Learned = Learned(flowOf(true))): Home {
         table.rows = listOf(Suggestion(0, video("old"), System.currentTimeMillis() - age))

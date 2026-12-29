@@ -361,8 +361,8 @@ val tellsShorts = object : Migration(11, 12) {
 }
 
 @Database(
-    [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class, Opening::class, Setting::class, Preference::class, Suggestion::class, Skipped::class, Searched::class],
-    version = 15,
+    [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class, Opening::class, Setting::class, Preference::class, Suggestion::class, Skipped::class, Searched::class, Word::class],
+    version = 16,
     autoMigrations = [
         AutoMigration(1, 2),
         AutoMigration(2, 3),
@@ -377,6 +377,7 @@ val tellsShorts = object : Migration(11, 12) {
         AutoMigration(12, 13),
         AutoMigration(13, 14),
         AutoMigration(14, 15),
+        AutoMigration(15, 16),
     ],
 )
 abstract class Storage : RoomDatabase() {

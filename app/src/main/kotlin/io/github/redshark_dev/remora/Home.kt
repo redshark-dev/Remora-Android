@@ -61,6 +61,7 @@ class Home(
     private val settings: LiveSettings,
     private val table: () -> StoredFeed,
     private val preferences: () -> Preferences,
+    private val first: () -> Boolean,
     hides: (SearchResult) -> Boolean,
     private val scope: CoroutineScope = MainScope(),
     private val page: suspend (shown: Set<String>) -> List<SearchResult>,
@@ -91,9 +92,12 @@ class Home(
     /** Until the settings close it can be undone. */
     var forgetting by mutableStateOf(false)
 
+    /** Whether the question what somebody likes takes the place of the page. */
+    var asking by mutableStateOf(false)
+
     fun load() {
         ready = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val stored = withContext(storage) { table().all() }
+            val stored = withContext(storage) { table().all().also { asking = first() } }
             if (stored.isNotEmpty()) {
                 show(stored)
                 known = true
@@ -101,6 +105,7 @@ class Home(
             scope.launch {
                 preferences().learned().distinctUntilChanged().collect {
                     learned = it
+                    if (it) asking = false
                     if (it && feed.all.isEmpty()) renew()
                     known = true
                 }
@@ -153,6 +158,15 @@ class Home(
         scope.launch {
             withContext(storage) { preferences().forget() }
             startOver()
+        }
+    }
+
+    fun like(words: List<String>) {
+        scope.launch {
+            val now = System.currentTimeMillis()
+            withContext(storage) { preferences().like(words.map { Word(it, now) }) }
+            renew()
+            asking = false
         }
     }
 

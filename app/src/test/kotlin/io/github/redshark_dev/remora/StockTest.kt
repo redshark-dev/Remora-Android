@@ -11,6 +11,7 @@ class StockTest {
     private val file = Stock(
         subscriptions = listOf(Subscription("UCa", "A", 1), Subscription("UCb", "B", 2)),
         history = listOf(opening("1", "a"), opening("2", "a"), opening("3", "b")),
+        words = listOf(Word("hiking", 1)),
         lists = listOf(OwnList("Saved", "", 0, ListOrder.Title), OwnList("own", "Mine", 5)),
         kept = listOf(kept("a", "Saved"), kept("a", "own"), kept("b", "own"), kept("a", "Liked")),
         playlists = listOf(KeptPlaylist("PL", "", null, null, null, 0)),

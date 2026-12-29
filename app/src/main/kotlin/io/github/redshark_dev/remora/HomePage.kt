@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,7 +29,7 @@ import io.github.redshark_dev.remora.youtube.SearchResult
 import kotlinx.coroutines.flow.filter
 
 @Composable
-fun HomePage(list: LazyGridState, selection: Selection<Kept>, colours: Colours, edges: PaddingValues, search: () -> Unit, settings: () -> Unit, open: (SearchResult) -> Unit) {
+fun HomePage(list: LazyGridState, selection: Selection<Kept>, colours: Colours, edges: PaddingValues, settings: () -> Unit, open: (SearchResult) -> Unit) {
     val home = LocalHome.current
     val feed = home.feed
     LoadAhead(feed, list)
@@ -57,11 +57,11 @@ fun HomePage(list: LazyGridState, selection: Selection<Kept>, colours: Colours, 
             if (request != null) Late(light, colours, home::startOver)
             else if (home.failed) Retry(bodyType.copy(colours.text), home::renew)
             else Column(verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Empty(R.drawable.ic_search, R.string.first_video, colours, Modifier)
+                BasicText(stringResource(R.string.nothing_yet), style = smallTitleType.copy(colours.text))
                 Box(
-                    Modifier.clip(RoundedCornerShape(10.dp)).ground { colours.text }.clickable(role = Role.Button, onClick = search).height(48.dp).padding(horizontal = 24.dp),
+                    Modifier.clip(CircleShape).ground { colours.text }.clickable(role = Role.Button, onClick = { home.asking = true }).height(48.dp).padding(horizontal = 24.dp),
                     Alignment.Center,
-                ) { BasicText(stringResource(R.string.search), style = smallTitleType.copy(colours.background)) }
+                ) { BasicText(stringResource(R.string.say_what), style = smallTitleType.copy(colours.background)) }
             }
         }
         Floated(list, stringResource(R.string.for_you), 1, colours, top + 8.dp, atEnd = true) {
