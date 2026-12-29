@@ -175,13 +175,14 @@
     <string name="about_save_backup">Everything but the downloads</string>
     <string name="saving_failed">Saving failed</string>
     <string name="import_file">Import</string>
-    <string name="about_import">From Remora or Google Takeout</string>
+    <string name="about_import">From Remora, Takeout or NewPipe</string>
     <string name="choose">Choose</string>
     <string name="reading_failed">Reading the file failed</string>
     <string name="unknown_file">Remora does not know this file</string>
     <string name="newer_backup">This backup needs a newer Remora</string>
     <string name="import_from_remora">Import from Remora</string>
     <string name="import_from_takeout">Import from Google Takeout</string>
+    <string name="import_from_newpipe">Import from NewPipe</string>
     <string name="import_note">Nothing here is deleted. What exists stays as it is.</string>
     <string name="import_failed">Importing failed</string>
     <string name="subscriptions">Subscriptions</string>
