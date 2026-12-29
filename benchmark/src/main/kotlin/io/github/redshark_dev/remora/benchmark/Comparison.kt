@@ -178,16 +178,21 @@ class Comparison {
     @Test
     fun flowMiniPlayer() = miniPlayer(FLOW)
 
-    private fun miniPlayer(app: String) = measure(
+    /** As after an install, when no shader is stored yet. */
+    @Test
+    fun remoraFirstMiniPlayer() = miniPlayer(APP) { clearCache() }
+
+    private fun miniPlayer(app: String, before: MacrobenchmarkScope.() -> Unit = {}) = measure(
         app,
         FrameTimingMetric(),
         setup = {
+            before()
             search()
             result().click()
             SystemClock.sleep(5_000)
         },
     ) {
-        swipe(0.15, 0.85, 100)
+        finger.swipe(0.15, 0.85, steps = 62)
     }
 
     private fun videoFromList(app: String) = measure(

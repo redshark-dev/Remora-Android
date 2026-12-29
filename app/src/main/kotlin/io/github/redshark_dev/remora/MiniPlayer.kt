@@ -1,5 +1,6 @@
 package io.github.redshark_dev.remora
 
+import android.graphics.Paint
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
@@ -16,15 +17,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.layout
@@ -38,10 +46,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+
+/** Moves nothing by more than a pixel, but off the whole ones. */
+private const val REHEARSAL = 0.0005f
 
 /** How far the player is on its [way] from the whole screen (0) to the bar above the search (1). */
 class Mini(private val playback: Playback, private val scope: CoroutineScope, private val sunk: MutableFloatState) {
@@ -51,9 +63,11 @@ class Mini(private val playback: Playback, private val scope: CoroutineScope, pr
     val small get() = way == 1f && !held
     val large get() = way == 0f && !held
 
+    val rehearses get() = way == REHEARSAL
+
     /** What belongs to the large player leaves in the first third, what belongs to the bar comes in the last. */
     val leaving get() = (1 - 3 * way).coerceAtLeast(0f)
-    val arriving get() = arriving(way)
+    val arriving get() = if (rehearses) 1.01f / 255 else arriving(way)
     val arrives by derivedStateOf { arriving > 0 }
 
     /** On a phone held sideways the large player is fullscreen. */
@@ -66,6 +80,12 @@ class Mini(private val playback: Playback, private val scope: CoroutineScope, pr
     var depth = 1f
     private var aim = playback.mini
     private var settling: Job? = null
+
+    /** Draws all parts of the way once, too faint, too close to the start or too covered to see. The first drag would else wait for their shaders. */
+    suspend fun rehearse() {
+        withFrameNanos { if (large) way = REHEARSAL }
+        withFrameNanos { if (rehearses) way = 0f }
+    }
 
     fun drag(by: Float) {
         settling?.cancel()
@@ -137,6 +157,20 @@ class Shrinks(private val mini: Mini, private val density: Float) : NestedScroll
     }
 }
 
+/** The round shapes of the way, which at its start have no corners yet, and what covers them. */
+fun DrawScope.rehearseShapes() {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val corner = 16.dp.toPx()
+    val outer = Rect(0.5f, 0.5f, 8 * corner, 8 * corner)
+    val inner = outer.deflate(corner).toAndroidRectF()
+    drawRoundRect(Color.Black, outer.topLeft, outer.size, CornerRadius(corner))
+    for (round in listOf(0f, corner)) drawContext.canvas.nativeCanvas.drawDoubleRoundRect(outer.toAndroidRectF(), round, round, inner, corner, corner, paint)
+    // Skia skips whatever lies below 1 rectangle over the whole window.
+    val half = Size(size.width, size.height / 2)
+    drawRect(Color.Black, size = half)
+    drawRect(Color.Black, Offset(0f, half.height), half)
+}
+
 /** While it does not [show], it waits outside the window: ready for the next frame, but neither drawn nor touched nor read out. */
 fun Modifier.showWhile(show: () -> Boolean) = graphicsLayer { translationX = if (show()) 0f else 10_000f }
 
@@ -152,7 +186,8 @@ fun MiniDetails(playback: Playback, running: Boolean, colours: Colours, fill: ()
                 drawContent()
                 val fade = over().coerceAtMost(32.dp.toPx())
                 if (fade < 1f) return@drawWithContent
-                val start = size.width - fade
+                // Between 2 pixels it would need another shader.
+                val start = (size.width - fade).roundToInt().toFloat()
                 val end = fill()
                 drawRect(Brush.horizontalGradient(listOf(end.copy(alpha = 0f), end), start, size.width), Offset(start, 0f))
             }.layout { measurable, constraints ->
