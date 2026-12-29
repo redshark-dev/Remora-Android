@@ -86,7 +86,7 @@ class StorageTest {
 
     @Test
     fun `an update keeps every row of 0_1_0`() {
-        val now = schema(13)
+        val now = schema(14)
         BundledSQLiteDriver().open(":memory:").use { old ->
             val tables = old.create(schema(12))
             for (table in tables) {
@@ -95,12 +95,13 @@ class StorageTest {
             }
             val before = tables.associateWith { old.rows("SELECT * FROM $it").single() }
             Storage_AutoMigration_12_13_Impl().migrate(old)
+            Storage_AutoMigration_13_14_Impl().migrate(old)
             for (table in tables) {
                 val added = if (table == "kept" || table == "queued") mapOf("channelId" to null) else emptyMap()
                 assertEquals(before.getValue(table) + added, old.rows("SELECT * FROM $table").single(), table)
             }
             BundledSQLiteDriver().open(":memory:").use { new ->
-                assertEquals(new.create(now).associateWith { new.columns(it) }, tables.associateWith { old.columns(it) })
+                assertEquals(new.create(now).associateWith { new.columns(it) }, (tables + "skipped").associateWith { old.columns(it) })
             }
         }
     }

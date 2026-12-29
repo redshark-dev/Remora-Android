@@ -14,6 +14,7 @@ class StockTest {
         lists = listOf(OwnList("Saved", "", 0, ListOrder.Title), OwnList("own", "Mine", 5)),
         kept = listOf(kept("a", "Saved"), kept("a", "own"), kept("b", "own"), kept("a", "Liked")),
         playlists = listOf(KeptPlaylist("PL", "", null, null, null, 0)),
+        skipped = listOf(Skipped(2026, 5_000), Skipped(2027, 9_000)),
         settings = mapOf("Theme" to "Dark"),
     )
 
@@ -33,6 +34,7 @@ class StockTest {
             history = listOf(opening("1", "a"), opening("3", "b")),
             lists = listOf(OwnList("own", "Renamed", 9)),
             kept = listOf(kept("a", "own", 9), kept("a", "Disliked")),
+            skipped = listOf(Skipped(2027, 1_000)),
             settings = mapOf("Theme" to "Light", "Vibration" to "Off"),
         )
         val new = file.newTo(device)
@@ -41,6 +43,7 @@ class StockTest {
         assertEquals(listOf("Saved"), new.lists.map { it.id })
         // Nobody likes and dislikes the same video.
         assertEquals(listOf("a" to "Saved", "b" to "own"), new.kept.map { it.video to it.list })
+        assertEquals(listOf(Skipped(2026, 5_000)), new.skipped)
         assertEquals(file.settings, new.settings)
         // Saved and own gain a video, the playlist is new.
         assertEquals(3, new.count(Part.Lists))
