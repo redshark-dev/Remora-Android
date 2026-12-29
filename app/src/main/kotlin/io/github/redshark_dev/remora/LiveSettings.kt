@@ -51,6 +51,11 @@ class LiveSettings(private val table: () -> Settings) {
         get() = country(stored?.get(COUNTRY), phoneCountry)
         set(code) = put(COUNTRY, if (code == country(null, phoneCountry)) "" else code)
 
+    /** How fast a video starts. */
+    var speed
+        get() = speedOf(stored?.get(SPEED))
+        set(speed) = put(SPEED, speed.toString())
+
     private fun put(name: String, value: String) {
         stored = stored.orEmpty() + (name to value)
         scope.launch(storage) { table().put(Setting(name, value)) }
@@ -70,6 +75,7 @@ fun List<Swiping>.choosing(place: Int, action: Swiping) = mapIndexed { index, ol
 }
 
 private const val COUNTRY = "Country"
+private const val SPEED = "Speed"
 
 /** The region set for the phone. The default locale is the one of the texts of the app. */
 private val phoneCountry get() = Resources.getSystem().configuration.locales[0].country

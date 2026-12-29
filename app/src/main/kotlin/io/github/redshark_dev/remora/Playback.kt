@@ -145,6 +145,18 @@ class Playback(private val app: Remora) : Player.Listener {
     var playing by mutableStateOf(false)
         private set
 
+    private var chosen by mutableStateOf<Float?>(null)
+
+    /** Holds for this video only, the next one starts with the setting. */
+    var speed
+        get() = chosen ?: app.settings.speed
+        set(speed) {
+            chosen = speed
+        }
+
+    /** Goes before [speed] while a finger holds the video. */
+    var held by mutableStateOf<Float?>(null)
+
     /** Stands over the video for a while after it has started. */
     var offer by mutableStateOf<Offer?>(null)
         private set
@@ -227,6 +239,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     init {
         player.addListener(this)
+        scope.launch { snapshotFlow { held ?: speed }.collect(player::setPlaybackSpeed) }
         scope.launch(Dispatchers.Main.immediate) {
             // Before anything else, or a link that opens the app writes its video over them.
             val rows = withContext(storage) { app.storage.queue().all() }
@@ -424,6 +437,7 @@ class Playback(private val app: Remora) : Player.Listener {
         other = null
         from = null
         standing = false
+        chosen = null
         video = null
         about = null
         related.clear()
