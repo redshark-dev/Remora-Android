@@ -121,13 +121,13 @@ private fun Set<Shelf>.names() = map { it.name }.toSet()
 
 /** Its list and since when it is on it are set when it is put there. */
 fun SearchResult.kept(author: String?) =
-    Kept(id, "", title, channel ?: author.orEmpty(), secondsOf(length), thumbnail, 0, age?.let(::millisOf)?.let { System.currentTimeMillis() - it }, short = short).also { it.channelId = channelId }
+    Kept(id, "", title, channel ?: author.orEmpty(), secondsOf(length), thumbnail, 0, age?.let(::millisOf)?.let { System.currentTimeMillis() - it }, short = short, channelId = channelId)
 
 /** What a link tells about a video. */
 fun linked(id: String) = SearchResult(id, "", null, null, null, null, null)
 
 /** Without the views, which are out of date after some weeks. */
-fun Kept.result() = SearchResult(video, title, channel, null, published?.let { age(System.currentTimeMillis() - it) }, clock(seconds * 1_000).takeIf { seconds > 0 }, thumbnail, short = short)
+fun Kept.result() = SearchResult(video, title, channel, null, published?.let { age(System.currentTimeMillis() - it) }, clock(seconds * 1_000).takeIf { seconds > 0 }, thumbnail, channelId = channelId, short = short)
 
 fun List<Kept>.arranged(order: ListOrder) = when (order) {
     ListOrder.Mine -> sortedBy(Kept::position)

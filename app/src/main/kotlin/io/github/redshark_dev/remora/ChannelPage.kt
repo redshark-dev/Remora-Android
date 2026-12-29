@@ -364,7 +364,10 @@ private fun Videos(channel: OpenChannel, category: Category, light: Light, selec
         if (shorts) 8.dp else 16.dp,
         if (shorts) 12.dp else SMALL_GAP,
     ) {
-        entries(light, feed.request != null, list, videos, { it.id }, "video", { index, row -> if (shorts) ShortShape(light, index, row, colours) else SmallShape(light, index, row, colours) }) { if (shorts) Short(it.copy(channel = channel.name), channel.name, selection, colours, open) else SmallVideo(it, channel.name, selection, colours) { open(it.copy(channel = channel.name)) } }
+        entries(light, feed.request != null, list, videos, { it.id }, "video", { index, row -> if (shorts) ShortShape(light, index, row, colours) else SmallShape(light, index, row, colours) }) {
+            val video = it.copy(channelId = channel.id)
+            if (shorts) Short(video.copy(channel = channel.name), channel.name, selection, colours, open) else SmallVideo(video, channel.name, selection, colours) { open(video.copy(channel = channel.name)) }
+        }
     }
 }
 

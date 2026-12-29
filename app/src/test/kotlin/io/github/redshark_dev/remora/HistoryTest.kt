@@ -44,23 +44,23 @@ class HistoryTest {
         val past = Past(Opening("ran", "a", "", "A", "", 100, null, null, 0, 100_000, 100_000, true), Opening("begun", "b", "", "B", "", 100, null, null, 0, 40_000, 40_000))
         val known = Learned()
         fun mark(paused: Boolean, now: Long, vararg videos: Kept) = mark(videos.toList(), past, known, paused, now)
-        val (a, b, c, live) = listOf("a", "b", "c", "live").map { Kept(it, "", "", "", if (it == "live") 0 else 100, null, 0).apply { if (it == "c") channelId = "C" } }
+        val (a, b, c, live) = listOf("a" to null, "b" to null, "c" to "C", "live" to "L").map { (id, channel) -> Kept(id, "", "", "", if (id == "live") 0 else 100, null, 0, channelId = channel) }
         fun good(now: Long) = known.all().associate { it.channel to it.at(now).good }
 
         mark(false, 0, a, b, c, live)
         assertEquals(setOf("a", "b", "c", "live"), past.watched().toSet())
-        assertEquals(mapOf("B" to 1.0, "C" to 1.0), good(0), "a was watched already, the channel of a live video is unknown")
+        assertEquals(mapOf("B" to 1.0, "C" to 1.0, "L" to 1.0), good(0), "a was watched already")
         assertEquals(100_000, past.rows.single { it.video == "c" }.place)
 
         // Also while paused, and after a part of it has faded.
         mark(true, 60 * DAY, a, b, c, live)
         assertEquals(listOf(Triple("ran", 0L, false), Triple("begun", 40_000L, false)), past.rows.map { Triple(it.id, it.place, it.watched) })
-        assertEquals(mapOf("B" to 0.0, "C" to 0.0), good(60 * DAY))
+        assertEquals(mapOf("B" to 0.0, "C" to 0.0, "L" to 0.0), good(60 * DAY))
 
         mark(true, 0, c)
         assertEquals(listOf("c"), past.watched())
         mark(false, 0, c)
-        assertEquals(mapOf("B" to 0.0, "C" to 0.0), good(0), "what was marked while paused taught nothing")
+        assertEquals(mapOf("B" to 0.0, "C" to 0.0, "L" to 0.0), good(0), "what was marked while paused taught nothing")
     }
 
     private fun row(id: String, opened: Long) = Opening(id, "", "", "", "", 0, null, null, opened)

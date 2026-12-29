@@ -1,10 +1,20 @@
 package io.github.redshark_dev.remora
 
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
 import io.github.redshark_dev.remora.Shelf.Disliked
 import io.github.redshark_dev.remora.Shelf.Liked
 import io.github.redshark_dev.remora.Shelf.Saved
+import io.github.redshark_dev.remora.youtube.SearchResult
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 class StorageTest {
     @Test
@@ -58,6 +68,48 @@ class StorageTest {
         for (age in listOf("1 minute", "23 hours", "13 days", "3 weeks", "11 months", "2 years"))
             assertEquals(age, age(millisOf(age)!!))
         assertEquals(null, millisOf("12K watching"))
+    }
+
+    private fun schema(version: Int) = Json.parseToJsonElement(File("schemas/${Storage::class.qualifiedName}/$version.json").readText()).jsonObject.getValue("database").jsonObject
+
+    private fun SQLiteConnection.create(schema: JsonObject) = schema.getValue("entities").jsonArray.map { it.jsonObject }.map { entity ->
+        val table = entity.getValue("tableName").jsonPrimitive.content
+        execSQL(entity.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+        table
+    }
+
+    private fun SQLiteConnection.rows(query: String) = prepare(query).use { row ->
+        buildList { while (row.step()) add((0 until row.getColumnCount()).associate { row.getColumnName(it) to if (row.isNull(it)) null else row.getText(it) }) }
+    }
+
+    private fun SQLiteConnection.columns(table: String) = rows("PRAGMA table_info($table)").map { Triple(it["name"], it["type"], it["notnull"]) }.toSet()
+
+    @Test
+    fun `an update keeps every row of 0_1_0`() {
+        val now = schema(13)
+        BundledSQLiteDriver().open(":memory:").use { old ->
+            val tables = old.create(schema(12))
+            for (table in tables) {
+                val columns = old.columns(table)
+                old.execSQL("INSERT INTO $table (${columns.joinToString { "`${it.first}`" }}) VALUES (${columns.joinToString { (name, type) -> if (type == "TEXT") "'$name of $table'" else "7" }})")
+            }
+            val before = tables.associateWith { old.rows("SELECT * FROM $it").single() }
+            Storage_AutoMigration_12_13_Impl().migrate(old)
+            for (table in tables) {
+                val added = if (table == "kept" || table == "queued") mapOf("channelId" to null) else emptyMap()
+                assertEquals(before.getValue(table) + added, old.rows("SELECT * FROM $table").single(), table)
+            }
+            BundledSQLiteDriver().open(":memory:").use { new ->
+                assertEquals(new.create(now).associateWith { new.columns(it) }, tables.associateWith { old.columns(it) })
+            }
+        }
+    }
+
+    @Test
+    fun `a stored video keeps the channel it was added with`() {
+        val video = SearchResult("a", "", "A", null, null, "1:40", null, channelId = "UCa").kept(null)
+        val queued = Queue().last(listOf(video, video), 0).stored().last()
+        assertEquals(listOf("UCa", "UCa", "UCa"), listOf(video.copy(list = "Saved").channelId, video.result().channelId, queued.kept().channelId))
     }
 
     @Test

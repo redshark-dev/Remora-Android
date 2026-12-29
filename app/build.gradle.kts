@@ -66,5 +66,6 @@ dependencies {
     ksp(libs.room.compiler)
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.sqlite.bundled)
     baselineProfile(project(":benchmark"))
 }
