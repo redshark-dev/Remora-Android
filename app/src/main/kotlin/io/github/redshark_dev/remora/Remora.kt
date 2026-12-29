@@ -21,6 +21,7 @@ import io.github.redshark_dev.remora.youtube.Memory
 import io.github.redshark_dev.remora.youtube.YouTube
 import java.net.URL
 import java.util.concurrent.Executors
+import kotlin.concurrent.thread
 import kotlinx.coroutines.asCoroutineDispatcher
 
 class Remora : Application(), SingletonImageLoader.Factory {
@@ -41,6 +42,7 @@ class Remora : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        thread { http }
         settings.load()
         shorts.load()
         home.load()

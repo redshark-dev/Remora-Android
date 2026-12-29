@@ -10,7 +10,7 @@ Targets on a Galaxy A71 (60 Hz, Android 13), set from Flow 3.0.5. A test runs 5 
 
 | Measured | Flow | Target |
 |---|---|---|
-| Cold start to first frame, median | 800 ms | 400 ms |
+| Daily cold start to first frame, shaders cached, median | 731 ms | 400 ms |
 | Link to first video frame, median | 842 ms | 600 ms |
 | Tap in the results to first video frame, median | 692 ms | 500 ms |
 | Scrolling the results, frames missed by the app per test | 14 | none the app can avoid (see Traps) |
@@ -143,6 +143,7 @@ Offer the fix upstream as well, so the copy can go again.
 - After a pause Android runs the app on its slow cores, where a frame takes 3 to 4 times as long. A finger on the screen raises the clocks; swipes from UiAutomator do not, so the benchmark scrolls with a touchscreen of its own (`Finger`).
 - A video played before starts from the cache, about 80 ms sooner. The benchmark opens the same video every time, so it empties the cache of the measured app before each start, Flow's too. It taps with `Finger` as well, because a click from UiAutomator alone takes about 50 ms to arrive.
 - An updated app runs uncompiled until the phone compiles it at night, and misses many more frames. Before measuring, run `adb shell cmd package compile -f -m speed-profile <app>`, for Flow too.
+- With `StartupMode.COLD` Macrobenchmark drops the shader cache before every start, like the first start after an install, about 100 ms slower on the A71. The target is for daily starts, so `Comparison` keeps the cache. An install empties it: open the app once for a few seconds before measuring.
 - 1 late frame puts the rest of its fling 1 frame behind, so count missed frames ("App Deadline Missed" in the trace) instead of reading P99. The app cannot avoid these, seen on the A71: the first use of a shader after an install (once, 20 to 40 ms), except where a hidden frame can use it earlier as `Mini.rehearse` does, Android giving the fast cores to another process or running late with its own compositor, and the garbage collector freeing many pictures at once.
 - The A71 raises its GPU clock only 2 to 3 frames after a movement starts. At the lowest step (180 of 700 MHz) a frame takes more than twice as long, so the first frame of a movement has no room for what something else covers, nor for buffers as large as the window. A `graphicsLayer` with an alpha between 0 and 1 makes one unless it uses `CompositingStrategy.ModulateAlpha`.
 - The emulator cannot judge smoothness: even the system settings app misses every frame there.

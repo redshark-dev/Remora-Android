@@ -2,6 +2,7 @@
 
 package io.github.redshark_dev.remora.benchmark
 
+import android.content.Intent
 import android.media.AudioManager
 import android.os.SystemClock
 import android.os.Trace
@@ -11,7 +12,6 @@ import androidx.benchmark.macro.ExperimentalMetricApi
 import androidx.benchmark.macro.FrameTimingMetric
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.Metric
-import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.StartupTimingMetric
 import androidx.benchmark.macro.TraceMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
@@ -215,7 +215,10 @@ class Comparison {
 
     private fun scroll(app: String) = measure(app, FrameTimingMetric(), setup = { search() }) { finger.flings() }
 
-    private fun coldStart(app: String) = measure(app, StartupTimingMetric(), StartupMode.COLD) { startActivityAndWait() }
+    /** `StartupMode.COLD` would drop the shader cache before every start, which daily use does not. */
+    private fun coldStart(app: String) = measure(app, StartupTimingMetric(), setup = { dropKernelPageCache() }) {
+        startActivityAndWait { it.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK) }
+    }
 
     private fun videoFromLink(app: String) = measure(app, FirstVideoFrame, setup = { clearCache(); startActivityAndWait() }) {
         device.executeShellCommand("am start -a android.intent.action.VIEW -d $VIDEO -p $packageName")
@@ -225,7 +228,6 @@ class Comparison {
     private fun measure(
         app: String,
         metric: Metric,
-        startup: StartupMode? = null,
         setup: MacrobenchmarkScope.() -> Unit = {},
         block: MacrobenchmarkScope.() -> Unit,
     ) = rule.measureRepeated(
@@ -233,7 +235,6 @@ class Comparison {
         metrics = listOf(metric),
         // Every other mode uninstalls the app on Android 13, and its data with it.
         compilationMode = CompilationMode.Ignore(),
-        startupMode = startup,
         iterations = 5,
         setupBlock = {
             killProcess()

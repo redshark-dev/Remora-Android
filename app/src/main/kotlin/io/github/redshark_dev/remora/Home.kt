@@ -15,6 +15,7 @@ import io.github.redshark_dev.remora.youtube.Batch
 import io.github.redshark_dev.remora.youtube.SearchResult
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -91,9 +92,12 @@ class Home(
     var forgetting by mutableStateOf(false)
 
     fun load() {
-        ready = scope.launch {
+        ready = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val stored = withContext(storage) { table().all() }
-            if (stored.isNotEmpty()) show(stored)
+            if (stored.isNotEmpty()) {
+                show(stored)
+                known = true
+            }
             scope.launch {
                 preferences().learned().distinctUntilChanged().collect {
                     learned = it
