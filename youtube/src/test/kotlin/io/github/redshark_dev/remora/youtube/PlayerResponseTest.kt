@@ -22,6 +22,15 @@ class PlayerResponseTest {
     }
 
     @Test
+    fun `tells the facts of a video that does not play, and none of one that is gone`() {
+        val answer = """{"playabilityStatus":{"status":"UNPLAYABLE","reason":"This video is unavailable"},"videoDetails":{"title":"Big \"Buck\" Bunny","lengthSeconds":"635","channelId":"UCa","author":"Blender"},""" +
+            """"microformat":{"playerMicroformatRenderer":{"publishDate":"2014-11-10T06:05:55-08:00","isShortsEligible":false}}}"""
+        assertEquals(Facts("Big \"Buck\" Bunny", "Blender", "UCa", 635, 1_415_628_355_000, false), factsIn(answer))
+        assertEquals(null, factsIn("""{"playabilityStatus":{"status":"ERROR","reason":"This video is unavailable"}}"""))
+        assertFailsWith<Refused> { factsIn("""{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you’re not a bot"}}""") }
+    }
+
+    @Test
     fun `offers one stream per codec and quality with its fallback server`() {
         val video = videoIn(
             response(

@@ -70,7 +70,8 @@ fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, m
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val list = rememberLazyGridState()
-    val selection = remember { Selection(Queued::key, Queued::seconds) { playback.queue.coming } }
+    LoadTitles(list, remember(queue) { (queue.earlier + queue.waiting).filter { it.title.isEmpty() }.associate { it.key to it.video } })
+    val selection = remember { Selection(Queued::key, Queued::length) { playback.queue.coming } }
     var unfolded by remember { mutableStateOf(false) }
     // What had been removed when everything was cleared.
     var before by remember { mutableStateOf<Set<Long>?>(null) }
@@ -149,7 +150,7 @@ fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, m
             val style = metaType.copy(colours.secondary)
             BasicText(stringResource(R.string.queue), Modifier.semantics { heading() }, titleType.copy(colours.text), maxLines = 1)
             if (!sheet.beside && coming.isNotEmpty()) BasicText(pluralStringResource(R.plurals.count, coming.size, coming.size), style = style, maxLines = 1)
-            if (playback.filling == null) duration(coming.sumOf(Queued::seconds))?.let { BasicText(it, style = style, maxLines = 1) }
+            if (playback.filling == null) duration(coming.length(Queued::length))?.let { BasicText(it, style = style, maxLines = 1) }
             Spacer(Modifier.weight(1f))
             if (earlier.isNotEmpty()) Row(
                 Modifier.toggleable(unfolded, role = Role.Button) {
@@ -172,7 +173,7 @@ fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, m
                     val swipes = swipesOf(it.video, video = it::kept)
                     Swipeable(swipes.left, colours, { playback.jump(it.key) }, swipes.right, alone = true) { picture ->
                         Box(Modifier.graphicsLayer { alpha = if (it.key == queue.current?.key) 1f else 0.6f }) {
-                            SmallRow(it.kept().result(), colours, false, picture)
+                            SmallRow(LocalTitles.current.shown(it.kept()), colours, false, picture)
                         }
                     }
                 }
@@ -184,7 +185,7 @@ fun QueueSheet(playback: Playback, sheet: Sheet, colours: Colours, bottom: Dp, m
                 }
                 MovableVideo(
                     key,
-                    queued.kept().result(),
+                    LocalTitles.current.shown(queued.kept()),
                     key in queue.gone,
                     carry,
                     colours,

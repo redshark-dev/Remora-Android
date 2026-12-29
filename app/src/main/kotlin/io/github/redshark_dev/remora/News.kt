@@ -178,7 +178,7 @@ private fun <T> Flow<T>.slowly() = transform {
 /** Worded like the views YouTube tells elsewhere. What has yet to start has none. */
 fun views(count: Long) = if (count == 0L) null else "${compact(count)} ${if (count == 1L) "view" else "views"}"
 
-/** Unlike the sharper pictures this one exists for every video. */
+/** Unlike the sharper pictures this one exists for every new video. */
 fun thumbnail(video: String) = "https://i.ytimg.com/vi_webp/$video/sddefault.webp"
 
 private const val MINUTE = 60_000L

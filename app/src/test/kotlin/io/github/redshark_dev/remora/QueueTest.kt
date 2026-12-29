@@ -1,5 +1,6 @@
 package io.github.redshark_dev.remora
 
+import io.github.redshark_dev.remora.youtube.Facts
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -203,5 +204,13 @@ class QueueTest {
         assertEquals("ab - ", playing.again(1000 * day, Forget.Never, Forget.Month).shown())
         assertEquals(" c d", playing.again(1000 * day, Forget.Month, Forget.Never).shown())
         assertEquals("ab d ", playing.mark(setOf(playing.key("c")), true).again(1).shown())
+    }
+
+    @Test
+    fun `only videos known by their ID take the titles that have loaded`() {
+        val untitled = videos("bx").map { it.copy(title = "", seconds = 0) }
+        val told = list.last(untitled, 0).told("abx".associate { "$it" to Facts("Title $it", "Channel", "UCa", 90, null, false) })
+        assertEquals(listOf("b" to 10L, "c" to 10L, "d" to 10L, "Title b" to 90L, "Title x" to 90L), told.waiting.map { it.title to it.length })
+        assertEquals("a", told.current?.title)
     }
 }

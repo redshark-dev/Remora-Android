@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import io.github.redshark_dev.remora.youtube.Facts
 import io.github.redshark_dev.remora.youtube.SearchResult
 
 enum class Repeat {
@@ -35,6 +36,9 @@ data class Queued(
     val channelId: String? = null,
 ) {
     fun kept() = Kept(video, "", title, channel, seconds, thumbnail, 0, published, short = short, channelId = channelId)
+
+    /** As in [Kept]. */
+    val length get() = seconds.takeIf { title.isNotEmpty() }
 }
 
 /** What played, plays and comes next. Those in [gone] stay in their place until the queue is closed, but do not play. The videos in [hidden] stay for good. */
@@ -52,6 +56,11 @@ data class Queue(
     val coming get() = staying.shown()
 
     fun List<Queued>.shown() = if (hidden.isEmpty()) this else filter { it.video !in hidden }
+
+    fun told(facts: Map<String, Facts>): Queue {
+        fun Queued.told() = facts[video]?.takeIf { title.isEmpty() }?.let { copy(title = it.title, channel = it.channel, seconds = it.seconds, published = it.published, short = it.short, channelId = it.channelId) } ?: this
+        return copy(earlier = earlier.map { it.told() }, current = current?.told(), waiting = waiting.map { it.told() })
+    }
 
     /** Of the current video, -1 if it does not play again. */
     private val place get() = earlier.indexOfFirst { it.key == current?.key }

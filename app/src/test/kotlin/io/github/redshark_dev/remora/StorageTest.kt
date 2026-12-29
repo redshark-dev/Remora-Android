@@ -115,6 +115,24 @@ class StorageTest {
     }
 
     @Test
+    fun `only a video known by its ID takes the title that has loaded`() {
+        BundledSQLiteDriver().open(":memory:").use { storage ->
+            storage.create(schema(15))
+            for ((list, title) in listOf("known" to "Mine", "new" to "")) {
+                storage.execSQL("INSERT INTO kept (video, list, title, channel, seconds, since, position, gone, short) VALUES ('a', '$list', '$title', '', 0, 7, 3, 0, 0)")
+            }
+            storage.prepare(TELL).use {
+                listOf("Theirs", "Channel", "90", "5", "1", "UCa", "a").forEachIndexed { index, value -> it.bindText(index + 1, value) }
+                it.step()
+            }
+            assertEquals(
+                listOf(listOf("known", "Mine", "0", "7"), listOf("new", "Theirs", "90", "7")),
+                storage.rows("SELECT list, title, seconds, since FROM kept ORDER BY list").map { it.values.toList() },
+            )
+        }
+    }
+
+    @Test
     fun `words how long a list is`() {
         for ((seconds, text) in listOf(0L to null, 5L to "1 min", 3_599L to "59 min", 3_600L to "1 h 0 min", 11_400L to "3 h 10 min")) assertEquals(text, duration(seconds))
     }

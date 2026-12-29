@@ -19,6 +19,7 @@ import androidx.room.migration.AutoMigrationSpec
 import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
+import io.github.redshark_dev.remora.youtube.Facts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 
@@ -150,7 +151,12 @@ data class Kept(
     val short: Boolean = false,
     /** Null in rows from before version 13, and where YouTube does not tell it. */
     val channelId: String? = null,
-)
+) {
+    /** Null until its title has loaded. */
+    val length get() = seconds.takeIf { title.isNotEmpty() }
+
+    fun told(facts: Facts) = copy(title = facts.title, channel = facts.channel, seconds = facts.seconds, published = facts.published, short = facts.short, channelId = facts.channelId)
+}
 
 enum class ListOrder { Mine, Latest, Oldest, Title, Channel, Length }
 
@@ -186,7 +192,7 @@ data class KeptPlaylist(
     override val gone: Boolean = false,
 ) : VideoList
 
-/** What a tile tells of a list, with the picture of its newest video. */
+/** What a tile tells of a list, with the picture of its newest video. Its [seconds] are 0 while one is unknown. */
 class Content(val list: String, val count: Int, val seconds: Long, val thumbnail: String?, val newest: Long)
 
 @Dao
@@ -198,7 +204,7 @@ interface Library {
     @Query("SELECT * FROM kept WHERE list = :list")
     fun videos(list: String): Flow<List<Kept>>
 
-    @Query("SELECT list, count(*) AS count, sum(seconds) AS seconds, thumbnail, max(since) AS newest FROM kept WHERE NOT gone AND (NOT :hide OR video NOT IN ($SHORTS)) GROUP BY list")
+    @Query("SELECT list, count(*) AS count, CASE WHEN sum(title = '') THEN 0 ELSE sum(seconds) END AS seconds, thumbnail, max(since) AS newest FROM kept WHERE NOT gone AND (NOT :hide OR video NOT IN ($SHORTS)) GROUP BY list")
     fun contents(hide: Boolean): Flow<List<Content>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -206,6 +212,12 @@ interface Library {
 
     @Query("DELETE FROM kept WHERE video = :video AND list IN (:lists)")
     fun remove(video: String, lists: Set<String>)
+
+    @Query(TELL)
+    fun tell(video: String, title: String, channel: String, seconds: Long, published: Long?, short: Boolean, channelId: String)
+
+    @Transaction
+    fun tell(facts: Map<String, Facts>) = facts.forEach { (video, it) -> tell(video, it.title, it.channel, it.seconds, it.published, it.short, it.channelId) }
 
     @Query("UPDATE own_list SET used = :now WHERE id IN (:lists)")
     fun use(lists: Set<String>, now: Long)
@@ -278,6 +290,9 @@ interface Library {
     @Query("DELETE FROM kept WHERE list = :list AND gone")
     fun forgetGone(list: String)
 }
+
+/** To every row that knows no more than its ID. */
+const val TELL = "UPDATE kept SET title = :title, channel = :channel, seconds = :seconds, published = :published, short = :short, channelId = :channelId WHERE video = :video AND title = ''"
 
 /** What was tapped on a post, for YouTube counts only votes of an account. */
 @Entity(tableName = "post_tap")

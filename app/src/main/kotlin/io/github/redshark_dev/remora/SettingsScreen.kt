@@ -4,7 +4,7 @@ import android.app.UiModeManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
-import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -216,7 +216,7 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         },
         Entry(R.string.import_file) { colours, _ ->
             val backup = LocalBackup.current
-            val picker = rememberLauncherForActivityResult(OpenDocument()) { if (it != null) backup.read(it) }
+            val picker = rememberLauncherForActivityResult(OpenMultipleDocuments()) { if (it.isNotEmpty()) backup.read(it) }
             Line(stringResource(R.string.import_file), colours, about = stringResource(R.string.about_import)) {
                 Action(R.string.choose, backup.reading, colours) { picker.launch(arrayOf("*/*")) }
             }
@@ -372,7 +372,7 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
 }
 
 @Composable
-private fun Importing(found: Backup.Found, colours: Colours, edges: PaddingValues) = Named(stringResource(R.string.import_from_remora), colours, edges) {
+private fun Importing(found: Backup.Found, colours: Colours, edges: PaddingValues) = Named(stringResource(found.title), colours, edges) {
     wide("card") {
         GreyCard(colours) {
             found.held.forEach { part ->

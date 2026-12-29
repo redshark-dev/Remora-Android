@@ -166,12 +166,13 @@
     <string name="about_save_backup">Everything but the downloads</string>
     <string name="saving_failed">Saving failed</string>
     <string name="import_file">Import</string>
-    <string name="about_import">From Remora</string>
+    <string name="about_import">From Remora or Google Takeout</string>
     <string name="choose">Choose</string>
     <string name="reading_failed">Reading the file failed</string>
     <string name="unknown_file">Remora does not know this file</string>
     <string name="newer_backup">This backup needs a newer Remora</string>
     <string name="import_from_remora">Import from Remora</string>
+    <string name="import_from_takeout">Import from Google Takeout</string>
     <string name="import_note">Nothing here is deleted. What exists stays as it is.</string>
     <string name="import_failed">Importing failed</string>
     <string name="subscriptions">Subscriptions</string>
@@ -236,6 +237,7 @@
     <string name="no_videos">No videos</string>
     <string name="no_lists">No lists</string>
     <string name="no_posts">No posts</string>
+    <string name="video_gone">Video unavailable</string>
     <string name="loading_failed">Loading failed</string>
     <string name="passed_over">Skipped a video: %s</string>
     <string name="back">Back</string>
