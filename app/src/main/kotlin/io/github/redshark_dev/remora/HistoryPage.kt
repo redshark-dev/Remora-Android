@@ -133,8 +133,6 @@ fun HistoryPage(history: OpenHistory, colours: Colours, edges: PaddingValues, op
     val shown = history.shown ?: return
     val settings = LocalSettings.current
     val paused = settings[Switch.PauseHistory]
-    val selection = history.selection
-    val selecting = selection.active
     val days = remember(shown) { shown.days(ZoneId.systemDefault()) }
     val first = days.keys.firstOrNull().takeUnless { paused }
     Box(Modifier.fillMaxSize()) {
@@ -150,18 +148,7 @@ fun HistoryPage(history: OpenHistory, colours: Colours, edges: PaddingValues, op
             for ((day, rows) in days) {
                 if (day != first) wide("heading", day) { Heading(named(day), colours) }
                 items(rows, Opening::id, contentType = { "video" }) { row ->
-                    val gone = history.gone(row)
-                    Swipeable(
-                        listOf(
-                            if (gone) SwipeAction(R.string.bring_back, { R.drawable.ic_undo }) { history.bringBack(row) }
-                            else SwipeAction(R.string.remove, { R.drawable.ic_trash }) { history.remove(listOf(row)) },
-                        ),
-                        colours,
-                        { if (gone) history.bringBack(row) else if (!selecting) open(row.kept().result()) },
-                        if (gone) emptyList() else swipesOf(row.video) { row.kept() }.right,
-                        marked = if (selecting && !gone) row.id in selection else null,
-                        mark = { selection.tap(row.id) }.takeUnless { gone },
-                    ) { SmallRow(row.kept().result(), colours, gone, it, share = row::share) }
+                    HistoryRow(history, row, colours, open)
                 }
             }
         }
@@ -169,8 +156,27 @@ fun HistoryPage(history: OpenHistory, colours: Colours, edges: PaddingValues, op
             val whole = Modifier.fillMaxSize().padding(edges)
             if (history.query.text.isBlank()) Empty(R.drawable.ic_history, R.string.no_videos, colours, whole) else Empty(R.drawable.ic_search, R.string.no_results, colours, whole)
         }
-        if (selecting) SelectedHead(selection, colours, Modifier.padding(top = edges.calculateTopPadding()))
+        if (history.selection.active) SelectedHead(history.selection, colours, Modifier.padding(top = edges.calculateTopPadding()))
     }
+}
+
+/** On its own, a row that stayed the same is skipped when the next page loads. */
+@Composable
+private fun HistoryRow(history: OpenHistory, row: Opening, colours: Colours, open: (SearchResult) -> Unit) {
+    val gone = history.gone(row)
+    val selection = history.selection
+    val selecting = selection.active
+    Swipeable(
+        listOf(
+            if (gone) SwipeAction(R.string.bring_back, { R.drawable.ic_undo }) { history.bringBack(row) }
+            else SwipeAction(R.string.remove, { R.drawable.ic_trash }) { history.remove(listOf(row)) },
+        ),
+        colours,
+        { if (gone) history.bringBack(row) else if (!selecting) open(row.kept().result()) },
+        if (gone) emptyList() else swipesOf(row.video) { row.kept() }.right,
+        marked = if (selecting && !gone) row.id in selection else null,
+        mark = { selection.tap(row.id) }.takeUnless { gone },
+    ) { SmallRow(row.kept().result(), colours, gone, it, share = row::share) }
 }
 
 private val thisYear = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
