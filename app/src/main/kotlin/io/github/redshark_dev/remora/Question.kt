@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -116,7 +118,11 @@ fun Question(search: Search, colours: Colours) {
                     cursorBrush = SolidColor(colours.text),
                     decorator = { input ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f, fill = false)) { input() }
+                            // The input takes all the width it gets, so the same text holds just its own for it.
+                            Box(Modifier.weight(1f, fill = false)) {
+                                BasicText(field.text.toString(), Modifier.padding(end = if (typing) 4.dp else 0.dp).alpha(0f).clearAndSetSemantics {}, style, softWrap = false, maxLines = 1)
+                                Box(Modifier.matchParentSize()) { input() }
+                            }
                             if (!typing && field.text.isEmpty()) Spacer(Modifier.size(2.dp, 32.dp).background(colours.text))
                             if (field.text.isEmpty()) BasicText("…", style = grey)
                             else if (best != null) BasicText(best.drop(typed.length), Modifier.clickable { say(best) }, grey, softWrap = false, maxLines = 1)
