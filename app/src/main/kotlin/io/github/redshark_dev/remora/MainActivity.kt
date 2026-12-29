@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     withFrameNanos {}
+                    app.backup.plan()
                     app.updates.look()
                 }
             }

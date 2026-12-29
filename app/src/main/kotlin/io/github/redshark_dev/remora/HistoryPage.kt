@@ -183,7 +183,7 @@ private val thisYear = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
 private val anyYear = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
 
 @Composable
-private fun named(day: LocalDate): String {
+fun named(day: LocalDate): String {
     val today = LocalDate.now()
     return when (day) {
         today -> stringResource(R.string.today)

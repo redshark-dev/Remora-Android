@@ -179,6 +179,12 @@
     <string name="save_backup">Save a backup</string>
     <string name="about_save_backup">Everything but the downloads</string>
     <string name="saving_failed">Saving failed</string>
+    <string name="save_by_itself">Save by itself</string>
+    <string name="every_day">Every day</string>
+    <string name="every_week">Every week</string>
+    <string name="folder">Folder</string>
+    <string name="folder_gone">The folder is gone</string>
+    <string name="last_backup">Last backup</string>
     <string name="import_file">Import</string>
     <string name="about_import">From Remora, Takeout or NewPipe</string>
     <string name="choose">Choose</string>
