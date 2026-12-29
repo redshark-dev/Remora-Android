@@ -6,7 +6,6 @@ import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.ForeignKey
-import androidx.room.Ignore
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -149,10 +148,9 @@ data class Kept(
     /** Stays until its list closes, so it can be brought back. */
     @ColumnInfo(defaultValue = "0") val gone: Boolean = false,
     val short: Boolean = false,
-) {
-    /** Only known to what YouTube has just told. */
-    @Ignore var channelId: String? = null
-}
+    /** Null in rows from before version 13, and where YouTube does not tell it. */
+    val channelId: String? = null,
+)
 
 enum class ListOrder { Mine, Latest, Oldest, Title, Channel, Length }
 
@@ -349,7 +347,7 @@ val tellsShorts = object : Migration(11, 12) {
 
 @Database(
     [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class, Opening::class, Setting::class, Preference::class, Suggestion::class],
-    version = 12,
+    version = 13,
     autoMigrations = [
         AutoMigration(1, 2),
         AutoMigration(2, 3),
@@ -361,6 +359,7 @@ val tellsShorts = object : Migration(11, 12) {
         AutoMigration(8, 9),
         AutoMigration(9, 10),
         AutoMigration(10, 11),
+        AutoMigration(12, 13),
     ],
 )
 abstract class Storage : RoomDatabase() {

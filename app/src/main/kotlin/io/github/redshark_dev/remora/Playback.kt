@@ -471,7 +471,7 @@ class Playback(private val app: Remora) : Player.Listener {
         null
     }
 
-    /** Stored videos do not know the id of their channel, so YouTube may have to tell it. */
+    /** Not every stored video knows the id of its channel, so YouTube may have to tell it. */
     fun visit(video: Kept, open: (Owner) -> Unit) {
         visiting?.cancel()
         visiting = scope.launch {
@@ -541,11 +541,11 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private fun show(id: String, loaded: Video) {
         video = loaded
-        change(queue.copy(current = queue.current?.run { copy(title = loaded.title, channel = loaded.author, seconds = loaded.seconds, thumbnail = loaded.thumbnail, short = short || loaded.short) }))
+        change(queue.copy(current = queue.current?.run { copy(title = loaded.title, channel = loaded.author, seconds = loaded.seconds, thumbnail = loaded.thumbnail, short = short || loaded.short, channelId = loaded.channel) }))
         if (loaded.short) scope.launch(storage) { app.storage.shorts().learn(id) }
         scope.launch(Dispatchers.Main.immediate) { loadSubscription(loaded.channel) }
         if (listed == null) listed = Listed(app.storage.library(), scope, listOf(id)) {
-            listOf(Kept(id, "", loaded.title, loaded.author, loaded.seconds, loaded.thumbnail, 0, published(), short = loaded.short))
+            listOf(Kept(id, "", loaded.title, loaded.author, loaded.seconds, loaded.thumbnail, 0, published(), short = loaded.short, channelId = loaded.channel))
         }
     }
 

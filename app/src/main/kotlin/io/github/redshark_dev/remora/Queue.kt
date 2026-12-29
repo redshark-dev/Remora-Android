@@ -31,8 +31,10 @@ data class Queued(
     val earlier: Boolean = false,
     val position: Int = 0,
     val short: Boolean = false,
+    /** As in [Kept]. */
+    val channelId: String? = null,
 ) {
-    fun kept() = Kept(video, "", title, channel, seconds, thumbnail, 0, published, short = short)
+    fun kept() = Kept(video, "", title, channel, seconds, thumbnail, 0, published, short = short, channelId = channelId)
 }
 
 /** What played, plays and comes next. Those in [gone] stay in their place until the queue is closed, but do not play. The videos in [hidden] stay for good. */
@@ -185,7 +187,7 @@ data class Queue(
     private fun entries(videos: List<Kept>, now: Long, byHand: Boolean): List<Queued> {
         val last = (earlier + waiting + listOfNotNull(current)).maxOfOrNull(Queued::key) ?: 0
         return videos.mapIndexed { at, it ->
-            Queued(last + 1 + at, it.video, it.title, it.channel, it.seconds, it.thumbnail, it.published, now, byHand, short = it.short)
+            Queued(last + 1 + at, it.video, it.title, it.channel, it.seconds, it.thumbnail, it.published, now, byHand, short = it.short, channelId = it.channelId)
         }
     }
 }

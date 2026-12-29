@@ -124,7 +124,7 @@ fun List<Opening>.days(zone: ZoneId): Map<LocalDate, List<Opening>> {
     }
 }
 
-fun Opening.kept() = Kept(video, "", title, name, seconds, thumbnail, 0, published, short = short).also { it.channelId = channel.ifEmpty { null } }
+fun Opening.kept() = Kept(video, "", title, name, seconds, thumbnail, 0, published, short = short, channelId = channel.ifEmpty { null })
 
 @Composable
 fun HistoryPage(history: OpenHistory, colours: Colours, edges: PaddingValues, open: (SearchResult) -> Unit) {
