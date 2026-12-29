@@ -1,33 +1,71 @@
 package io.github.redshark_dev.remora
 
 import android.app.UiModeManager
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
 import android.database.SQLException
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.Callable
 import java.util.zip.ZipInputStream
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/** How often a backup is saved without being asked for. */
+enum class Often(override val label: Int, val every: Duration?) : Option {
+    Off(R.string.off, null),
+    Day(R.string.every_day, 1.days),
+    Week(R.string.every_week, 7.days),
+}
+
+val saveByItself = Choice("SaveByItself", Often.entries)
+
+/** Where backups go by themselves, and how the [last] one went. */
+data class Folder(val name: String, val last: Long?, val trouble: Trouble?)
+
+enum class Trouble(@param:StringRes val label: Int) { Gone(R.string.folder_gone), Failed(R.string.saving_failed) }
 
 val LocalBackup = staticCompositionLocalOf<Backup> { error("No backup") }
 
 /** Saves a copy of the storage and takes over what such a file holds. */
 class Backup(private val app: Remora) {
     private val scope = MainScope()
+    private val turn = Mutex()
+
+    /** Apart from the settings, because the folder belongs to this device. */
+    private val notes by lazy { app.getSharedPreferences("backup", Context.MODE_PRIVATE) }
+
+    /** Null until one was chosen. */
+    var folder by mutableStateOf<Folder?>(null)
+        private set
 
     var saving by mutableStateOf(false)
         private set
@@ -53,21 +91,126 @@ class Backup(private val app: Remora) {
         if (saving) return
         saving = true
         scope.launch {
-            val copy = File(app.cacheDir, "backup.db")
-            saved = attempt(R.string.saving_failed, { save(to) }) {
-                withContext(storage) {
-                    copy.delete()
-                    app.storage.openHelper.writableDatabase.execSQL("VACUUM INTO ?", arrayOf(copy.path))
-                }
-                withContext(Dispatchers.IO) {
-                    (app.contentResolver.openOutputStream(to, "wt") ?: throw IOException("$to cannot be written")).use { out -> copy.inputStream().use { it.copyTo(out) } }
-                    copy.delete()
-                }
-            } != null
+            saved = attempt(R.string.saving_failed, { save(to) }) { turn.withLock { write(to) } } != null
             saving = false
             delay(3.seconds)
             saved = false
         }
+    }
+
+    private suspend fun write(to: Uri) {
+        val copy = File(app.cacheDir, "backup.db")
+        withContext(storage) {
+            copy.delete()
+            app.storage.openHelper.writableDatabase.execSQL("VACUUM INTO ?", arrayOf(copy.path))
+        }
+        withContext(Dispatchers.IO) {
+            (app.contentResolver.openOutputStream(to, "wt") ?: throw IOException("$to cannot be written")).use { out -> copy.inputStream().use { it.copyTo(out) } }
+            copy.delete()
+        }
+    }
+
+    /** Android forgets the job when the app is stopped by force, so every start asks for it. */
+    fun plan() {
+        val every = app.settings[saveByItself].every
+        scope.launch(storage) {
+            folder = folder()
+            val jobs = app.getSystemService(JobScheduler::class.java)
+            when {
+                every == null -> jobs.cancel(JOB)
+                // Asking anew would start the time over.
+                jobs.getPendingJob(JOB)?.intervalMillis != every.inWholeMilliseconds -> jobs.schedule(
+                    JobInfo.Builder(JOB, ComponentName(app, BackupService::class.java)).setPeriodic(every.inWholeMilliseconds).setRequiresDeviceIdle(true).setPersisted(true).build(),
+                )
+            }
+        }
+    }
+
+    private fun folder() = notes.getString(NAME, null)?.let { name ->
+        Folder(name, notes.getLong(LAST, 0).takeIf { it > 0 }, Trouble.entries.find { it.name == notes.getString(TROUBLE, null) })
+    }
+
+    fun choose(tree: Uri) {
+        scope.launch {
+            turn.withLock {
+                withContext(Dispatchers.IO) {
+                    val files = app.contentResolver
+                    files.takePersistableUriPermission(tree, ACCESS)
+                    files.persistedUriPermissions.filter { it.uri != tree }.forEach { files.releasePersistableUriPermission(it.uri, ACCESS) }
+                    notes.edit {
+                        // What lies in another folder is no longer ours to delete.
+                        if (notes.getString(TREE, null) != tree.toString()) clear()
+                        putString(TREE, tree.toString())
+                        putString(NAME, nameOf(tree).orEmpty())
+                    }
+                    folder = folder()
+                }
+            }
+            saveByItself()
+        }
+    }
+
+    fun again() {
+        scope.launch { saveByItself() }
+    }
+
+    /** False if another try may help. */
+    suspend fun saveByItself() = turn.withLock {
+        withContext(Dispatchers.IO) {
+            val tree = notes.getString(TREE, null)?.toUri() ?: return@withContext true
+            deletePart()
+            val trouble = try {
+                val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+                val new = DocumentsContract.createDocument(app.contentResolver, parent, BACKUP_TYPE, "remora-auto-${LocalDate.now()}.db") ?: throw IOException("$tree takes no file")
+                notes.edit { putString(PART, new.toString()) }
+                write(new)
+                val written = notes.getString(WRITTEN, null).orEmpty().lines().filter(String::isNotEmpty) + new.toString()
+                notes.edit {
+                    remove(PART)
+                    remove(TROUBLE)
+                    putLong(LAST, System.currentTimeMillis())
+                    putString(WRITTEN, written.takeLast(KEPT).joinToString("\n"))
+                }
+                written.dropLast(KEPT).forEach { delete(it.toUri()) }
+                null
+            } catch (_: IOException) {
+                troubleWith(tree)
+            } catch (_: RuntimeException) {
+                // Whatever the app behind the folder throws arrives here.
+                troubleWith(tree)
+            }
+            folder = folder()
+            trouble != Trouble.Failed
+        }
+    }
+
+    private fun troubleWith(tree: Uri): Trouble {
+        deletePart()
+        val trouble = if (nameOf(tree) == null) Trouble.Gone else Trouble.Failed
+        notes.edit { putString(TROUBLE, trouble.name) }
+        return trouble
+    }
+
+    /** Also what is left when Android ended the app while it saved. */
+    private fun deletePart() {
+        delete(notes.getString(PART, null)?.toUri() ?: return)
+        notes.edit { remove(PART) }
+    }
+
+    private fun delete(document: Uri) {
+        try {
+            DocumentsContract.deleteDocument(app.contentResolver, document)
+        } catch (_: IOException) {
+        } catch (_: RuntimeException) {
+        }
+    }
+
+    /** Null if the folder is gone. */
+    private fun nameOf(tree: Uri) = try {
+        val document = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        app.contentResolver.query(document, arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+    } catch (_: RuntimeException) {
+        null
     }
 
     fun read(from: List<Uri>) {
@@ -190,6 +333,7 @@ class Backup(private val app: Remora) {
         app.playback.askSubscriptions()
         if (settings == null) return
         app.settings.replace(settings)
+        plan()
         app.getSystemService(UiModeManager::class.java).setApplicationNightMode(app.settings[theme].night)
     }
 
@@ -218,3 +362,26 @@ class Backup(private val app: Remora) {
         return null
     }
 }
+
+/** Android runs it while nobody uses the phone. */
+class BackupService : JobService() {
+    override fun onStartJob(job: JobParameters): Boolean {
+        MainScope().launch { jobFinished(job, !(application as Remora).backup.saveByItself()) }
+        return true
+    }
+
+    override fun onStopJob(job: JobParameters) = true
+}
+
+const val BACKUP_TYPE = "application/octet-stream"
+
+/** So many that the app saved by itself stay. */
+private const val KEPT = 5
+private const val JOB = 1
+private const val ACCESS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+private const val TREE = "tree"
+private const val NAME = "name"
+private const val WRITTEN = "written"
+private const val PART = "part"
+private const val LAST = "last"
+private const val TROUBLE = "trouble"

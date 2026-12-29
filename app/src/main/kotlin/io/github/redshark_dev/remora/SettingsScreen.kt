@@ -1,9 +1,11 @@
 package io.github.redshark_dev.remora
 
 import android.app.UiModeManager
+import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -67,7 +70,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import java.text.Collator
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Date
 import java.util.Locale
 import kotlin.reflect.KMutableProperty0
 import kotlinx.coroutines.Dispatchers
@@ -209,15 +215,41 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         R.string.about_backup,
         Entry(R.string.save_backup) { colours, _ ->
             val backup = LocalBackup.current
-            val picker = rememberLauncherForActivityResult(CreateDocument("application/octet-stream")) { if (it != null) backup.save(it) }
+            val picker = rememberLauncherForActivityResult(CreateDocument(BACKUP_TYPE)) { if (it != null) backup.save(it) }
             Line(stringResource(R.string.save_backup), colours, about = stringResource(R.string.about_save_backup)) {
                 Action(if (backup.saved) R.string.saved else R.string.save, backup.saving, colours) { picker.launch("remora-${LocalDate.now()}.db") }
+            }
+        },
+        Entry(R.string.save_by_itself, Often.entries.map { it.label } + R.string.folder + R.string.last_backup) { colours, _ ->
+            val settings = LocalSettings.current
+            val backup = LocalBackup.current
+            val folder = backup.folder
+            val picker = rememberLauncherForActivityResult(OpenDocumentTree()) { if (it != null) backup.choose(it) }
+            Column {
+                Chosen(R.string.save_by_itself, Often.entries, settings[saveByItself], colours, null) {
+                    settings[saveByItself] = it
+                    backup.plan()
+                    if (it != Often.Off && folder == null) picker.launch(null)
+                }
+                AnimatedVisibility(settings[saveByItself] != Often.Off) {
+                    Column {
+                        Line(stringResource(R.string.folder), colours, Modifier.clickable(role = Role.Button) { picker.launch(null) }) {
+                            Box(Modifier.widthIn(max = 200.dp)) { Value(folder?.name ?: stringResource(R.string.choose), colours) }
+                        }
+                        if (folder != null) Line(
+                            stringResource(R.string.last_backup),
+                            colours,
+                            if (folder.trouble == null) Modifier else Modifier.clickable(role = Role.Button) { if (folder.trouble == Trouble.Gone) picker.launch(null) else backup.again() },
+                            folder.trouble?.let { stringResource(it.label) },
+                        ) { Value(folder.last?.let { moment(it) } ?: stringResource(R.string.never), colours) }
+                    }
+                }
             }
         },
         Entry(R.string.import_file) { colours, _ ->
             Line(stringResource(R.string.import_file), colours, about = stringResource(R.string.about_import)) { ImportAction(R.string.choose, colours) }
         },
-        cuts = listOf(1),
+        cuts = listOf(1, 2),
     ),
     App(
         R.string.app,
@@ -246,6 +278,10 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
 }
 
 private const val SOURCE = "https://github.com/redshark-dev/Remora-Android"
+
+@Composable
+private fun moment(time: Long) =
+    "${named(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate())}, ${DateFormat.getTimeFormat(LocalContext.current).format(Date(time))}"
 
 private fun countryName(code: String) = Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.ENGLISH)
 
@@ -457,7 +493,7 @@ private fun Line(name: String, colours: Colours, modifier: Modifier = Modifier, 
 }
 
 @Composable
-private fun Value(value: String, colours: Colours) = BasicText(value, style = bodyType.copy(colours.secondary), maxLines = 1)
+private fun Value(value: String, colours: Colours) = BasicText(value, style = bodyType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
 
 @Composable
 private fun Knob(on: Boolean, colours: Colours) {
