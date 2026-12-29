@@ -69,6 +69,10 @@ Size / line height in sp. Weights are 400 and 600.
 6. The same part has the same shape everywhere: plus, play triangle, arrowheads. Pairs such as "Next" and "Last" are exact mirrors.
 7. Filled is what is saved, the hand of a chosen thumb, and play and pause over the video and on "Play".
 
+## App icon
+
+A big fin with a play sign cut out and the same fin, smaller, riding along in front: the shark and its remora. Black, white and greys on pure black, and no bright rim, because each phone cuts icons into another shape. Android vectors cannot draw its light, so `design/icon.py` draws the picture and the version in 1 colour; change that file, never its output.
+
 ## Screens
 
 What a thumb needs sits at the bottom, so search and the mini player of the other screens never move to the top. Where the name of what is open would scroll away, it shrinks into a floating grey bar at the top instead, 48 dp high and 16 dp from the sides. A tap on that bar scrolls to the start. A head that stands still, a sheet that is not pulled up, a search and a heading inside a page get none, and while selecting the head for that takes its place.
