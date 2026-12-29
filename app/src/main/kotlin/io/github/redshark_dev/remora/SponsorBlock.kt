@@ -1,6 +1,10 @@
 package io.github.redshark_dev.remora
 
 import androidx.annotation.StringRes
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import androidx.room.Query
 
 /** What happens to the parts of a kind. */
 enum class Skipping(override val label: Int) : Option {
@@ -72,4 +76,21 @@ fun Pair<Float, Float>.dots(size: Float, gap: Float, thick: Float): List<Float> 
     val count = ((length - gap) / (size + gap)).toInt().coerceAtLeast(1)
     val space = (length - count * thick) / (count + 1)
     return List(count) { first + space + thick / 2 + it * (thick + space) }
+}
+
+/** What was skipped in a [year], in ms of the videos. */
+@Entity(tableName = "skipped")
+data class Skipped(@PrimaryKey val year: Int, val time: Long)
+
+@Dao
+interface SkippedTime {
+    @Query("INSERT INTO skipped (year, time) VALUES (:year, :time) ON CONFLICT (year) DO UPDATE SET time = time + excluded.time")
+    fun add(year: Int, time: Long)
+
+    /** The history may have been deleted since the skip. */
+    @Query("UPDATE skipped SET time = max(0, time - :time) WHERE year = :year")
+    fun takeBack(year: Int, time: Long)
+
+    @Query("DELETE FROM skipped")
+    fun clear()
 }

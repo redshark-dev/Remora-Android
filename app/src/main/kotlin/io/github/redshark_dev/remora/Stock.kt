@@ -16,10 +16,11 @@ data class Stock(
     val kept: List<Kept> = emptyList(),
     val playlists: List<KeptPlaylist> = emptyList(),
     val posts: List<PostTap> = emptyList(),
+    val skipped: List<Skipped> = emptyList(),
     val settings: Map<String, String>? = null,
 )
 
-/** What the import page offers to take. The history brings what was learned from it, the lists what was tapped on posts. */
+/** What the import page offers to take. The history brings what was learned from it and the skipped time, the lists what was tapped on posts. */
 enum class Part(@param:StringRes val label: Int) {
     Subscriptions(R.string.subscriptions),
     History(R.string.history),
@@ -37,6 +38,7 @@ fun Stock.only(parts: Set<Part>): Stock {
         kept.of(Part.Lists),
         playlists.of(Part.Lists),
         posts.of(Part.Lists),
+        skipped.of(Part.History),
         settings.takeIf { Part.Settings in parts },
     )
 }
@@ -58,6 +60,7 @@ fun Stock.newTo(old: Stock) = Stock(
     kept.newTo(old.kept) { it.video to if (it.list == Shelf.Disliked.name) Shelf.Liked.name else it.list },
     playlists.newTo(old.playlists, KeptPlaylist::id),
     posts.newTo(old.posts, PostTap::post),
+    skipped.newTo(old.skipped, Skipped::year),
     settings.takeIf { it != old.settings },
 )
 
@@ -91,19 +94,22 @@ interface Stocks {
     @Query("SELECT * FROM post_tap")
     fun posts(): List<PostTap>
 
+    @Query("SELECT * FROM skipped WHERE time > 0")
+    fun skipped(): List<Skipped>
+
     @Query("SELECT * FROM setting")
     fun settings(): List<Setting>
 
-    fun all() = Stock(subscriptions(), history(), preferences(), lists(), kept(), playlists(), posts(), settings().associate { it.name to it.value })
+    fun all() = Stock(subscriptions(), history(), preferences(), lists(), kept(), playlists(), posts(), skipped(), settings().associate { it.name to it.value })
 
     /** Takes the place of rows that are only kept to bring them back. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun add(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>)
+    fun add(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>, skipped: List<Skipped>)
 
-    fun add(stock: Stock) = stock.run { add(subscriptions, history, preferences, lists, kept, playlists, posts) }
+    fun add(stock: Stock) = stock.run { add(subscriptions, history, preferences, lists, kept, playlists, posts, skipped) }
 
     @Delete
-    fun remove(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>)
+    fun remove(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>, skipped: List<Skipped>)
 
-    fun remove(stock: Stock) = stock.run { remove(subscriptions, history, preferences, lists, kept, playlists, posts) }
+    fun remove(stock: Stock) = stock.run { remove(subscriptions, history, preferences, lists, kept, playlists, posts, skipped) }
 }

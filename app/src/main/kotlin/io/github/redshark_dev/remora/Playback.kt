@@ -62,6 +62,7 @@ import io.github.redshark_dev.remora.youtube.YouTube
 import io.github.redshark_dev.remora.youtube.streamOf
 import java.io.File
 import java.io.IOException
+import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
@@ -715,8 +716,8 @@ class Playback(private val app: Remora) : Player.Listener {
                 if (!player.isPlaying) return@launch
                 val part = passed.find { position in it && position < end }
                 if (part != null) {
-                    skip = Skip(part, position, SystemClock.uptimeMillis())
-                    return@launch player.seekTo(minOf(part.until, end))
+                    skip = Skip(part, position, SystemClock.uptimeMillis(), leap(part))
+                    return@launch
                 }
                 val next = (passed + offered + listOfNotNull(staying)).flatMap { listOf(it.from, it.until) }.filter { it > position }.minOrNull() ?: return@launch
                 delay(((next - position) / player.playbackParameters.speed).toLong().coerceAtLeast(1))
@@ -728,13 +729,23 @@ class Playback(private val app: Remora) : Player.Listener {
     fun running(position: Long) = if (app.settings[Switch.LengthWithoutParts]) passed.without(position) else position
 
     fun skipPart() {
-        skippable?.let { player.seekTo(minOf(it.until, end)) }
+        skippable?.let(::leap)
+    }
+
+    /** Null while the history is paused. */
+    private fun leap(part: Segment): Skipped? {
+        val until = minOf(part.until, end)
+        val skipped = if (app.settings[Switch.PauseHistory]) null else Skipped(LocalDate.now().year, until - player.currentPosition)
+        if (skipped != null) scope.launch(storage) { app.storage.skipped().add(skipped.year, skipped.time) }
+        player.seekTo(until)
+        return skipped
     }
 
     fun bringBack() {
         val skip = skip ?: return
         this.skip = null
         kept += skip.part
+        skip.counted?.let { scope.launch(storage) { app.storage.skipped().takeBack(it.year, it.time) } }
         player.seekTo(skip.position)
     }
 
@@ -823,7 +834,7 @@ class Playback(private val app: Remora) : Player.Listener {
     class Offer(val place: Long, val since: Long)
 
     /** [position] is where [part] would have gone on, [since] a time of [SystemClock.uptimeMillis]. */
-    class Skip(val part: Segment, val position: Long, val since: Long)
+    class Skip(val part: Segment, val position: Long, val since: Long, val counted: Skipped?)
 
     /** Which row of the history belongs to which place in the queue. */
     private class Recorded(val key: Long, val id: String)

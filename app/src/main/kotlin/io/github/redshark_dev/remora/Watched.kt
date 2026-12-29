@@ -82,7 +82,12 @@ class Watched(open: () -> Storage) {
     fun clear() {
         if (!clearing) return
         clearing = false
-        scope.launch(storage) { database.history().clear() }
+        scope.launch(storage) {
+            database.runInTransaction {
+                database.history().clear()
+                database.skipped().clear()
+            }
+        }
     }
 
     /** What the next load of the new videos leaves out. */
