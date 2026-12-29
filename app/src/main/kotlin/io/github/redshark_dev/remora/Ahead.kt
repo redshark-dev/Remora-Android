@@ -1,6 +1,8 @@
 package io.github.redshark_dev.remora
 
+import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
 import java.io.Closeable
 
 /** The rest of a stream from where it was asked for. [length] is `C.LENGTH_UNSET` when the server does not say. */
@@ -10,6 +12,7 @@ interface Answer : Closeable {
 }
 
 /** Asks for more than the beginning of a stream and reads the next part from the same answer, which saves a round trip. */
+@OptIn(UnstableApi::class)
 class Ahead(private val bytes: Long, private val ask: (position: Long, length: Long) -> Answer) : Closeable {
     var answer: Answer? = null
         private set
