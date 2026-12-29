@@ -47,7 +47,7 @@ class Takeout(private val now: Long, private val zone: ZoneId, private val local
     private class Added(val video: String, val at: Long?)
 
     private class Watch(val video: String, val title: String, val channel: String, val name: String, val time: String) {
-        fun opening(at: Long) = Opening("takeout:$video:${at / 1_000}", video, title, channel, name, 0, thumbnail(video), null, at)
+        fun opening(at: Long) = Opening("takeout:$video:${at / 1_000}", video, title, channel, name, 0, picture(video), null, at)
     }
 
     fun read(zip: InputStream) {
@@ -95,7 +95,7 @@ class Takeout(private val now: Long, private val zone: ZoneId, private val local
             val saved = letters(name) in WATCH_LATER && !NUMBERED.containsMatchIn(file)
             val playlist = if (saved) null else left.find { it.title == name }?.also(left::remove)
             val id = if (saved) Shelf.Saved.name else "takeout:${playlist?.id ?: file}"
-            val kept = videos.mapIndexed { index, it -> Kept(it.video, id, "", "", 0, thumbnail(it.video), it.at ?: playlist?.created ?: now, position = index.toLong()) }
+            val kept = videos.mapIndexed { index, it -> Kept(it.video, id, "", "", 0, picture(it.video), it.at ?: playlist?.created ?: now, position = index.toLong()) }
             OwnList(id, name, kept.maxOf(Kept::since)) to kept
         }
     }
@@ -252,6 +252,9 @@ private fun instant(text: String) = try {
 } catch (_: DateTimeParseException) {
     null
 }
+
+/** The only one that old videos have too. */
+private fun picture(video: String) = "https://i.ytimg.com/vi/$video/hqdefault.jpg"
 
 private fun watched(link: String) = WATCH.matchEntire(link)?.groupValues?.get(1)
 
