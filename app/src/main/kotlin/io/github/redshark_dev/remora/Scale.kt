@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -54,6 +55,7 @@ fun Scale(
     val haptics = LocalHapticFeedback.current
     val step = with(LocalDensity.current) { gap.toPx() }
     var pulled by remember { mutableFloatStateOf(at) }
+    var held by remember { mutableStateOf(false) }
     val moving = remember { MutatorMutex() }
     fun move(to: Float) {
         val before = nearest(pulled)
@@ -64,7 +66,7 @@ fun Scale(
         choose(now)
     }
     LaunchedEffect(at) {
-        if (at != pull(nearest(pulled))) moving.mutate { animate(pulled, at, animationSpec = spring(stiffness = 400f)) { it, _ -> pulled = it } }
+        if (!held) moving.mutate { animate(pulled, at, animationSpec = spring(stiffness = 400f)) { it, _ -> pulled = it } }
     }
     val texts = rememberTextMeasurer()
     val style = timeType.copy(colours.secondary)
@@ -82,13 +84,17 @@ fun Scale(
             .draggable(
                 rememberDraggableState { move(pulled - it / step) },
                 Orientation.Horizontal,
-                onDragStarted = { moving.mutate(MutatePriority.UserInput) {} },
+                onDragStarted = {
+                    held = true
+                    moving.mutate(MutatePriority.UserInput) {}
+                },
                 onDragStopped = {
                     val speed = -it / step
                     moving.mutate {
                         val end = nearest(pulled + speed * 0.2f).coerceIn(steps)
                         animate(pulled, pull(end), speed, spring(stiffness = 400f)) { to, _ -> move(to) }
                         choose(end)
+                        held = false
                     }
                 },
             )
