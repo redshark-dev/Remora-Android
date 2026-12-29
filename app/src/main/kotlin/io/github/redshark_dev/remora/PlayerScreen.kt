@@ -95,6 +95,8 @@ import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.toRect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import coil3.compose.rememberAsyncImagePainter
@@ -259,6 +261,9 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             fullscreen.playing = playing
             mini.sideways = landscape
         }
+        LaunchedEffect(mini, landscape, playing) {
+            if (!landscape && playing) (activity as MainActivity).repeatOnLifecycle(Lifecycle.State.STARTED) { mini.rehearse() }
+        }
         LaunchedEffect(playback.mini) { if (landscape && !playback.mini && !fullscreen.on) fullscreen.enter() }
         LaunchedEffect(ratio, window, playback.mini) { fullscreen.orient(playback.mini) }
         val full = fit(Size(window.width.toFloat(), window.height.toFloat()), ratio)
@@ -315,18 +320,20 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         Box(
             Modifier.fillMaxSize().drawBehind {
                 if (mini.large || inPictureInPicture) return@drawBehind drawRect(Color.Black)
+                if (mini.rehearses) return@drawBehind rehearseShapes()
                 val at = card()
-                clipRect(bottom = minOf(this.size.height, visible())) { drawRoundRect(fill(), at.topLeft, at.size, CornerRadius(CARD_CORNER.toPx() * mini.way)) }
+                clipRect(bottom = minOf(this.size.height, visible())) { drawRoundRect(fill(), at.topLeft, at.size, CornerRadius((CARD_CORNER.toPx() * mini.way).coerceAtLeast(1f))) }
             },
         )
 
         val edge = with(density) { bottom.toDp() }
         val standing = with(density) { Modifier.align(Alignment.Center).requiredSize(upright.width.toDp(), upright.height.toDp()) }
             .graphicsLayer { rotationZ = if (sideways) -fullscreen.degrees else 0f }
-        val below = Modifier.graphicsLayer { alpha = (1 - 3 * fullscreen.turn).coerceAtLeast(0f) * mini.leaving }
+        val below = Modifier.graphicsLayer { alpha = (1 - 3 * fullscreen.turn).coerceAtLeast(0f) }
         val showsBelow = !inPictureInPicture && (!fullscreen.on || fullscreen.still != null)
         Box(
             Modifier.showWhile { !mini.small }.then(standing)
+                .graphicsLayer { alpha = if (mini.covers) 0f else 1f }
                 .draggable(
                     rememberDraggableState { if (!mini.large || it > 0) mini.drag(it) },
                     Orientation.Vertical,
@@ -408,7 +415,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                         // Moved by a layer of Compose, the view is laid out again for each frame, which costs a third of the main thread.
                         // Moved by itself, it still catches the touches where Compose has put it, so it stands above the window until the layer takes over in the bar.
                         val moved = if (mini.small) Rect(Offset.Zero, full.size) else to
-                        corner[0] = rounded() / scale
+                        // On the way the window draws the corners over the video, and round ones here would need more shaders.
+                        corner[0] = if (mini.large) rounded() / scale else 0f
                         hole.set(seen.translate(-to.topLeft).let { Rect(it.topLeft / scale, it.size / scale) }.toAndroidRectF().toRect())
                         fullscreen.surface?.run {
                             invalidateOutline()
@@ -468,12 +476,15 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     }
                     // The bar drawn next covers its corners.
                     if (line > 0) progress()
-                    val outer = (CARD_CORNER - CARD_EDGE).toPx() * mini.way
+                    if (!mini.covers) return@clipRect
+                    // Skia has other shaders for corners below half a pixel.
+                    val outer = ((CARD_CORNER - CARD_EDGE).toPx() * mini.way).coerceAtLeast(1f)
+                    val within = inner.coerceAtLeast(1f)
                     val hole = at.toAndroidRectF()
                     corners.color = fill().toArgb()
-                    drawContext.canvas.nativeCanvas.drawDoubleRoundRect(at.inflate(1f).toAndroidRectF(), 0f, 0f, hole, inner, inner, corners)
+                    drawContext.canvas.nativeCanvas.drawDoubleRoundRect(at.inflate(1f).toAndroidRectF(), 0f, 0f, hole, within, within, corners)
                     corners.color = inset().toArgb()
-                    drawContext.canvas.nativeCanvas.drawDoubleRoundRect(frame().toAndroidRectF(), outer, outer, hole, inner, inner, corners)
+                    drawContext.canvas.nativeCanvas.drawDoubleRoundRect(frame().toAndroidRectF(), outer, outer, hole, within, within, corners)
                 }
             },
         )
