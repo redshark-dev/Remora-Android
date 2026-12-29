@@ -690,7 +690,7 @@ class Playback(private val app: Remora) : Player.Listener {
         if (from != null || before.mediaItemIndex != after.mediaItemIndex) record(before.positionMs)
         if (from != null) from = after.positionMs
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
-            if (!player.isScrubbingModeEnabled) staying = unwanted.around(after.positionMs)
+            if (!player.isScrubbingModeEnabled) staying = unwanted.around(after.positionMs, end)
             prepareNext()
         }
         watch()
@@ -701,6 +701,9 @@ class Playback(private val app: Remora) : Player.Listener {
         watch()
     }
 
+    /** The last place a seek lands at: the player stops it 1 ms before the video is over. */
+    private val end get() = player.duration - 1
+
     /** Waits for the next end of a part. Whatever moves the video, or changes the parts, starts it anew. */
     private fun watch() {
         watching?.cancel()
@@ -708,12 +711,12 @@ class Playback(private val app: Remora) : Player.Listener {
             while (!player.isScrubbingModeEnabled) {
                 val position = player.currentPosition
                 staying = staying?.takeIf { position in it }
-                skippable = offered.find { position in it }
+                skippable = offered.find { position in it && position < end }
                 if (!player.isPlaying) return@launch
-                val part = passed.find { position in it }
+                val part = passed.find { position in it && position < end }
                 if (part != null) {
                     skip = Skip(part, position, SystemClock.uptimeMillis())
-                    return@launch player.seekTo(minOf(part.until, player.duration))
+                    return@launch player.seekTo(minOf(part.until, end))
                 }
                 val next = (passed + offered + listOfNotNull(staying)).flatMap { listOf(it.from, it.until) }.filter { it > position }.minOrNull() ?: return@launch
                 delay(((next - position) / player.playbackParameters.speed).toLong().coerceAtLeast(1))
@@ -725,7 +728,7 @@ class Playback(private val app: Remora) : Player.Listener {
     fun running(position: Long) = if (app.settings[Switch.LengthWithoutParts]) passed.without(position) else position
 
     fun skipPart() {
-        skippable?.let { player.seekTo(minOf(it.until, player.duration)) }
+        skippable?.let { player.seekTo(minOf(it.until, end)) }
     }
 
     fun bringBack() {

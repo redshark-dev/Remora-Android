@@ -39,8 +39,8 @@ fun List<Part>.joined() = sortedBy { it.from }.fold(emptyList<Part>()) { parts, 
     if (last == null || next.from > last.until) parts + next else parts.dropLast(1) + last.copy(until = maxOf(last.until, next.until))
 }.filter { it.until - it.from >= SHORTEST_MS }
 
-/** The part a seek lands in the middle of. At its very start it is still to come, as after a replay. */
-fun List<Part>.around(position: Long) = find { position in it && position > it.from }
+/** The part a seek lands in the middle of. At its very start it is still to come, as after a replay, and at the [end] of the video nothing of it is left. */
+fun List<Part>.around(position: Long, end: Long) = find { position in it && position > it.from && position < end }
 
 /** How long the video ran up to [position] without these parts. */
 fun List<Part>.without(position: Long) = position - sumOf { (minOf(position, it.until) - it.from).coerceAtLeast(0) }

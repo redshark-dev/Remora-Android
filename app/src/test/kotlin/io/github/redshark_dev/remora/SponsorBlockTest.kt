@@ -20,10 +20,10 @@ class SponsorBlockTest {
     }
 
     @Test
-    fun `a seek stays in a part only past its start`() {
+    fun `a seek stays in a part only past its start and before the end of the video`() {
         val part = part(10_000, 20_000)
-        for ((position, around) in listOf(9_999L to null, 10_000L to null, 10_001L to part, 19_999L to part, 20_000L to null)) {
-            assertEquals(around, listOf(part).around(position), "$position")
+        for ((position, around) in listOf(9_999L to null, 10_000L to null, 10_001L to part, 18_999L to part, 19_000L to null, 19_003L to null, 20_000L to null)) {
+            assertEquals(around, listOf(part).around(position, 19_000), "$position")
         }
     }
 
