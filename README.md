@@ -1,6 +1,6 @@
 # Remora for Android
 
-A native YouTube client for Android, built to be the smoothest one there is.
+Remora Video is a native YouTube client for Android, built to be the smoothest one there is.
 Kotlin, Jetpack Compose and Media3.
 
 **Status:** planning. There is no app to install yet.
