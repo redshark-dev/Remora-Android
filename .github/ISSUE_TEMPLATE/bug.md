@@ -15,3 +15,10 @@ labels: bug
 
 ## Environment
 <!-- Phone model, Android version, app version or commit. -->
+
+## Planning
+<!-- For the team, others can leave it empty. Also set the labels, the milestone and the links. -->
+
+- Version:
+- Blocked by:
+- Needs a real device:

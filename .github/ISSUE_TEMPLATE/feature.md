@@ -8,4 +8,11 @@ labels: enhancement
 ## Problem
 
 ## Done when
-<!-- What someone can check. Name the issues this needs. -->
+<!-- What someone can check. -->
+
+## Planning
+<!-- For the team, others can leave it empty. Also set the labels, the milestone and the links. -->
+
+- Version:
+- Blocked by:
+- Needs a real device:
