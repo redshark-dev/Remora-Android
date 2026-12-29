@@ -1,0 +1,109 @@
+package io.github.redshark_dev.remora
+
+import androidx.annotation.StringRes
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+
+/** What this device or a file holds. Only an own backup has [settings]. */
+data class Stock(
+    val subscriptions: List<Subscription> = emptyList(),
+    val history: List<Opening> = emptyList(),
+    val preferences: List<Preference> = emptyList(),
+    val lists: List<OwnList> = emptyList(),
+    val kept: List<Kept> = emptyList(),
+    val playlists: List<KeptPlaylist> = emptyList(),
+    val posts: List<PostTap> = emptyList(),
+    val settings: Map<String, String>? = null,
+)
+
+/** What the import page offers to take. The history brings what was learned from it, the lists what was tapped on posts. */
+enum class Part(@param:StringRes val label: Int) {
+    Subscriptions(R.string.subscriptions),
+    History(R.string.history),
+    Lists(R.string.lists),
+    Settings(R.string.settings),
+}
+
+fun Stock.only(parts: Set<Part>): Stock {
+    fun <T> List<T>.of(part: Part) = if (part in parts) this else emptyList()
+    return Stock(
+        subscriptions.of(Part.Subscriptions),
+        history.of(Part.History),
+        preferences.of(Part.History),
+        lists.of(Part.Lists),
+        kept.of(Part.Lists),
+        playlists.of(Part.Lists),
+        posts.of(Part.Lists),
+        settings.takeIf { Part.Settings in parts },
+    )
+}
+
+/** Channels, videos or lists. A list also counts for a video on it. */
+fun Stock.count(part: Part) = when (part) {
+    Part.Subscriptions -> subscriptions.size
+    Part.History -> history.distinctBy(Opening::video).size
+    Part.Lists -> (lists.map(OwnList::id) - Shelf.Saved.name + kept.map(Kept::list) + playlists.map(KeptPlaylist::id)).distinct().size
+    Part.Settings -> settings?.size ?: 0
+}
+
+/** What the [old] one lacks. Settings replace, so they are new as a whole. */
+fun Stock.newTo(old: Stock) = Stock(
+    subscriptions.newTo(old.subscriptions, Subscription::channel),
+    history.newTo(old.history, Opening::id),
+    preferences.newTo(old.preferences, Preference::channel),
+    lists.newTo(old.lists, OwnList::id),
+    kept.newTo(old.kept) { it.video to if (it.list == Shelf.Disliked.name) Shelf.Liked.name else it.list },
+    playlists.newTo(old.playlists, KeptPlaylist::id),
+    posts.newTo(old.posts, PostTap::post),
+    settings.takeIf { it != old.settings },
+)
+
+private fun <T, K> List<T>.newTo(old: List<T>, key: (T) -> K): List<T> {
+    val known = old.mapTo(HashSet(), key)
+    return filter { key(it) !in known }
+}
+
+/** Without what is only kept to bring it back. */
+@Dao
+interface Stocks {
+    /** Never loaded, so the new videos do not wait for the time of another device. */
+    @Query("SELECT channel, name, since, 0 AS loaded, picture, left_at FROM subscription WHERE left_at IS NULL")
+    fun subscriptions(): List<Subscription>
+
+    @Query("SELECT * FROM history")
+    fun history(): List<Opening>
+
+    @Query("SELECT * FROM preference")
+    fun preferences(): List<Preference>
+
+    @Query("SELECT * FROM own_list WHERE NOT gone")
+    fun lists(): List<OwnList>
+
+    @Query("SELECT * FROM kept WHERE NOT gone AND list NOT IN (SELECT id FROM own_list WHERE gone)")
+    fun kept(): List<Kept>
+
+    @Query("SELECT * FROM kept_playlist WHERE NOT gone")
+    fun playlists(): List<KeptPlaylist>
+
+    @Query("SELECT * FROM post_tap")
+    fun posts(): List<PostTap>
+
+    @Query("SELECT * FROM setting")
+    fun settings(): List<Setting>
+
+    fun all() = Stock(subscriptions(), history(), preferences(), lists(), kept(), playlists(), posts(), settings().associate { it.name to it.value })
+
+    /** Takes the place of rows that are only kept to bring them back. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun add(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>)
+
+    fun add(stock: Stock) = stock.run { add(subscriptions, history, preferences, lists, kept, playlists, posts) }
+
+    @Delete
+    fun remove(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>)
+
+    fun remove(stock: Stock) = stock.run { remove(subscriptions, history, preferences, lists, kept, playlists, posts) }
+}

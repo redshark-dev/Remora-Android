@@ -1,6 +1,7 @@
 package io.github.redshark_dev.remora
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.MutatorMutex
@@ -126,14 +127,18 @@ fun BoxScope.Notice(news: WhatsNew, updates: Updates, sunk: MutableFloatState) {
     }
 }
 
-/** Keeps its size while Android installs. */
 @Composable
-fun Install(updates: Updates, colours: Colours) = Box(
-    Modifier.clickable(!updates.installing, role = Role.Button, onClick = updates::install).height(48.dp).pill { colours.text }.padding(horizontal = 16.dp),
+fun Install(updates: Updates, colours: Colours) = Action(R.string.install, updates.installing, colours, white = true, updates::install)
+
+/** A button in a row or card. Keeps its size while it is [busy]. */
+@Composable
+fun Action(@StringRes text: Int, busy: Boolean, colours: Colours, white: Boolean = false, press: () -> Unit) = Box(
+    Modifier.clickable(!busy, role = Role.Button, onClick = press).height(48.dp).pill { if (white) colours.text else colours.chosen }.padding(horizontal = 16.dp),
     Alignment.Center,
 ) {
-    BasicText(stringResource(R.string.install), Modifier.graphicsLayer { alpha = if (updates.installing) 0f else 1f }, buttonType.copy(colours.background), maxLines = 1)
-    if (updates.installing) Spinner(20.dp, colours.background)
+    val ink = if (white) colours.background else colours.text
+    BasicText(stringResource(text), Modifier.graphicsLayer { alpha = if (busy) 0f else 1f }, buttonType.copy(ink), maxLines = 1)
+    if (busy) Spinner(20.dp, ink)
 }
 
 @Composable

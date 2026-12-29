@@ -56,6 +56,11 @@ class LiveSettings(private val table: () -> Settings) {
         get() = speedOf(stored?.get(SPEED))
         set(speed) = put(SPEED, speed.toString())
 
+    fun replace(settings: Map<String, String>) {
+        stored = settings
+        scope.launch(storage) { table().replace(settings.map { (name, value) -> Setting(name, value) }) }
+    }
+
     private fun put(name: String, value: String) {
         stored = stored.orEmpty() + (name to value)
         scope.launch(storage) { table().put(Setting(name, value)) }

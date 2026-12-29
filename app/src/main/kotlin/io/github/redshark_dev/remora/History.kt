@@ -162,6 +162,15 @@ interface Settings {
     @Upsert
     fun put(setting: Setting)
 
+    @Query("DELETE FROM setting")
+    fun clear()
+
+    @Transaction
+    fun replace(settings: List<Setting>) {
+        clear()
+        settings.forEach(::put)
+    }
+
     fun on(switch: Switch) = switch.of(value(switch.name))
 }
 

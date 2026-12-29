@@ -57,8 +57,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** Without [retry] the place it concerns offers another try itself. */
-class Message(val text: String, val retry: (() -> Unit)? = null)
+/** Without [retry] the place it concerns offers another try itself. With [undo] it tells what was done. */
+class Message(val text: String, val retry: (() -> Unit)? = null, val undo: (() -> Unit)? = null)
 
 /** The one at the top of the screen; a newer one takes its place. */
 val LocalMessage = staticCompositionLocalOf<MutableState<Message?>> { error("No message") }
@@ -87,9 +87,11 @@ fun Messages(colours: Colours) {
 @Composable
 private fun Card(message: Message, colours: Colours, leave: () -> Unit) {
     val accessibility = LocalAccessibilityManager.current
+    val action = message.undo ?: message.retry
     var left by remember { mutableFloatStateOf(1f) }
     LaunchedEffect(Unit) {
-        val time = accessibility?.calculateRecommendedTimeoutMillis(TIME_MS, containsText = true, containsControls = message.retry != null) ?: TIME_MS
+        val usual = if (message.undo == null) TIME_MS else UNDO_MS
+        val time = accessibility?.calculateRecommendedTimeoutMillis(usual, containsText = true, containsControls = action != null) ?: usual
         runDown(time, SystemClock.uptimeMillis()) { left = it }
         leave()
     }
@@ -113,11 +115,11 @@ private fun Card(message: Message, colours: Colours, leave: () -> Unit) {
             .shadow(8.dp, CircleShape)
             .background(colours.fill)
             .heightIn(min = 48.dp)
-            .padding(start = 12.dp, end = if (message.retry == null) 16.dp else 4.dp),
+            .padding(start = 12.dp, end = if (action == null) 16.dp else 4.dp),
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
-        Countdown(colours.text) { left }
+        Countdown(colours.text, message.undo != null) { left }
         BasicText(
             message.text,
             Modifier.weight(1f, fill = false).padding(vertical = 8.dp),
@@ -125,24 +127,29 @@ private fun Card(message: Message, colours: Colours, leave: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             maxLines = 2,
         )
-        message.retry?.let {
+        action?.let {
             Box(
                 Modifier.clickable(role = Role.Button) {
                     leave()
                     it()
                 }.heightIn(min = 48.dp).padding(vertical = 4.dp).background(colours.chosen, CircleShape).padding(horizontal = 16.dp),
                 Alignment.Center,
-            ) { BasicText(stringResource(R.string.try_again), style = buttonType.copy(colours.text), maxLines = 1) }
+            ) { BasicText(stringResource(if (message.undo == null) R.string.try_again else R.string.undo), style = buttonType.copy(colours.text), maxLines = 1) }
         }
     }
 }
 
-/** An exclamation mark whose ring runs down. */
+/** A check or an exclamation mark whose ring runs down. */
 @Composable
-private fun Countdown(colour: Color, left: () -> Float) = Spacer(
+private fun Countdown(colour: Color, done: Boolean, left: () -> Float) = Spacer(
     Modifier.size(24.dp).drawBehind {
         val width = line.toPx()
         countdown(colour, -left())
+        if (done) {
+            val corner = center + Offset(-size.width * 0.04f, size.height * 0.13f)
+            drawLine(colour, center + Offset(-size.width * 0.18f, 0f), corner, width, StrokeCap.Round)
+            return@drawBehind drawLine(colour, corner, center + Offset(size.width * 0.18f, -size.height * 0.11f), width, StrokeCap.Round)
+        }
         drawLine(colour, center - Offset(0f, size.height * 0.2f), center + Offset(0f, size.height * 0.04f), width, StrokeCap.Round)
         drawCircle(colour, width * 0.6f, center + Offset(0f, size.height * 0.2f))
     },
@@ -163,3 +170,6 @@ fun DrawScope.countdown(colour: Color, left: Float) {
 }
 
 private const val TIME_MS = 3_000L
+
+/** There is no other way back. */
+private const val UNDO_MS = 8_000L

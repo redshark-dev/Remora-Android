@@ -23,6 +23,7 @@ object NoSettings : Settings {
     override fun all() = emptyList<Setting>()
     override fun value(name: String) = null
     override fun put(setting: Setting) = Unit
+    override fun clear() = Unit
 }
 
 class ShortsTest {

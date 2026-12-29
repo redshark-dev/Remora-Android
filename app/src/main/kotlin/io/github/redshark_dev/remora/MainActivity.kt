@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
             }
             val phone = LocalHapticFeedback.current
             val haptics = remember(phone) { Haptics(phone, app.settings) }
-            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalHome provides app.home, LocalPlayback provides playback, LocalWatched provides app.watched, LocalUpdates provides app.updates, LocalSunk provides sunk::floatValue) {
+            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalHome provides app.home, LocalPlayback provides playback, LocalWatched provides app.watched, LocalUpdates provides app.updates, LocalBackup provides app.backup, LocalSunk provides sunk::floatValue) {
                 Box(Modifier.showWhile { !playing || !mini.large && !inPictureInPicture }) {
                     CompositionLocalProvider(LocalJoined provides (playing || notice != null), LocalSeen provides { playback.id == null || !mini.large }) {
                         SearchScreen(search, { news }, { history }, playback::open)
