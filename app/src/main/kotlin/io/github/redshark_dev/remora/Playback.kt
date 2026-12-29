@@ -72,6 +72,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -179,6 +180,9 @@ class Playback(private val app: Remora) : Player.Listener {
             chosen = speed
         }
 
+    /** Holds across videos, until it has stopped one. */
+    var sleep by mutableStateOf<Sleep?>(null)
+
     private var wanted by mutableStateOf<String?>(null)
 
     /** The captions of this video that are on. Choosing others holds for this video only. */
@@ -278,6 +282,12 @@ class Playback(private val app: Remora) : Player.Listener {
         player.addListener(this)
         scope.launch { snapshotFlow { held ?: speed }.collect(player::setPlaybackSpeed) }
         scope.launch { snapshotFlow { passed to offered }.collect { watch() } }
+        scope.launch {
+            snapshotFlow { sleep }.collectLatest {
+                prepareNext()
+                if (it is Sleep.At) countDown(it)
+            }
+        }
         scope.launch(Dispatchers.Main.immediate) {
             // Before anything else, or a link that opens the app writes its video over them.
             val rows = withContext(storage) { app.storage.queue().all() }
@@ -459,6 +469,7 @@ class Playback(private val app: Remora) : Player.Listener {
         record()
         opening = null
         reset()
+        sleep = null
         id = null
         player.stop()
         player.clearMediaItems()
@@ -658,8 +669,9 @@ class Playback(private val app: Remora) : Player.Listener {
 
     /** Puts the start of the next video into the player shortly before the end of this one. */
     private fun prepareNext() {
-        val next = if (queue.repeat == Repeat.One) null else queue.next
-        player.repeatMode = if (queue.repeat == Repeat.One) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        val last = sleep == Sleep.EndOfVideo
+        val next = if (last || queue.repeat == Repeat.One) null else queue.next
+        player.repeatMode = if (!last && queue.repeat == Repeat.One) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         if (upcoming != null && upcoming?.key != next?.key) {
             upcoming = null
             if (player.mediaItemCount > 1) player.removeMediaItem(1)
@@ -702,7 +714,35 @@ class Playback(private val app: Remora) : Player.Listener {
         countdown = null
         if (state != Player.STATE_ENDED) return
         record()
-        if (queue.next == null) suggest() else goOn()
+        if (sleep == Sleep.EndOfVideo) fallAsleep() else if (queue.next == null) suggest() else goOn()
+    }
+
+    private suspend fun countDown(sleep: Sleep.At) {
+        var warning: Message? = null
+        try {
+            while (sleep.left > 0) {
+                val left = sleep.left
+                sleep.minutes = minutes(left)
+                player.volume = loudness(left)
+                val fading = player.volume < 1
+                if (warning == null && left <= MINUTE_MS && !fading && player.isPlaying) {
+                    warning = Message(app.getString(R.string.stops_soon), longer = { this.sleep = Sleep.At(sleep.time + LONGER_MS) })
+                    message.value = warning
+                }
+                delay(if (fading) FADE_STEP_MS else SLEEP_STEP_MS)
+            }
+            // The phone itself slept through the end, so what plays now was started after it.
+            if (sleep.left < -MINUTE_MS) this.sleep = null else fallAsleep()
+        } finally {
+            player.volume = 1f
+            if (warning != null && message.value === warning) message.value = null
+        }
+    }
+
+    private fun fallAsleep() {
+        player.pause()
+        countdown = null
+        sleep = null
     }
 
     /** The video has ended, and the queue with it. */
@@ -908,7 +948,7 @@ class Playback(private val app: Remora) : Player.Listener {
                 about = loaded
                 related.show(first.items, first.next)
                 snapshotFlow { related.items.isNotEmpty() || related.rest !is Feed.Rest.Loading }.first { it }
-                if (player.playbackState == Player.STATE_ENDED) suggest()
+                if (player.playbackState == Player.STATE_ENDED && player.playWhenReady) suggest()
             } catch (_: IOException) {
                 aboutError = Message(app.getString(R.string.loading_failed))
             } catch (_: IllegalArgumentException) {
@@ -1011,6 +1051,9 @@ class Playback(private val app: Remora) : Player.Listener {
         const val PREPARE_MS = 20_000
         const val FOLLOW_MS = 5_000
         const val RECORD_MS = 10_000L
+        const val LONGER_MS = 15 * MINUTE_MS
+        const val SLEEP_STEP_MS = 1_000L
+        const val FADE_STEP_MS = 50L
         const val CACHE_BYTES = 512L * 1024 * 1024
     }
 }

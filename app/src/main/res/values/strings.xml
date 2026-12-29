@@ -109,6 +109,15 @@
     <string name="automatic_captions">%s, automatic</string>
     <string name="all_languages">All languages</string>
     <string name="captions_failed">Captions failed to load</string>
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="minutes">%d min</string>
+    <string name="in_minutes">in %d min</string>
+    <string name="until">until %s</string>
+    <string name="end">End</string>
+    <string name="end_of_video">End of video</string>
+    <string name="turn_off">Turn off</string>
+    <string name="stops_soon">Stops in 1 min</string>
+    <string name="longer">15 min more</string>
     <string name="video_settings">Settings for this video</string>
     <string name="sponsorblock">SponsorBlock</string>
     <string name="about_sponsorblock">Sponsors, intros, reminders</string>

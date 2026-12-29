@@ -57,8 +57,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** Without [retry] the place it concerns offers another try itself. With [undo] it tells what was done. */
-class Message(val text: String, val retry: (() -> Unit)? = null, val undo: (() -> Unit)? = null)
+/** Without [retry] the place it concerns offers another try itself. With [undo] it tells what was done, with [longer] what is about to end. */
+class Message(val text: String, val retry: (() -> Unit)? = null, val undo: (() -> Unit)? = null, val longer: (() -> Unit)? = null)
 
 /** The one at the top of the screen; a newer one takes its place. */
 val LocalMessage = staticCompositionLocalOf<MutableState<Message?>> { error("No message") }
@@ -87,10 +87,10 @@ fun Messages(colours: Colours) {
 @Composable
 private fun Card(message: Message, colours: Colours, leave: () -> Unit) {
     val accessibility = LocalAccessibilityManager.current
-    val action = message.undo ?: message.retry
+    val action = message.undo ?: message.longer ?: message.retry
     var left by remember { mutableFloatStateOf(1f) }
     LaunchedEffect(Unit) {
-        val usual = if (message.undo == null) TIME_MS else UNDO_MS
+        val usual = if (message.undo == null && message.longer == null) TIME_MS else ONLY_WAY_MS
         val time = accessibility?.calculateRecommendedTimeoutMillis(usual, containsText = true, containsControls = action != null) ?: usual
         runDown(time, SystemClock.uptimeMillis()) { left = it }
         leave()
@@ -119,7 +119,7 @@ private fun Card(message: Message, colours: Colours, leave: () -> Unit) {
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
-        Countdown(colours.text, message.undo != null) { left }
+        Countdown(colours.text, message) { left }
         BasicText(
             message.text,
             Modifier.weight(1f, fill = false).padding(vertical = 8.dp),
@@ -134,21 +134,25 @@ private fun Card(message: Message, colours: Colours, leave: () -> Unit) {
                     it()
                 }.heightIn(min = 48.dp).padding(vertical = 4.dp).background(colours.chosen, CircleShape).padding(horizontal = 16.dp),
                 Alignment.Center,
-            ) { BasicText(stringResource(if (message.undo == null) R.string.try_again else R.string.undo), style = buttonType.copy(colours.text), maxLines = 1) }
+            ) { BasicText(stringResource(if (message.undo != null) R.string.undo else if (message.longer != null) R.string.longer else R.string.try_again), style = buttonType.copy(colours.text), maxLines = 1) }
         }
     }
 }
 
-/** A check or an exclamation mark whose ring runs down. */
+/** A check, the hands of a clock or an exclamation mark in a ring that runs down. */
 @Composable
-private fun Countdown(colour: Color, done: Boolean, left: () -> Float) = Spacer(
+private fun Countdown(colour: Color, message: Message, left: () -> Float) = Spacer(
     Modifier.size(24.dp).drawBehind {
         val width = line.toPx()
         countdown(colour, -left())
-        if (done) {
+        if (message.undo != null) {
             val corner = center + Offset(-size.width * 0.04f, size.height * 0.13f)
             drawLine(colour, center + Offset(-size.width * 0.18f, 0f), corner, width, StrokeCap.Round)
             return@drawBehind drawLine(colour, corner, center + Offset(size.width * 0.18f, -size.height * 0.11f), width, StrokeCap.Round)
+        }
+        if (message.longer != null) {
+            drawLine(colour, center - Offset(0f, size.height * 0.2f), center, width, StrokeCap.Round)
+            return@drawBehind drawLine(colour, center, center + Offset(size.width * 0.14f, size.height * 0.08f), width, StrokeCap.Round)
         }
         drawLine(colour, center - Offset(0f, size.height * 0.2f), center + Offset(0f, size.height * 0.04f), width, StrokeCap.Round)
         drawCircle(colour, width * 0.6f, center + Offset(0f, size.height * 0.2f))
@@ -171,5 +175,5 @@ fun DrawScope.countdown(colour: Color, left: Float) {
 
 private const val TIME_MS = 3_000L
 
-/** There is no other way back. */
-private const val UNDO_MS = 8_000L
+/** For what cannot be tried again later. */
+private const val ONLY_WAY_MS = 8_000L
