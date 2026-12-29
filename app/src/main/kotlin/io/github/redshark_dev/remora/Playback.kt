@@ -217,6 +217,7 @@ class Playback(private val app: Remora) : Player.Listener {
     var mini
         get() = small
         set(value) {
+            if (value != small && id != null) Steps.add(if (value) Step.PlayerSmall else Step.PlayerLarge)
             small = value
             if (standing && !value) load()
         }
@@ -452,6 +453,7 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     private fun play(now: Queue, skipping: Boolean = false) {
+        Steps.add(Step.VideoOpened)
         skipped = skipping
         record()
         reset()
@@ -466,6 +468,7 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     fun close() {
+        Steps.add(Step.PlayerClosed)
         record()
         opening = null
         reset()
@@ -512,6 +515,7 @@ class Playback(private val app: Remora) : Player.Listener {
         val ended = player.playbackState == Player.STATE_ENDED
         if (ended) player.seekTo(0)
         player.playWhenReady = ended || !player.playWhenReady
+        Steps.add(if (player.playWhenReady) Step.Resumed else Step.Paused)
     }
 
     fun retry() = load()
@@ -524,6 +528,7 @@ class Playback(private val app: Remora) : Player.Listener {
         caption = null
         val id = id ?: return
         if (track == null) return
+        Steps.add(Step.CaptionsChosen)
         fun failed() {
             wanted = null
             message.value = Message(app.getString(R.string.captions_failed), { if (this.id == id) choose(track) })
@@ -584,6 +589,7 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     fun openChannel(id: String, name: String) {
+        Steps.add(Step.ChannelOpened)
         val known = about.takeIf { id == video?.channel }
         val open = channel?.takeIf { it.id == id }
         if (open == null) channel = OpenChannel(youtube, app.storage.posts(), app.shorts, scope, id, name, known?.avatar, known?.subscribers) else open.reset()
@@ -662,6 +668,7 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     private fun fail(reason: Message) {
+        Steps.add(Step.VideoFailed)
         offline = false
         loading = false
         error = reason
@@ -699,6 +706,7 @@ class Playback(private val app: Remora) : Player.Listener {
         val arrived = upcoming ?: return
         if (player.currentMediaItemIndex != 1) return
         val now = queue.advance(now()) ?: return
+        Steps.add(Step.NextVideo)
         reset()
         change(now)
         id = arrived.id

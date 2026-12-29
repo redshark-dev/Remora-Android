@@ -157,10 +157,12 @@ private fun RowScope.Number(number: String?, waits: Boolean, unit: Int, light: L
         BasicText(stringResource(unit), style = metaType.copy(dark.secondary), maxLines = 1)
     }
 
-fun Context.share(video: String) {
-    val link = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://youtu.be/$video")
+fun Context.share(video: String) = shareText("https://youtu.be/$video")
+
+fun Context.shareText(text: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     val self = arrayOf(ComponentName(this, MainActivity::class.java))
-    startActivity(Intent.createChooser(link, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, self))
+    startActivity(Intent.createChooser(send, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, self))
 }
 
 @Composable

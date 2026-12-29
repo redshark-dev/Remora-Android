@@ -131,6 +131,13 @@ fun later(@StringRes label: Int, waiting: @Composable () -> KMutableProperty0<Bo
     }
 }
 
+private val lastCrash = Entry(R.string.last_crash) { colours, _ ->
+    val crashes = LocalCrashes.current
+    Line(stringResource(R.string.last_crash), colours, Modifier.clickable(role = Role.Button, onClick = crashes::show), stringResource(R.string.about_last_crash)) {
+        Value(remember(crashes.last) { age(System.currentTimeMillis() - crashes.time) }, colours)
+    }
+}
+
 /** At each of the [cuts] another card begins. While the switch [needs] is off, only the first card shows. */
 enum class Group(@param:StringRes val label: Int, @param:StringRes val about: Int, private vararg val rows: Entry, private val cuts: List<Int> = emptyList(), private val needs: Switch? = null) {
     Look(
@@ -262,6 +269,7 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
             else Line(stringResource(R.string.version_ready, ready.version), colours, open, stringResource(R.string.version_now, BuildConfig.VERSION_NAME)) { Install(updates, colours) }
         },
         switch(R.string.update_by_itself, Switch.UpdateByItself, R.string.about_update_by_itself),
+        lastCrash,
         Entry(R.string.licences) { colours, open ->
             Line(stringResource(R.string.licences), colours, Modifier.clickable(role = Role.Button) { open(SettingsPage.Licences) }) { Icon(R.drawable.ic_forward, null, colours.secondary) }
         },
@@ -269,12 +277,12 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
             val browser = LocalUriHandler.current
             Line(stringResource(R.string.source_code), colours, Modifier.clickable(role = Role.Button) { browser.openUri(SOURCE) }) { Icon(R.drawable.ic_forward, null, colours.secondary) }
         },
-        cuts = listOf(2),
+        cuts = listOf(2, 3),
     ),
     ;
 
-    fun cards(settings: LiveSettings) =
-        (listOf(0) + cuts + rows.size).zipWithNext { from, until -> rows.slice(from..<until) }.let { if (needs == null || settings[needs]) it else it.take(1) }
+    fun cards(settings: LiveSettings, crashed: Boolean) =
+        (listOf(0) + cuts + rows.size).zipWithNext { from, until -> rows.slice(from..<until) }.let { if (needs == null || settings[needs]) it else it.take(1) }.filter { crashed || lastCrash !in it }
 }
 
 private const val SOURCE = "https://github.com/redshark-dev/Remora-Android"
@@ -337,8 +345,9 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
         }
         InnerPage(inGroup, colours, shade) {
             val settings = LocalSettings.current
+            val crashed = LocalCrashes.current.last != null
             Named(stringResource(group.label), colours, edges, Modifier.below(inCountries, inLicences, inImport)) {
-                group.cards(settings).forEach { wide("card") { GreyCard(colours) { it.forEach { it.row(colours, ::open) } } } }
+                group.cards(settings, crashed).forEach { wide("card") { GreyCard(colours) { it.forEach { it.row(colours, ::open) } } } }
             }
         }
         InnerPage(inCountries, colours, shade) {
@@ -449,7 +458,8 @@ fun Importing(found: Backup.Found, colours: Colours, edges: PaddingValues) = Nam
 private fun Found(query: CharSequence, colours: Colours, edges: PaddingValues, open: (SettingsPage) -> Unit) = Box(Modifier.fillMaxSize().ground { colours.background }.clickable(false) {}) {
     val resources = LocalResources.current
     val settings = LocalSettings.current
-    val found = Group.entries.flatMap { group -> group.cards(settings).flatten().map { it to (it.words + it.label + group.label).joinToString(" ", transform = resources::getString) } }.matching(query.trim()) { it.second }
+    val crashed = LocalCrashes.current.last != null
+    val found = Group.entries.flatMap { group -> group.cards(settings, crashed).flatten().map { it to (it.words + it.label + group.label).joinToString(" ", transform = resources::getString) } }.matching(query.trim()) { it.second }
     if (found.isEmpty()) Empty(R.drawable.ic_search, R.string.no_results, colours, Modifier.fillMaxSize().padding(edges))
     else Rows(rememberLazyGridState(), edges.calculateBottomPadding(), top = edges.calculateTopPadding() + 8.dp) {
         wide("card") { GreyCard(colours) { found.forEach { (entry) -> key(entry) { entry.row(colours, open) } } } }

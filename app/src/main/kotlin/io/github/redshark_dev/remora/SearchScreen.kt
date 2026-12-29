@@ -162,6 +162,7 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
         if (query.isEmpty()) return
         focus.clearFocus()
         list.requestScrollToItem(0)
+        Steps.add(Step.Searched)
         search.search(query)
         searches.remember(query)
     }
@@ -172,6 +173,7 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
     val lists = LocalMyLists.current
     fun library(at: Int?) {
         lists.write { forgetGone() }
+        Steps.add(if (at == null) Step.LibraryClosed else Step.LibraryOpened)
         shelf = at
     }
     shelf?.let { return LibraryScreen(it, news(), history(), colours, { library(null) }, open) }
@@ -187,7 +189,10 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
         page.show()
     }
     LaunchedEffect(settings.open) {
-        if (settings.open) return@LaunchedEffect
+        if (settings.open) {
+            Steps.add(Step.SettingsOpened)
+            return@LaunchedEffect
+        }
         watched.clear()
         searches.clear()
         home.forget()

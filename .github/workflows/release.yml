@@ -47,6 +47,7 @@ jobs:
         run: |
           cp app/src/main/res/raw/whats_new.json whats-new.json
           sha256sum remora-video-*.apk > SHA256SUMS.txt
+          gzip -c app/build/outputs/mapping/release/mapping.txt > mapping.txt.gz
           {
             jq -r '"## What is new\n", (.changes[] | "- **\(.name)**: \(.about)"), (.fixed[] | "- Fixed: \(.)"), ""' whats-new.json
             cat .github/release-notes.md
@@ -54,6 +55,6 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body
             printf '\n</details>\n'
           } > notes.md
-          gh release create "$GITHUB_REF_NAME" remora-video-*.apk SHA256SUMS.txt whats-new.json \
+          gh release create "$GITHUB_REF_NAME" remora-video-*.apk SHA256SUMS.txt whats-new.json mapping.txt.gz \
             --title "Remora Video ${GITHUB_REF_NAME#v}" --notes-file notes.md \
             --prerelease="$([[ $GITHUB_REF_NAME == v0.* ]] && echo true || echo false)"

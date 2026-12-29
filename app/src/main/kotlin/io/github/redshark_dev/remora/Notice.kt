@@ -1,6 +1,7 @@
 package io.github.redshark_dev.remora
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -75,7 +76,7 @@ val changeIcons = mapOf(
 
 /** Lies where the mini player does and sinks behind the bar like it. */
 @Composable
-fun BoxScope.Notice(news: WhatsNew, updates: Updates, sunk: MutableFloatState) {
+fun BoxScope.Notice(of: Any, @DrawableRes icon: Int, name: String, about: String, @StringRes opens: Int, sunk: MutableFloatState, open: () -> Unit, dismiss: suspend () -> Unit, action: @Composable (Colours) -> Unit) {
     val colours = systemColours()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -86,9 +87,9 @@ fun BoxScope.Notice(news: WhatsNew, updates: Updates, sunk: MutableFloatState) {
     }
     fun leave(speed: Float = 0f) = scope.launch {
         sink(1f, speed)
-        updates.dismiss()
+        dismiss()
     }
-    LaunchedEffect(news) { sink(0f) }
+    LaunchedEffect(of) { sink(0f) }
     Row(
         Modifier
             .align(Alignment.BottomCenter)
@@ -112,20 +113,26 @@ fun BoxScope.Notice(news: WhatsNew, updates: Updates, sunk: MutableFloatState) {
                 drawContent()
             }
             .padding(CARD_EDGE, CARD_EDGE, CARD_EDGE, CARD_GAP)
-            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.whats_new), onClick = updates::show)
+            .clickable(role = Role.Button, onClickLabel = stringResource(opens), onClick = open)
             .ground(RoundedCornerShape(CARD_CORNER - CARD_EDGE)) { colours.inset }
             .padding(start = 16.dp, end = 12.dp),
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
-        Icon(R.drawable.ic_update, null, colours.text)
+        Icon(icon, null, colours.text)
         Column(Modifier.weight(1f)) {
-            BasicText(stringResource(R.string.version_name, news.version), style = textType.copy(colours.text, fontWeight = FontWeight.SemiBold), overflow = TextOverflow.Ellipsis, maxLines = 1)
-            BasicText(news.changes.joinToString { it.name }.ifEmpty { stringResource(R.string.fixed) }, style = timeType.copy(colours.secondary, fontWeight = FontWeight.Normal), overflow = TextOverflow.Ellipsis, maxLines = 1)
+            BasicText(name, style = textType.copy(colours.text, fontWeight = FontWeight.SemiBold), overflow = TextOverflow.Ellipsis, maxLines = 1)
+            BasicText(about, style = timeType.copy(colours.secondary, fontWeight = FontWeight.Normal), overflow = TextOverflow.Ellipsis, maxLines = 1)
         }
-        Install(updates, colours)
+        action(colours)
     }
 }
+
+@Composable
+fun BoxScope.UpdateNotice(news: WhatsNew, updates: Updates, sunk: MutableFloatState) =
+    Notice(news, R.drawable.ic_update, stringResource(R.string.version_name, news.version), news.changes.joinToString { it.name }.ifEmpty { stringResource(R.string.fixed) }, R.string.whats_new, sunk, updates::show, updates::dismiss) {
+        Install(updates, it)
+    }
 
 @Composable
 fun Install(updates: Updates, colours: Colours) = Action(R.string.install, updates.installing, colours, white = true, updates::install)

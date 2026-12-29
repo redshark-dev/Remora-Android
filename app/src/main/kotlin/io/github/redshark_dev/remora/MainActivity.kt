@@ -44,12 +44,20 @@ class MainActivity : ComponentActivity() {
     private val news by viewModels<News> { viewModelFactory { initializer { News(app.youtube, app.storage.subscriptions(), app.storage.posts(), app.shorts, app.watched::hidden) } } }
     private val history by viewModels<OpenHistory> { viewModelFactory { initializer { OpenHistory(app.storage.history(), app.shorts) } } }
     private var inPictureInPicture by mutableStateOf(false)
+    private var orientation = Configuration.ORIENTATION_UNDEFINED
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // First, because the player may be what crashes.
+        if (app.crashes.atStart()) {
+            super.onCreate(savedInstanceState)
+            startActivity(Intent(this, CrashActivity::class.java))
+            return finish()
+        }
         // Every later rotation applies the style of the first call again, so that one has to know the player.
         val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { playback.id != null && !playback.mini || it.configuration.isNightModeActive }
         enableEdgeToEdge(bars, bars)
         super.onCreate(savedInstanceState)
+        orientation = resources.configuration.orientation
         val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (playback.id == null || savedInstanceState == null && !fromRecents) open(intent)
         var composed = false
@@ -70,11 +78,14 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     withFrameNanos {}
+                    app.crashes.look()
                     app.backup.plan()
                     app.updates.look()
                 }
             }
-            val notice = app.updates.notice.takeIf { !playing && !app.home.asking }
+            val free = !playing && !app.home.asking
+            val crashed = app.crashes.notice && free
+            val update = app.updates.notice.takeIf { free && !crashed }
             val scope = rememberCoroutineScope()
             val sunk = remember { mutableFloatStateOf(1f) }
             // Stays down after a video, so the card does not come up again behind it.
@@ -84,19 +95,24 @@ class MainActivity : ComponentActivity() {
             }
             val phone = LocalHapticFeedback.current
             val haptics = remember(phone) { Haptics(phone, app.settings) }
-            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalTitles provides app.titles, LocalHome provides app.home, LocalPlayback provides playback, LocalWatched provides app.watched, LocalSearches provides app.searches, LocalUpdates provides app.updates, LocalBackup provides app.backup, LocalSunk provides sunk::floatValue) {
+            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalTitles provides app.titles, LocalHome provides app.home, LocalPlayback provides playback, LocalWatched provides app.watched, LocalSearches provides app.searches, LocalUpdates provides app.updates, LocalCrashes provides app.crashes, LocalBackup provides app.backup, LocalSunk provides sunk::floatValue) {
                 Box(Modifier.showWhile { !playing || !mini.large && !inPictureInPicture }) {
-                    CompositionLocalProvider(LocalJoined provides (playing || notice != null), LocalSeen provides { playback.id == null || !mini.large }) {
+                    CompositionLocalProvider(LocalJoined provides (playing || crashed || update != null), LocalSeen provides { playback.id == null || !mini.large }) {
                         SearchScreen(search, { news }, { history }, playback::open)
                     }
                 }
-                if (notice != null) Box(Modifier.fillMaxSize()) { Notice(notice, app.updates, sunk) }
+                if (crashed) Box(Modifier.fillMaxSize()) { CrashNotice(app.crashes, sunk) }
+                if (update != null) Box(Modifier.fillMaxSize()) { UpdateNotice(update, app.updates, sunk) }
                 if (playing) CompositionLocalProvider(LocalSeen provides { !mini.small }) { PlayerScreen(playback, mini, inPictureInPicture) }
                 if (!large) app.lists.asked?.let {
                     val bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
                     Box(Modifier.fillMaxSize()) { SaveTo(app.lists, it, systemColours(), bottom, true, Modifier.align(Alignment.BottomCenter).fillMaxHeight(0.66f)) }
                 }
                 if (!large) app.updates.shown?.let { Box(Modifier.fillMaxSize()) { NewsSheet(it, app.updates) } }
+                if (!large && app.crashes.shown) app.crashes.last?.let {
+                    LaunchedEffect(it) { app.crashes.dismiss() }
+                    Box(Modifier.fillMaxSize()) { CrashSheet(it) { app.crashes.hide() } }
+                }
                 if (!inPictureInPicture) Messages(if (large) dark else systemColours())
             }
         }
@@ -109,6 +125,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        Steps.add(Step.AppShown)
         if (!playback.visible) app.home.open()
         playback.visible = true
     }
@@ -120,12 +137,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) playback.visible = false
+        if (isChangingConfigurations) return
+        Steps.add(Step.AppLeft)
+        playback.visible = false
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (newConfig.orientation == orientation) return
+        orientation = newConfig.orientation
+        Steps.add(if (orientation == Configuration.ORIENTATION_LANDSCAPE) Step.TurnedSideways else Step.TurnedUpright)
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPictureInPicture = isInPictureInPictureMode
+        if (isInPictureInPictureMode) Steps.add(Step.SmallWindow)
         playback.floating = isInPictureInPictureMode
         val dismissed = !isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         if (dismissed) playback.player.pause()
