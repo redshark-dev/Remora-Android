@@ -18,17 +18,17 @@ Targets on a Galaxy A71 (60 Hz, Android 13), set from Flow 3.0.5. A test runs 5 
 
 ## Name
 
-Remora is the fish that travels attached to sharks. The apps are "Remora Video" and "Remora Music" (#10), on the phone as in app stores. The Pixel Launcher cuts the first to "Remora Vid…", which still tells the 2 apart.
-The app ID of Remora Video is `io.github.redshark_dev.remora` and can never change after the first release.
+Remora is the fish that travels attached to sharks. The app has 2 parts, "Remora Video" and "Remora Music" (#10), each with an icon of its own. The Pixel Launcher cuts the first to "Remora Vid…", which still tells the 2 apart.
+Both come in 1 APK with the app ID `io.github.redshark_dev.remora`, which can never change.
 Flow always means the [upstream app](https://github.com/Flow-Tube/Flow).
 
 ## Scope
 
-- The first version plays videos only: search, player, mini player, background playback, subscriptions, watch history (#46), recommendations on the start page (#49) and settings (#35). Music comes after that feels perfect, as an app of its own built from this repo (#10): it needs a different interface throughout, not only another player.
+- The first version plays videos only: search, player, mini player, background playback, subscriptions, watch history (#46), recommendations on the start page (#49) and settings (#35). Music comes once the targets are met and 0.2.0 is published, with an icon and interface of its own in the same APK (#10): it needs a different interface throughout, but 1 installation, 1 update and the same data are enough.
 - After that comes everything Flow offers (#34). The plan for each feature is signed off in its issue before any code.
 - Shorts show up like other videos in every list and open in a player of their own (#45). A setting hides them everywhere, also in the history, own lists and the queue, and deletes nothing (#35).
 - Never a Google account. Subscriptions, history and playlists live on the device.
-- Sync comes later, through a server people host themselves. Records therefore get IDs that are unique across devices from the start.
+- Sync comes after 0.2.0, through a server people host themselves (#9). Records therefore have IDs that are unique across devices from the start.
 - Android 13 is the minimum. It has to run perfectly there, not just start.
 
 ## Modules
@@ -79,13 +79,15 @@ A new module needs a reason such as build time or a platform boundary.
 | Their durations, channel pictures | 1 browse request per channel with new videos or without a picture, as the web client with a field mask | The feed has neither, and the mask makes the answer 700 bytes instead of 44 KB. Shorts are missing from it |
 | Page of a channel | 1 browse request as the web client with a field mask, 1 more for each other order, for Shorts, posts, each kind of list, an opened list, and each next page | The feed ends after 15 uploads. The first answer tells what the channel has; the rest loads on the first look at it. The info is 1 more request, made only when it is opened. A search is YouTube's own within the channel, 1 request per page, and leaves out the Shorts it mixes in. It has none for Shorts and lists, so the app goes through their titles and loads on while they are searched. The mask makes it about 15 times smaller. Videos for members only are left out, they would not play here. The rows take the smallest image that is sharp, about 22 KB instead of 95 KB |
 | Unsubscribing | The row is only marked, and removed once the overview opens at least 1 min later | Subscribing again brings back the videos and the date without a request |
-| Settings | 1 table with a row per setting | A new setting needs no migration, and sync (#9) and backup (#53) take them along like everything else |
+| Settings | 1 table with a row per setting | A new setting needs no migration, and backup (#53) takes them along like everything else. Sync (#9) leaves out those that depend on the device, such as quality |
 | Feed of the start page | The last one is stored in full and read together with the settings before the first frame. A renewed one is stored as soon as it is loaded, but takes its place on the screen only while the page stands at its start and nobody touches it | The page is there without a request, and nothing moves under the finger. A video it reminds of never comes a second time, so a loaded feed must not get lost |
 | Settings at the start | Read while the activity starts, and the first frame waits for them. Android itself keeps the light or dark mode (`setApplicationNightMode`) | The first window has its colour before the app runs, so nothing flashes. A restored backup has to set the mode again |
 | What is a Short | An upright or square video of at most 3 min | The player answer has no mark for it. The Shorts tab and the RSS feed name theirs, for others the app knows it once they have played |
 | Hidden Shorts | Filtered where a list is shown, by 1 rule. What was loaded, the stored feed and the rows of the queue keep them | They are back at once when the setting changes, and paging counts what YouTube sent |
 | Country | That of the phone's region setting, never its location, or a chosen one, for search and suggestions. The answers stay English | The app reads their texts. Outside the 111 countries YouTube offers it finds nothing, without an error, so the app asks for the US there |
 | Shorts after a swipe | Those of the list it was opened from, or of the channel after a link, then the end | YouTube's own feed works without an account, but brought any popular video after 3 to 4 Shorts (December 2026). Nobody asked for an endless one |
+| Sync (#9) | The devices merge, the server only stores. As much as possible is kept; a deletion counts unless another device has changed the same thing meanwhile, and where only 1 can be right, the later change does | Each person can choose to encrypt, and then the server cannot read what it would have to merge |
+| Connecting to the server | Name and password, or "Allow" on a device that is connected already. With encryption the key comes from the password, and an emergency key of simple words is shown once | Nobody needs a second device, a camera or a long code |
 | Storage | Room | |
 
 ## Own code or dependency
@@ -130,7 +132,7 @@ Offer the fix upstream as well, so the copy can go again.
 ## Traps
 
 - YouTube changes its blocks often. Streaming code needs to be easy to replace.
-- When YouTube closes the visionOS client, the way out is SABR with BotGuard tokens and signatures, as Flow does it.
+- When YouTube closes the visionOS client, the way out is SABR with BotGuard tokens and signatures, as Flow does it (#13). HLS is the reserve (#149): the same answer names it, and it was served to all 19 refused visitor IDs checked, but without AV1 and Opus.
 - Stream URLs are bound to the IP address that asked for them. Player and API requests have to leave through the same network.
 - YouTube can answer 403 in the middle of a video. About 1 in 4 new visitor IDs (12 of 44 in December 2026) gets only the beginning of every stream, for new URLs too and also later. So only another visitor ID helps, and that one can be refused as well. IDs kept their result for the 3 h measured; days and a change of network are unknown. The refused ones carried `52227522` in `fexp` of the stream URLs, but the app does not rely on it, because the number can change any day.
 - YouTube can answer a request for a video with "Sign in to confirm you’re not a bot" (7 of 18 cold starts on the emulator, 0 of 18 on a Galaxy A71, December 2026). It does not stick to the visitor ID. The app shows the error and does not ask again by itself: that would hide the cause, which is not known. It still gives up the visitor ID, otherwise a kept one that does get stuck would lock the app for good.
@@ -147,4 +149,4 @@ Offer the fix upstream as well, so the copy can go again.
 - Debug builds are much slower than release builds. Never compare them.
 - Blur costs GPU time on every frame. Keep it to small areas.
 - On Android 13, Macrobenchmark uninstalls the measured app unless it runs with `CompilationMode.Ignore()`, and Gradle's `connected…AndroidTest` tasks can uninstall it too. To keep the data on a phone, use `adb install -r` and `adb shell am instrument -e class`. `StartupProfile` belongs on an emulator.
-- The Galaxy A71 can restart with a kernel panic while a benchmark runs (#29). The fault is in Samsung's kernel; Remora only runs when it happens. Run one test at a time, and after a restart check WiFi and mobile data and run that test again.
+- The Galaxy A71 can restart with a kernel panic while a benchmark runs (#29). The fault is in Samsung's kernel and also hit a run that measured Flow. About 30 starts without Macrobenchmark went without it, which is not enough to call that a way around. Run one test at a time, and after a restart check WiFi and mobile data and run that test again.
