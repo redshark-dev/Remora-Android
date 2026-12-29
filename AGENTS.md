@@ -42,9 +42,14 @@ If a rule here fights the task, say so and get sign-off before breaking it.
 
 ## Workflow
 
-- Work is an issue. `later` names a condition inside the project, `blocked` waits on something outside.
+- Work is an issue with a type, a size and, if planned, a milestone. A version is finished before the next one starts.
+- The next issue comes from the lowest open milestone, and everything it is "blocked by" is closed: `critical-path` first, then bugs, then the oldest.
+- `later` names a condition that neither the milestone nor a "blocked by" link says; `blocked` waits on something outside the project.
+- An issue larger than XL is split into sub-issues before anyone starts it.
+- Each milestone ends with a release issue, blocked by every other issue in it. Whoever adds an issue to a milestone links it there.
 - `test:device` needs real hardware for its proof: measured numbers, sensors, codecs, sound, background work or a TV. For `test:emulator` the emulator is enough. Neither: a computer is enough.
-- `critical-path`: a delay there delays the whole version, so these come first. What an issue waits for stands in its "blocked by" links; everything else in the same milestone can run in parallel.
+- There is 1 phone to measure on, so `test:device` issues take turns there. The full `Comparison` runs once per version, in its release issue.
+- `critical-path`: a delay there delays the whole version. Everything else in the milestone that is not blocked can run in parallel.
 - Each issue gets its own branch and worktree. Code reaches `main` through a PR with `Closes #<n>`, squash merged once CI is green.
 - Branch off `origin/main`, never stack on another open PR. Before opening one, `git diff --stat origin/main...HEAD` lists only files the issue needs.
 - Docs and agent rules may go to `main` directly.
