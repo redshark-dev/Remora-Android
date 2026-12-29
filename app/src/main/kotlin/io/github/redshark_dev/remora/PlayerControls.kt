@@ -176,10 +176,9 @@ class Controls(shown: Boolean) {
 }
 
 @Composable
-fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, mini: Mini, loaded: () -> List<LongRange>, covered: () -> Float, beside: Boolean, showQueue: () -> Unit, showChapters: () -> Unit) {
+fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, mini: Mini, loaded: () -> List<LongRange>, covered: () -> Float, beside: Boolean, showQueue: () -> Unit, showChapters: () -> Unit, showSettings: () -> Unit) {
     val player = playback.player
     val settings = LocalSettings.current
-    var fast by remember { mutableStateOf(false) }
     var skipped by remember { mutableIntStateOf(0) }
     LaunchedEffect(ended, playback.following == null) { if (ended) controls.shown = playback.following == null }
     LaunchedEffect(playback.offer) { if (playback.offer != null) controls.shown = false }
@@ -249,17 +248,13 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                         try {
                             tryAwaitRelease()
                         } finally {
-                            if (fast) {
-                                fast = false
-                                player.setPlaybackSpeed(1f)
-                            }
+                            playback.held = null
                         }
                     },
                     onLongPress = {
                         if (player.isPlaying) {
-                            fast = true
                             controls.shown = false
-                            player.setPlaybackSpeed(settings[holding].speed)
+                            playback.held = settings[holding].speed
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         }
                     },
@@ -289,6 +284,13 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                     Alignment.Center,
                 ) { Image(painterResource(icon), stringResource(name)) }
             }
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .then(if (fullscreen.on) Modifier.safeDrawingPadding() else Modifier)
+                    .padding(end = 4.dp, top = 4.dp)
+                    .graphicsLayer { alpha = rest },
+            ) { Corner(R.drawable.ic_settings, R.string.video_settings, showSettings) }
             Row(
                 Modifier
                     .align(Alignment.BottomEnd)
@@ -327,7 +329,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             )
         }
     }
-    AnimatedVisibility(fast, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
+    AnimatedVisibility(playback.held != null, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
         val time by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = LinearEasing)))
         Row(
             Modifier

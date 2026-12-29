@@ -100,6 +100,10 @@
     <string name="fifteen_seconds">15 s</string>
     <string name="thirty_seconds">30 s</string>
     <string name="holding">Holding</string>
+    <string name="speed">Speed</string>
+    <string name="normal_speed">Back to 1×</string>
+    <string name="time_left">%s left</string>
+    <string name="video_settings">Settings for this video</string>
     <string name="swiping">Swiping</string>
     <string name="about_swiping">Next, Last, Saved, List</string>
     <string name="swiped_right">Swiped to the right</string>

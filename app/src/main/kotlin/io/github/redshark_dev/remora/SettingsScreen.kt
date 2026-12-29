@@ -3,6 +3,7 @@ package io.github.redshark_dev.remora
 import android.app.UiModeManager
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -140,6 +141,15 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         switch(R.string.small_window, Switch.SmallWindow),
         choice(R.string.double_tap, doubleTap),
         choice(R.string.holding, holding),
+        Entry(R.string.speed) { colours, _ ->
+            val settings = LocalSettings.current
+            var open by remember { mutableStateOf(false) }
+            Column {
+                Line(stringResource(R.string.speed), colours, Modifier.clickable(role = Role.DropdownList) { open = !open }) { Value(speedName(settings.speed), colours) }
+                AnimatedVisibility(open) { Box(Modifier.padding(vertical = 8.dp)) { SpeedScale(settings.speed, colours) { settings.speed = it } } }
+            }
+        },
+        first = 6,
     ),
     Swiping(
         R.string.swiping,
