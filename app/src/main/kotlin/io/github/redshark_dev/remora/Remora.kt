@@ -29,7 +29,8 @@ class Remora : Application(), SingletonImageLoader.Factory {
         if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7) HttpEngine.Builder(this).setEnableBrotli(true).build() else null
     }
     val youtube by lazy { YouTube(country = settings::country, memory = KeptVisitor(this), connect = ::connect) }
-    val storage by lazy { Room.databaseBuilder(this, Storage::class.java, "remora.db").addMigrations(tellsShorts).build() }
+    val storage by lazy { openStorage("remora.db") }
+    val backup by lazy { Backup(this) }
     val shorts by lazy { Shorts(settings) { storage.shorts().all() } }
     val lists by lazy { MyLists(shorts) { storage.library() } }
     val watched by lazy { Watched { storage } }
@@ -40,6 +41,8 @@ class Remora : Application(), SingletonImageLoader.Factory {
     val suggestions by lazy { Suggestions(YouTube(5_000, settings::country, connect = ::connect), storage.preferences(), storage.history()) }
 
     val home by lazy { Home(settings, { storage.feed() }, { storage.preferences() }, shorts::hides) { suggestions.page(it).videos } }
+
+    fun openStorage(name: String) = Room.databaseBuilder(this, Storage::class.java, name).addMigrations(tellsShorts).build()
 
     override fun onCreate() {
         super.onCreate()

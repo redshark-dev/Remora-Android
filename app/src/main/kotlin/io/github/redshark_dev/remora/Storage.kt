@@ -372,4 +372,5 @@ abstract class Storage : RoomDatabase() {
     abstract fun settings(): Settings
     abstract fun preferences(): Preferences
     abstract fun feed(): StoredFeed
+    abstract fun stocks(): Stocks
 }

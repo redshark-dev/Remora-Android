@@ -114,6 +114,35 @@
     <string name="clear_history">Clear history</string>
     <string name="forget_recommendations">Forget recommendations</string>
     <string name="undo">Undo</string>
+    <string name="backup">Backup</string>
+    <string name="about_backup">Save, import</string>
+    <string name="save_backup">Save a backup</string>
+    <string name="about_save_backup">Everything but the downloads</string>
+    <string name="saving_failed">Saving failed</string>
+    <string name="import_file">Import</string>
+    <string name="about_import">From Remora</string>
+    <string name="choose">Choose</string>
+    <string name="reading_failed">Reading the file failed</string>
+    <string name="unknown_file">Remora does not know this file</string>
+    <string name="newer_backup">This backup needs a newer Remora</string>
+    <string name="import_from_remora">Import from Remora</string>
+    <string name="import_note">Nothing here is deleted. What exists already stays as it is.</string>
+    <string name="import_failed">Importing failed</string>
+    <string name="subscriptions">Subscriptions</string>
+    <string name="number">%,d</string>
+    <string name="none_new">%1$s, none of them new</string>
+    <plurals name="some_new">
+        <item quantity="one">%1$s, of which %2$,d is new</item>
+        <item quantity="other">%1$s, of which %2$,d are new</item>
+    </plurals>
+    <string name="replaces_settings">Replace the current ones</string>
+    <string name="added">Added %1$s</string>
+    <plurals name="count_lists">
+        <item quantity="one">%,d list</item>
+        <item quantity="other">%,d lists</item>
+    </plurals>
+    <string name="settings_replaced">Settings replaced</string>
+    <string name="nothing_new">Nothing was new</string>
     <string name="about_app">Updates, licences</string>
     <string name="version">Version</string>
     <string name="version_ready">Version %1$s is ready</string>

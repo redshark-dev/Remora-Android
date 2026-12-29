@@ -468,6 +468,12 @@ class Playback(private val app: Remora) : Player.Listener {
         scope.launch(storage) { app.storage.subscriptions().subscribe(channel, name, on) }
     }
 
+    /** The storage has changed below them. */
+    fun askSubscriptions() {
+        val channels = subscriptions.keys.toList()
+        scope.launch { channels.forEach { subscriptions[it] = withContext(storage) { app.storage.subscriptions().contains(it) } } }
+    }
+
     private suspend fun loadSubscription(channel: String) {
         if (channel !in subscriptions) subscriptions[channel] = withContext(storage) { app.storage.subscriptions().contains(channel) }
     }

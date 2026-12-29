@@ -2,6 +2,9 @@ package io.github.redshark_dev.remora
 
 import android.app.UiModeManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -33,6 +36,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,9 +67,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import java.text.Collator
+import java.time.LocalDate
 import java.util.Locale
 import kotlin.reflect.KMutableProperty0
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /** The search finds an entry by its [label] and its [words]. */
@@ -172,6 +180,25 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         later(R.string.clear_history) { LocalWatched.current::clearing },
         later(R.string.forget_recommendations) { LocalHome.current::forgetting },
     ),
+    Backup(
+        R.string.backup,
+        R.string.about_backup,
+        Entry(R.string.save_backup) { colours, _ ->
+            val backup = LocalBackup.current
+            val picker = rememberLauncherForActivityResult(CreateDocument("application/octet-stream")) { if (it != null) backup.save(it) }
+            Line(stringResource(R.string.save_backup), colours, about = stringResource(R.string.about_save_backup)) {
+                Action(if (backup.saved) R.string.saved else R.string.save, backup.saving, colours) { picker.launch("remora-${LocalDate.now()}.db") }
+            }
+        },
+        Entry(R.string.import_file) { colours, _ ->
+            val backup = LocalBackup.current
+            val picker = rememberLauncherForActivityResult(OpenDocument()) { if (it != null) backup.read(it) }
+            Line(stringResource(R.string.import_file), colours, about = stringResource(R.string.about_import)) {
+                Action(R.string.choose, backup.reading, colours) { picker.launch(arrayOf("*/*")) }
+            }
+        },
+        first = 1,
+    ),
     App(
         R.string.app,
         R.string.about_app,
@@ -205,6 +232,7 @@ private fun countryName(code: String) = Locale.Builder().setRegion(code).build()
 @Composable
 fun SettingsScreen(page: Sheet, colours: Colours) {
     val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
     val field = rememberTextFieldState()
     var typing by remember { mutableStateOf(false) }
     val searching = typing || field.text.isNotEmpty()
@@ -212,9 +240,13 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
     val inCountries = rememberPage()
     val inLicences = rememberPage()
     val inText = rememberPage()
+    val backup = LocalBackup.current
+    val inImport = remember { Sheet(scope, backup.found != null) }
+    // Stays while the page slides away.
+    var imported by remember { mutableStateOf(backup.found) }
     var group by rememberSaveable { mutableStateOf(Group.Look) }
     var work by rememberSaveable { mutableIntStateOf(0) }
-    val front = listOf(inText, inLicences, inCountries, inGroup).find { it.open } ?: page
+    val front = listOf(inImport, inText, inLicences, inCountries, inGroup).find { it.open } ?: page
     fun endSearch() {
         focus.clearFocus()
         field.clearText()
@@ -226,16 +258,26 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
             SettingsPage.Licences -> inLicences
         }.show()
     }
+    LaunchedEffect(backup.found) {
+        imported = backup.found ?: return@LaunchedEffect inImport.close()
+        endSearch()
+        inImport.show()
+        snapshotFlow { inImport.visible }.first { !it }
+        backup.forget()
+    }
     BackHandler(page.open) { if (searching) endSearch() else front.close() }
     Screen(
         colours,
         if (searching) R.drawable.ic_close else R.drawable.ic_back,
         if (searching) R.string.close else R.string.back,
         { if (searching) endSearch() else front.close() },
-        { SearchField(field, colours, { typing = it }, hint = R.string.search_settings) { focus.clearFocus() } },
+        {
+            if (inImport.open) PillButton(R.drawable.ic_import, R.string.import_file, colours, white = true) { imported?.let(backup::take) }
+            else SearchField(field, colours, { typing = it }, hint = R.string.search_settings) { focus.clearFocus() }
+        },
     ) { edges ->
         val shade = edges.calculateTopPadding() + 8.dp
-        Named(stringResource(R.string.settings), colours, edges, Modifier.below(inGroup, inCountries, inLicences)) {
+        Named(stringResource(R.string.settings), colours, edges, Modifier.below(inGroup, inCountries, inLicences, inImport)) {
             wide("card") {
                 GreyCard(colours) {
                     Group.entries.forEach {
@@ -248,7 +290,7 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
             }
         }
         InnerPage(inGroup, colours, shade) {
-            Named(stringResource(group.label), colours, edges, Modifier.below(inCountries, inLicences)) {
+            Named(stringResource(group.label), colours, edges, Modifier.below(inCountries, inLicences, inImport)) {
                 group.cards.forEach { wide("card") { GreyCard(colours) { it.forEach { it.row(colours, ::open) } } } }
             }
         }
@@ -298,8 +340,31 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
                 items(text.size, { it }, { GridItemSpan(maxLineSpan) }, { "text" }) { BasicText(text[it], style = textType.copy(colours.secondary)) }
             }
         }
+        InnerPage(inImport, colours, shade) { imported?.let { Importing(it, colours, edges) } }
         if (field.text.isNotBlank()) Found(field.text, colours, edges, ::open)
     }
+}
+
+@Composable
+private fun Importing(found: Backup.Found, colours: Colours, edges: PaddingValues) = Named(stringResource(R.string.import_from_remora), colours, edges) {
+    wide("card") {
+        GreyCard(colours) {
+            found.held.forEach { part ->
+                val on = part in found.parts
+                val count = found.stock.count(part)
+                val new = found.new.count(part)
+                val held = if (part == Part.History) pluralStringResource(R.plurals.count, count, count) else stringResource(R.string.number, count)
+                val about = when {
+                    part == Part.Settings -> stringResource(R.string.replaces_settings)
+                    new == count -> held
+                    new == 0 -> stringResource(R.string.none_new, held)
+                    else -> pluralStringResource(R.plurals.some_new, new, held, new)
+                }
+                Line(stringResource(part.label), colours, Modifier.toggleable(on, role = Role.Switch) { found.parts = if (it) found.parts + part else found.parts - part }, about) { Knob(on, colours) }
+            }
+        }
+    }
+    wide("note") { BasicText(stringResource(R.string.import_note), Modifier.padding(horizontal = 16.dp), textType.copy(colours.secondary)) }
 }
 
 @Composable
