@@ -18,7 +18,7 @@ Targets on a Galaxy A71 (60 Hz, Android 13), set from Flow 3.0.5. A test runs 5 
 
 ## Name
 
-Remora is the fish that travels attached to sharks. The apps are "Remora Video" and "Remora Music" (#10), on the phone as in app stores.
+Remora is the fish that travels attached to sharks. The apps are "Remora Video" and "Remora Music" (#10), on the phone as in app stores. The Pixel Launcher cuts the first to "Remora Vid…", which still tells the 2 apart.
 The app ID of Remora Video is `io.github.redshark_dev.remora` and can never change after the first release.
 Flow always means the [upstream app](https://github.com/Flow-Tube/Flow).
 
