@@ -384,7 +384,7 @@ private fun Suggestions(search: Search, field: TextFieldState, colours: Colours,
 /** Its icon and its text start where those in the field do. */
 @Composable
 private fun Suggestion(offer: Offer, typed: String, colours: Colours, modifier: Modifier) =
-    Row(modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 32.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp + 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         if (offer.mine) Icon(R.drawable.ic_history, null, colours.secondary) else Spacer(Modifier.size(20.dp))
         val text = buildAnnotatedString {
             append(offer.text)
