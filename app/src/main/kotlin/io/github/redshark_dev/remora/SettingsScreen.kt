@@ -86,21 +86,33 @@ fun switch(@StringRes label: Int, switch: Switch, @StringRes about: Int? = null)
     Line(stringResource(label), colours, Modifier.toggleable(on, role = Role.Switch) { settings[switch] = it }, about?.let { stringResource(it) }) { Knob(on, colours) }
 }
 
-fun <T> choice(@StringRes label: Int, choice: Choice<T>, chosen: @Composable () -> (T) -> Unit = { {} }) where T : Enum<T>, T : Option =
+fun <T> choice(@StringRes label: Int, choice: Choice<T>, @StringRes about: Int? = null, chosen: @Composable () -> (T) -> Unit = { {} }) where T : Enum<T>, T : Option =
     Entry(label, choice.options.map { it.label }) { colours, _ ->
         val settings = LocalSettings.current
-        val menu = remember { MutableTransitionState(false) }
         val then = chosen()
-        Line(stringResource(label), colours, Modifier.clickable(role = Role.DropdownList) { menu.targetState = true }) {
-            Box {
-                Value(stringResource(settings[choice].label), colours)
-                Choices(menu, choice.options, settings[choice], { it.label }, colours, atEnd = true, 32.dp) {
-                    settings[choice] = it
-                    then(it)
-                }
-            }
+        Chosen(label, choice.options, settings[choice], colours, about) {
+            settings[choice] = it
+            then(it)
         }
     }
+
+/** Shows no value while the kinds differ. */
+private val everyKind = Entry(R.string.all_kinds, Skipping.entries.map { it.label }) { colours, _ ->
+    val settings = LocalSettings.current
+    val common = PartKind.entries.map { settings[it.choice] }.distinct().singleOrNull()
+    Chosen(R.string.all_kinds, Skipping.entries, common, colours, R.string.about_all_kinds) { PartKind.entries.forEach { kind -> settings[kind.choice] = it } }
+}
+
+@Composable
+private fun <T : Option> Chosen(@StringRes label: Int, options: List<T>, chosen: T?, colours: Colours, @StringRes about: Int?, choose: (T) -> Unit) {
+    val menu = remember { MutableTransitionState(false) }
+    Line(stringResource(label), colours, Modifier.clickable(role = Role.DropdownList) { menu.targetState = true }, about?.let { stringResource(it) }) {
+        Box {
+            Value(chosen?.let { stringResource(it.label) }.orEmpty(), colours)
+            Choices(menu, options, chosen, { it.label }, colours, atEnd = true, 32.dp, choose)
+        }
+    }
+}
 
 private fun example(places: IntRange, @StringRes label: Int) = Entry(label, Swiping.entries.map { it.label }) { colours, _ -> SwipedExample(places, label, colours) }
 
@@ -113,8 +125,8 @@ fun later(@StringRes label: Int, waiting: @Composable () -> KMutableProperty0<Bo
     }
 }
 
-/** The [first] entries stand in a card of their own. */
-enum class Group(@param:StringRes val label: Int, @param:StringRes val about: Int, vararg val entries: Entry, private val first: Int = entries.size) {
+/** At each of the [cuts] another card begins. While the switch [needs] is off, only the first card shows. */
+enum class Group(@param:StringRes val label: Int, @param:StringRes val about: Int, private vararg val rows: Entry, private val cuts: List<Int> = emptyList(), private val needs: Switch? = null) {
     Look(
         R.string.look,
         R.string.about_look,
@@ -157,7 +169,17 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
                 AnimatedVisibility(open) { Box(Modifier.padding(vertical = 8.dp)) { SpeedScale(settings.speed, colours) { settings.speed = it } } }
             }
         },
-        first = 6,
+        cuts = listOf(6),
+    ),
+    SponsorBlock(
+        R.string.sponsorblock,
+        R.string.about_sponsorblock,
+        switch(R.string.use_sponsorblock, Switch.SponsorBlock),
+        everyKind,
+        *PartKind.entries.map { choice(it.label, it.choice, it.about) }.toTypedArray(),
+        switch(R.string.length_without_parts, Switch.LengthWithoutParts),
+        cuts = listOf(1, 2, 2 + PartKind.entries.size),
+        needs = Switch.SponsorBlock,
     ),
     Swiping(
         R.string.swiping,
@@ -217,11 +239,12 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
             val browser = LocalUriHandler.current
             Line(stringResource(R.string.source_code), colours, Modifier.clickable(role = Role.Button) { browser.openUri(SOURCE) }) { Icon(R.drawable.ic_forward, null, colours.secondary) }
         },
-        first = 2,
+        cuts = listOf(2),
     ),
     ;
 
-    val cards get() = listOf(entries.take(first), entries.drop(first)).filter { it.isNotEmpty() }
+    fun cards(settings: LiveSettings) =
+        (listOf(0) + cuts + rows.size).zipWithNext { from, until -> rows.slice(from..<until) }.let { if (needs == null || settings[needs]) it else it.take(1) }
 }
 
 private const val SOURCE = "https://github.com/redshark-dev/Remora-Android"
@@ -290,8 +313,9 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
             }
         }
         InnerPage(inGroup, colours, shade) {
+            val settings = LocalSettings.current
             Named(stringResource(group.label), colours, edges, Modifier.below(inCountries, inLicences, inImport)) {
-                group.cards.forEach { wide("card") { GreyCard(colours) { it.forEach { it.row(colours, ::open) } } } }
+                group.cards(settings).forEach { wide("card") { GreyCard(colours) { it.forEach { it.row(colours, ::open) } } } }
             }
         }
         InnerPage(inCountries, colours, shade) {
@@ -370,7 +394,8 @@ private fun Importing(found: Backup.Found, colours: Colours, edges: PaddingValue
 @Composable
 private fun Found(query: CharSequence, colours: Colours, edges: PaddingValues, open: (SettingsPage) -> Unit) = Box(Modifier.fillMaxSize().ground { colours.background }.clickable(false) {}) {
     val resources = LocalResources.current
-    val found = Group.entries.flatMap { group -> group.entries.map { it to (it.words + it.label + group.label).joinToString(" ", transform = resources::getString) } }.matching(query.trim()) { it.second }
+    val settings = LocalSettings.current
+    val found = Group.entries.flatMap { group -> group.cards(settings).flatten().map { it to (it.words + it.label + group.label).joinToString(" ", transform = resources::getString) } }.matching(query.trim()) { it.second }
     if (found.isEmpty()) Empty(R.drawable.ic_search, R.string.no_results, colours, Modifier.fillMaxSize().padding(edges))
     else Rows(rememberLazyGridState(), edges.calculateBottomPadding(), top = edges.calculateTopPadding() + 8.dp) {
         wide("card") { GreyCard(colours) { found.forEach { (entry) -> key(entry) { entry.row(colours, open) } } } }

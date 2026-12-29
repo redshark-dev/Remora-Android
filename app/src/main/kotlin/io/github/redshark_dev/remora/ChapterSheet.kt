@@ -78,7 +78,7 @@ fun ChapterSheet(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifie
                     playback.video?.let { video -> video.storyboard?.let { Still(it, chapter.second * 1000L, video.seconds * 1000, if (sheet.beside) 80.dp else 96.dp) } }
                     Column(Modifier.weight(1f)) {
                         BasicText(chapter.title, style = buttonStyle, overflow = TextOverflow.Ellipsis, maxLines = 2)
-                        BasicText(clock(chapter.second * 1000L), style = timeStyle)
+                        BasicText(clock(playback.running(chapter.second * 1000L)), style = timeStyle)
                     }
                 }
             }

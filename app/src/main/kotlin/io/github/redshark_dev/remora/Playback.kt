@@ -111,6 +111,28 @@ class Playback(private val app: Remora) : Player.Listener {
     val dislikes get() = if (app.settings[Switch.ShowDislikes]) counted else ""
     private var counted by mutableStateOf<String?>(null)
 
+    private var known by mutableStateOf(emptyList<Part>())
+
+    /** The parts the viewer brought back, which play from then on. */
+    private var kept by mutableStateOf(emptySet<Part>())
+
+    /** The part somebody has sought into, as long as it runs. */
+    private var staying by mutableStateOf<Part?>(null)
+
+    /** Of the kinds that are not off. */
+    val parts by derivedStateOf { if (app.settings[Switch.SponsorBlock]) known.filter { app.settings[it.kind.choice] != Skipping.Off } else emptyList() }
+    private val unwanted by derivedStateOf { parts.filter { app.settings[it.kind.choice] == Skipping.Skip }.joined() - kept }
+    private val passed by derivedStateOf { unwanted.filter { it != staying } }
+    private val offered by derivedStateOf { parts.filter { app.settings[it.kind.choice] == Skipping.Button }.joined() }
+
+    /** The part that runs now and has a button. */
+    var skippable by mutableStateOf<Part?>(null)
+        private set
+
+    /** Tells for a while what was skipped. */
+    var skip by mutableStateOf<Skip?>(null)
+        private set
+
     /** Unknown until the video has loaded. */
     var listed by mutableStateOf<Listed?>(null)
         private set
@@ -236,10 +258,12 @@ class Playback(private val app: Remora) : Player.Listener {
     private var from: Long? = null
     private var recording: Job? = null
     private var counting: Job? = null
+    private var watching: Job? = null
 
     init {
         player.addListener(this)
         scope.launch { snapshotFlow { held ?: speed }.collect(player::setPlaybackSpeed) }
+        scope.launch { snapshotFlow { passed to offered }.collect { watch() } }
         scope.launch(Dispatchers.Main.immediate) {
             // Before anything else, or a link that opens the app writes its video over them.
             val rows = withContext(storage) { app.storage.queue().all() }
@@ -445,6 +469,11 @@ class Playback(private val app: Remora) : Player.Listener {
         picture = null
         aboutError = null
         counted = null
+        known = emptyList()
+        kept = emptySet()
+        staying = null
+        skippable = null
+        skip = null
         listed?.forget()
         listed = null
         subscriptions.clear()
@@ -660,10 +689,55 @@ class Playback(private val app: Remora) : Player.Listener {
     override fun onPositionDiscontinuity(before: Player.PositionInfo, after: Player.PositionInfo, reason: Int) {
         if (from != null || before.mediaItemIndex != after.mediaItemIndex) record(before.positionMs)
         if (from != null) from = after.positionMs
-        if (reason == Player.DISCONTINUITY_REASON_SEEK) prepareNext()
+        if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+            if (!player.isScrubbingModeEnabled) staying = unwanted.around(after.positionMs)
+            prepareNext()
+        }
+        watch()
     }
 
-    override fun onPlaybackParametersChanged(parameters: PlaybackParameters) = prepareNext()
+    override fun onPlaybackParametersChanged(parameters: PlaybackParameters) {
+        prepareNext()
+        watch()
+    }
+
+    /** Waits for the next end of a part. Whatever moves the video, or changes the parts, starts it anew. */
+    private fun watch() {
+        watching?.cancel()
+        watching = scope.launch {
+            while (!player.isScrubbingModeEnabled) {
+                val position = player.currentPosition
+                staying = staying?.takeIf { position in it }
+                skippable = offered.find { position in it }
+                if (!player.isPlaying) return@launch
+                val part = passed.find { position in it }
+                if (part != null) {
+                    skip = Skip(part, position, SystemClock.uptimeMillis())
+                    return@launch player.seekTo(minOf(part.until, player.duration))
+                }
+                val next = (passed + offered + listOfNotNull(staying)).flatMap { listOf(it.from, it.until) }.filter { it > position }.minOrNull() ?: return@launch
+                delay(((next - position) / player.playbackParameters.speed).toLong().coerceAtLeast(1))
+            }
+        }
+    }
+
+    /** What the clock shows at [position], or as the length if it is the end. */
+    fun running(position: Long) = if (app.settings[Switch.LengthWithoutParts]) passed.without(position) else position
+
+    fun skipPart() {
+        skippable?.let { player.seekTo(minOf(it.until, player.duration)) }
+    }
+
+    fun bringBack() {
+        val skip = skip ?: return
+        this.skip = null
+        kept += skip.part
+        player.seekTo(skip.position)
+    }
+
+    fun forget(skip: Skip) {
+        if (this.skip === skip) this.skip = null
+    }
 
     private fun now() = System.currentTimeMillis()
 
@@ -745,6 +819,9 @@ class Playback(private val app: Remora) : Player.Listener {
     /** [since] is a time of [SystemClock.uptimeMillis]. */
     class Offer(val place: Long, val since: Long)
 
+    /** [position] is where [part] would have gone on, [since] a time of [SystemClock.uptimeMillis]. */
+    class Skip(val part: Part, val position: Long, val since: Long)
+
     /** Which row of the history belongs to which place in the queue. */
     private class Recorded(val key: Long, val id: String)
 
@@ -765,15 +842,10 @@ class Playback(private val app: Remora) : Player.Listener {
         aboutError = null
         loadingAbout?.cancel()
         loadingAbout = scope.launch(Dispatchers.Main.immediate) {
+            launch { counted = service(Switch.ShowDislikes) { compact(youtube.dislikes(id)) }.orEmpty() }
             launch {
-                snapshotFlow { app.settings[Switch.ShowDislikes] }.first { it }
-                counted = try {
-                    compact(withContext(Dispatchers.IO) { youtube.dislikes(id) })
-                } catch (_: IOException) {
-                    ""
-                } catch (_: IllegalArgumentException) {
-                    ""
-                }
+                val kinds = PartKind.entries.associateBy { it.category }
+                known = service(Switch.SponsorBlock) { youtube.parts(id, kinds.keys.toList()) }.orEmpty().mapNotNull { part -> kinds[part.category]?.let { Part(it, part.from, part.until) } }
             }
             try {
                 val (loaded, first) = withContext(Dispatchers.IO) { youtube.about(id).let { it to app.watched.unopened(it.related) } }
@@ -786,6 +858,18 @@ class Playback(private val app: Remora) : Player.Listener {
             } catch (_: IllegalArgumentException) {
                 aboutError = Message(app.getString(R.string.loading_failed))
             }
+        }
+    }
+
+    /** The video plays without the services of others, so nobody is told that one failed. None learns of it before its [switch] is on. */
+    private suspend fun <T> service(switch: Switch, ask: () -> T): T? {
+        snapshotFlow { app.settings[switch] }.first { it }
+        return try {
+            withContext(Dispatchers.IO) { ask() }
+        } catch (_: IOException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
         }
     }
 
@@ -812,6 +896,7 @@ class Playback(private val app: Remora) : Player.Listener {
         playing = isPlaying
         loadVideoWhileVisible()
         prepareNext()
+        watch()
         if (isPlaying) {
             skipped = false
             change(queue.copy(current = queue.current?.copy(played = true)))

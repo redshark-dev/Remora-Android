@@ -1,0 +1,75 @@
+package io.github.redshark_dev.remora
+
+import androidx.annotation.StringRes
+
+/** What happens to the parts of a kind. */
+enum class Skipping(override val label: Int) : Option {
+    Skip(R.string.skip),
+    Button(R.string.button),
+    Show(R.string.only_show),
+    Off(R.string.off),
+}
+
+/** What SponsorBlock marks, by its name for it. A [part] stands within a sentence. */
+enum class PartKind(val category: String, @param:StringRes val label: Int, @param:StringRes val about: Int, @param:StringRes val part: Int) {
+    Sponsor("sponsor", R.string.sponsors, R.string.about_sponsors, R.string.sponsor),
+    Own("selfpromo", R.string.own_advertising, R.string.about_own_advertising, R.string.part_own_advertising),
+    Reminder("interaction", R.string.reminders, R.string.about_reminders, R.string.reminder),
+    Intro("intro", R.string.intro, R.string.about_intro, R.string.part_intro),
+    End("outro", R.string.end_cards, R.string.about_end_cards, R.string.part_end_cards),
+    Preview("preview", R.string.preview, R.string.about_preview, R.string.part_preview),
+    Greeting("hook", R.string.greetings, R.string.about_greetings, R.string.greeting),
+    OffTopic("filler", R.string.off_topic, R.string.about_off_topic, R.string.part_off_topic),
+    NoMusic("music_offtopic", R.string.no_music, R.string.about_no_music, R.string.part_no_music),
+    ;
+
+    val choice = Choice("SponsorBlock$name", Skipping.entries)
+}
+
+/** Both ends are ms. */
+data class Part(val kind: PartKind, val from: Long, val until: Long) {
+    operator fun contains(position: Long) = position in from..<until
+}
+
+private const val SHORTEST_MS = 5_000
+
+/** What is skipped at once: parts that overlap are 1, and short ones play. */
+fun List<Part>.joined() = sortedBy { it.from }.fold(emptyList<Part>()) { parts, next ->
+    val last = parts.lastOrNull()
+    if (last == null || next.from > last.until) parts + next else parts.dropLast(1) + last.copy(until = maxOf(last.until, next.until))
+}.filter { it.until - it.from >= SHORTEST_MS }
+
+/** The part a seek lands in the middle of. At its very start it is still to come, as after a replay. */
+fun List<Part>.around(position: Long) = find { position in it && position > it.from }
+
+/** How long the video ran up to [position] without these parts. */
+fun List<Part>.without(position: Long) = position - sumOf { (minOf(position, it.until) - it.from).coerceAtLeast(0) }
+
+/** Where each part has a row of dots, between the pieces of the [line]. A row has room for 1 dot of this [size] at least; what is left of the line beside it is longer than a dot. */
+fun rows(parts: List<Pair<Float, Float>>, line: List<Pair<Float, Float>>, size: Float, gap: Float): List<Pair<Float, Float>> {
+    val least = size + 2 * gap
+    val end = line.last().second
+    return parts.sortedBy { it.first }.map { (from, until) ->
+        val start = minOf(from, (from + until - least) / 2, end - least).coerceAtLeast(line.first().first)
+        val stop = maxOf(until, start + least).coerceAtMost(end)
+        val before = line.lastOrNull { it.first <= start - size }
+        val after = line.firstOrNull { it.second >= stop + size }
+        (before?.second?.coerceAtMost(start) ?: line.first().first) to (after?.first?.coerceAtLeast(stop) ?: end)
+    }.fold(emptyList()) { rows, next ->
+        val last = rows.lastOrNull()
+        if (last == null || next.first - last.second >= size) rows + next else rows.dropLast(1) + (last.first to maxOf(last.second, next.second))
+    }
+}
+
+/** What the [rows] leave of a piece of the line. */
+fun Pair<Float, Float>.beside(rows: List<Pair<Float, Float>>) = rows.fold(listOf(this)) { pieces, (from, until) ->
+    pieces.flatMap { (start, end) -> listOf(start to minOf(end, from), maxOf(start, until) to end) }.filter { it.first < it.second }
+}
+
+/** The centres of the dots of a row that are [thick] now. How many there are depends on their usual [size], so they stay the same while the line grows. */
+fun Pair<Float, Float>.dots(size: Float, gap: Float, thick: Float): List<Float> {
+    val length = second - first
+    val count = ((length - gap) / (size + gap)).toInt().coerceAtLeast(1)
+    val space = (length - count * thick) / (count + 1)
+    return List(count) { first + space + thick / 2 + it * (thick + space) }
+}
