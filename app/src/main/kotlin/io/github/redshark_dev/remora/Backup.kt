@@ -93,9 +93,7 @@ class Backup(private val app: Remora) {
         val backup = app.openStorage(file.path)
         return try {
             backup.stocks().all()
-        } catch (_: SQLException) {
-            throw Unreadable(R.string.unknown_file)
-        } catch (_: IllegalStateException) {
+        } catch (_: RuntimeException) {
             throw Unreadable(R.string.unknown_file)
         } finally {
             backup.close()
