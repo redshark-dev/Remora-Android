@@ -27,6 +27,7 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           IFS=. read -r major minor patch <<< "$version"
           code=$((major * 1000000 + minor * 1000 + patch))
+          grep -F "\"version\": \"$version\"" app/src/main/res/raw/whats_new.json
           sed -i "s/versionCode = .*/versionCode = $code/; s/versionName = .*/versionName = \"$version\"/" app/build.gradle.kts
           base64 -d <<< "$KEYSTORE" > "$RUNNER_TEMP/release.keystore"
           ./gradlew test :app:assembleRelease \
@@ -44,7 +45,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          cp app/src/main/res/raw/whats_new.json whats-new.json
           sha256sum remora-video-*.apk > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" remora-video-*.apk SHA256SUMS.txt \
+          gh release create "$GITHUB_REF_NAME" remora-video-*.apk SHA256SUMS.txt whats-new.json \
             --title "Remora Video ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md --generate-notes \
             --prerelease="$([[ $GITHUB_REF_NAME == v0.* ]] && echo true || echo false)"

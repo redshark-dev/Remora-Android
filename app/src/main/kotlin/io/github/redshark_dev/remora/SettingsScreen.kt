@@ -71,10 +71,10 @@ class Entry(@param:StringRes val label: Int, val words: List<Int> = emptyList(),
 /** The pages a row opens. */
 enum class SettingsPage { Countries, Licences }
 
-fun switch(@StringRes label: Int, switch: Switch) = Entry(label) { colours, _ ->
+fun switch(@StringRes label: Int, switch: Switch, @StringRes about: Int? = null) = Entry(label) { colours, _ ->
     val settings = LocalSettings.current
     val on = settings[switch]
-    Line(stringResource(label), colours, Modifier.toggleable(on, role = Role.Switch) { settings[switch] = it }) { Knob(on, colours) }
+    Line(stringResource(label), colours, Modifier.toggleable(on, role = Role.Switch) { settings[switch] = it }, about?.let { stringResource(it) }) { Knob(on, colours) }
 }
 
 fun <T> choice(@StringRes label: Int, choice: Choice<T>, chosen: @Composable () -> (T) -> Unit = { {} }) where T : Enum<T>, T : Option =
@@ -104,7 +104,8 @@ fun later(@StringRes label: Int, waiting: @Composable () -> KMutableProperty0<Bo
     }
 }
 
-enum class Group(@param:StringRes val label: Int, @param:StringRes val about: Int, vararg val entries: Entry) {
+/** The [first] entries stand in a card of their own. */
+enum class Group(@param:StringRes val label: Int, @param:StringRes val about: Int, vararg val entries: Entry, private val first: Int = entries.size) {
     Look(
         R.string.look,
         R.string.about_look,
@@ -164,15 +165,26 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
     App(
         R.string.app,
         R.string.about_app,
-        Entry(R.string.version) { colours, _ -> Line(stringResource(R.string.version), colours) { Value(BuildConfig.VERSION_NAME, colours) } },
+        Entry(R.string.version) { colours, _ ->
+            val updates = LocalUpdates.current
+            val ready = updates.ready
+            val open = Modifier.clickable(role = Role.Button, onClick = updates::show)
+            if (ready == null) Line(stringResource(R.string.version), colours, open) { Value(BuildConfig.VERSION_NAME, colours) }
+            else Line(stringResource(R.string.version_ready, ready.version), colours, open, stringResource(R.string.version_now, BuildConfig.VERSION_NAME)) { Install(updates, colours) }
+        },
+        switch(R.string.update_by_itself, Switch.UpdateByItself, R.string.about_update_by_itself),
+        Entry(R.string.licences) { colours, open ->
+            Line(stringResource(R.string.licences), colours, Modifier.clickable(role = Role.Button) { open(SettingsPage.Licences) }) { Icon(R.drawable.ic_forward, null, colours.secondary) }
+        },
         Entry(R.string.source_code) { colours, _ ->
             val browser = LocalUriHandler.current
             Line(stringResource(R.string.source_code), colours, Modifier.clickable(role = Role.Button) { browser.openUri(SOURCE) }) { Icon(R.drawable.ic_forward, null, colours.secondary) }
         },
-        Entry(R.string.licences) { colours, open ->
-            Line(stringResource(R.string.licences), colours, Modifier.clickable(role = Role.Button) { open(SettingsPage.Licences) }) { Icon(R.drawable.ic_forward, null, colours.secondary) }
-        },
+        first = 2,
     ),
+    ;
+
+    val cards get() = listOf(entries.take(first), entries.drop(first)).filter { it.isNotEmpty() }
 }
 
 private const val SOURCE = "https://github.com/redshark-dev/Remora-Android"
@@ -227,7 +239,7 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
         }
         InnerPage(inGroup, colours, shade) {
             Named(stringResource(group.label), colours, edges, Modifier.below(inCountries, inLicences)) {
-                wide("card") { GreyCard(colours) { group.entries.forEach { it.row(colours, ::open) } } }
+                group.cards.forEach { wide("card") { GreyCard(colours) { it.forEach { it.row(colours, ::open) } } } }
             }
         }
         InnerPage(inCountries, colours, shade) {
