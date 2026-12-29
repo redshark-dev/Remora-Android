@@ -42,7 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /** Some of [shown] that a place shows, in the order they stand there. */
-class Selection<T>(private val key: (T) -> Any, private val seconds: (T) -> Long, private val shown: () -> List<T>) {
+class Selection<T>(private val key: (T) -> Any, private val seconds: (T) -> Long?, private val shown: () -> List<T>) {
     private var keys by mutableStateOf(emptySet<Any>())
 
     /** Then [keys] are left out, and what has yet to load is in. */
@@ -51,7 +51,7 @@ class Selection<T>(private val key: (T) -> Any, private val seconds: (T) -> Long
     val chosen by derivedStateOf { if (keys.isEmpty() && !whole) emptyList() else shown().filter { key(it) in this } }
     val active get() = chosen.isNotEmpty()
     val complete get() = chosen.size == shown().size
-    val length get() = chosen.sumOf(seconds)
+    val length get() = chosen.length(seconds)
 
     operator fun contains(key: Any) = (key in keys) != whole
 
@@ -74,7 +74,7 @@ class Selection<T>(private val key: (T) -> Any, private val seconds: (T) -> Long
 }
 
 /** Of the videos a place shows. Every state it depends on has to be read in [all]. */
-fun selection(all: () -> List<Kept>) = Selection(Kept::video, Kept::seconds) { all().distinctBy(Kept::video) }
+fun selection(all: () -> List<Kept>) = Selection(Kept::video, Kept::length) { all().distinctBy(Kept::video) }
 
 class Swipes(val right: List<SwipeAction>, val left: List<SwipeAction>)
 

@@ -144,6 +144,9 @@ fun <T> List<T>.matching(query: CharSequence, text: (T) -> String): List<T> {
     return filter { item -> text(item).let { text -> words.all { text.contains(it, ignoreCase = true) } } }
 }
 
+/** 0 if the length of one is unknown. */
+fun <T> List<T>.length(of: (T) -> Long?): Long = sumOf { of(it) ?: return 0L }
+
 /** The other way round of [clock], 0 for a word such as "Live". */
 fun secondsOf(clock: String?): Long = clock.orEmpty().split(':').fold(0L) { all, part -> all * 60 + (part.toLongOrNull() ?: return 0) }
 

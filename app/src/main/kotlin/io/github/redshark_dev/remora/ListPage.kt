@@ -223,11 +223,13 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
     val all = list.stored ?: return
     val shelf = Shelf.entries.find { it.name == list.id }
     val name = if (shelf != null) stringResource(shelf.label) else list.renamed ?: own.find { it.id == list.id }?.name.orEmpty()
+    LoadTitles(list.state, remember(all) { all.filter { it.title.isEmpty() }.associate { it.video to it.video } })
     list.editing?.let { return Edited(list, it, colours, top, end) }
     val order by remember(list) { mine.order(list.id) }.collectAsState(null)
     val orders = if (shelf == null) ListOrder.entries else ListOrder.entries - ListOrder.Mine
     val there = remember(all) { all.filterNot { it.gone } }
     val shown = list.shownStored.orEmpty()
+    val titles = LocalTitles.current
     Entries(
         list,
         shown,
@@ -240,7 +242,7 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
             Head(
                 name,
                 1,
-                facts(there.size, there.sumOf { it.seconds }),
+                facts(there.size, there.length(Kept::length)),
                 colours,
                 {
                     // Its touch area is taller than the line.
@@ -268,7 +270,7 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
         fun back() = mine.write { mark(list.id, listOf(video.video), false) }
         val swipes = swipesOf(video.video, shelf == Shelf.Saved) { video }
         val sides = if (video.gone && shelf == null) Swipes(swipes.right, listOf(SwipeAction(R.string.bring_back, { R.drawable.ic_undo }, ::back))) else swipes
-        SmallVideo(video.result(), video.channel, list.selection, colours, sides, video.gone) {
+        SmallVideo(titles.shown(video), video.channel, list.selection, colours, sides, video.gone) {
             if (video.gone && shelf == null) back() else play(shown.dropWhile { it !== video }.filter { it === video || !it.gone })
         }
     }
@@ -306,7 +308,7 @@ private fun Edited(list: OpenList, editing: Editing, colours: Colours, top: Dp, 
         end,
         {
             val there = editing.videos.filterNot { it.gone }
-            Head("", 1, facts(there.size, there.sumOf { it.seconds }), colours)
+            Head("", 1, facts(there.size, there.length(Kept::length)), colours)
         },
         { Floated(list.state, null, 1, colours, top, field = { NameField(editing.name, colours) }) { } },
         { if (editing.videos.isEmpty()) Empty(R.drawable.ic_new, R.string.no_videos, colours, it) },
@@ -319,7 +321,7 @@ private fun Edited(list: OpenList, editing: Editing, colours: Colours, top: Dp, 
                 }
             }
         }
-        MovableVideo(video.video, video.result(), video.gone, carry, colours, step, ahead = true) { gone ->
+        MovableVideo(video.video, LocalTitles.current.shown(video), video.gone, carry, colours, step, ahead = true) { gone ->
             editing.mark(video.video, gone)
             mine.write { mark(list.id, listOf(video.video), gone) }
         }

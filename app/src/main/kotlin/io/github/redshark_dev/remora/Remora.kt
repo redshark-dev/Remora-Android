@@ -33,6 +33,7 @@ class Remora : Application(), SingletonImageLoader.Factory {
     val backup by lazy { Backup(this) }
     val shorts by lazy { Shorts(settings) { storage.shorts().all() } }
     val lists by lazy { MyLists(shorts) { storage.library() } }
+    val titles by lazy { Titles(this) }
     val watched by lazy { Watched { storage } }
     val searches by lazy { Searches(settings) { storage.searches() } }
     val playback by lazy { Playback(this) }

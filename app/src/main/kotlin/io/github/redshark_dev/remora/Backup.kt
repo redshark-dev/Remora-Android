@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.time.ZoneId
 import java.util.concurrent.Callable
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +40,7 @@ class Backup(private val app: Remora) {
     var found by mutableStateOf<Found?>(null)
         private set
 
-    class Found(val stock: Stock, val new: Stock) {
+    class Found(@param:StringRes val title: Int, val stock: Stock, val new: Stock) {
         var parts by mutableStateOf(Part.entries.toSet())
         val held = Part.entries.filter { if (it == Part.Settings) stock.settings != null else stock.count(it) > 0 }
     }
@@ -66,23 +68,49 @@ class Backup(private val app: Remora) {
         }
     }
 
-    fun read(from: Uri) {
+    fun read(from: List<Uri>) {
         if (reading) return
         reading = true
         scope.launch {
             found = attempt(R.string.reading_failed, { read(from) }) {
                 withContext(Dispatchers.IO) {
-                    val file = File(app.cacheDir, "import.db")
-                    try {
-                        (app.contentResolver.openInputStream(from) ?: throw IOException("$from cannot be read")).use { input -> file.outputStream().use { input.copyTo(it) } }
-                        val stock = stockIn(file)
-                        Found(stock, stock.newTo(app.storage.stocks().all()))
-                    } finally {
-                        SQLiteDatabase.deleteDatabase(file)
+                    val zips = from.count { open(it).use(::isZip) }
+                    val (title, stock) = when {
+                        zips == from.size -> R.string.import_from_takeout to takeoutIn(from)
+                        from.size == 1 -> R.string.import_from_remora to backupIn(from.single())
+                        else -> throw Unreadable(R.string.unknown_file)
                     }
+                    Found(title, stock, stock.newTo(app.storage.stocks().all()))
                 }
             }
             reading = false
+        }
+    }
+
+    private fun open(from: Uri) = app.contentResolver.openInputStream(from) ?: throw IOException("$from cannot be read")
+
+    private fun isZip(file: InputStream) = "PK\u0003\u0004".all { file.read() == it.code }
+
+    /** Google splits a large export. */
+    private fun takeoutIn(zips: List<Uri>): Stock {
+        val languages = app.resources.configuration.locales
+        val takeout = Takeout(System.currentTimeMillis(), ZoneId.systemDefault(), List(languages.size(), languages::get))
+        try {
+            zips.forEach { zip -> open(zip).buffered().use(takeout::read) }
+        } catch (_: IllegalArgumentException) {
+            // Names of files that are not in UTF-8, so not from Google.
+            throw Unreadable(R.string.unknown_file)
+        }
+        return takeout.stock() ?: throw Unreadable(R.string.unknown_file)
+    }
+
+    private fun backupIn(from: Uri): Stock {
+        val file = File(app.cacheDir, "import.db")
+        try {
+            open(from).use { input -> file.outputStream().use { input.copyTo(it) } }
+            return stockIn(file)
+        } finally {
+            SQLiteDatabase.deleteDatabase(file)
         }
     }
 

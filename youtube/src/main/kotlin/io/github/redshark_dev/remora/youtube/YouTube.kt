@@ -240,6 +240,8 @@ class YouTube(
 
     fun about(id: String) = aboutIn(post("next", null, ABOUT_FIELDS, WEB) { put("videoId", id) })
 
+    fun facts(id: String) = factsIn(post("player", null, FACTS_FIELDS, WEB) { put("videoId", id) })
+
     /** Those of [about] without the rest of it. */
     fun related(id: String) = relatedIn(json.parseToJsonElement(post("next", null, RELATED_FIELDS, WEB) { put("videoId", id) })).items
 
