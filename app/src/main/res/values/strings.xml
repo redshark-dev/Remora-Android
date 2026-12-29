@@ -166,7 +166,7 @@
     <string name="about_save_backup">Everything but the downloads</string>
     <string name="saving_failed">Saving failed</string>
     <string name="import_file">Import</string>
-    <string name="about_import">From Remora, Google Takeout or NewPipe</string>
+    <string name="about_import">From Remora, Takeout or NewPipe</string>
     <string name="choose">Choose</string>
     <string name="reading_failed">Reading the file failed</string>
     <string name="unknown_file">Remora does not know this file</string>
