@@ -194,7 +194,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private val cache = SimpleCache(File(app.cacheDir, "streams"), LeastRecentlyUsedCacheEvictor(CACHE_BYTES), StandaloneDatabaseProvider(app))
 
-    val player = ExoPlayer.Builder(app)
+    val player = ExoPlayer.Builder(app, Renderers(app))
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .setHandleAudioBecomingNoisy(true)
         .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -770,12 +770,16 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     private fun source(id: String, video: Video) = DashMediaSource.Factory(
-        CacheDataSource.Factory()
-            .setCache(cache)
-            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-            // Every answer names new URLs for the same stream.
-            .setCacheKeyFactory { spec -> id + streamOf(spec.uri.toString()) }
-            .setUpstreamDataSourceFactory { FastestServer(streams, video) },
+        StreamChunks({ FastestServer(streams, video) }) { server ->
+            CacheDataSource.Factory()
+                .setCache(cache)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+                // Every answer names new URLs for the same stream.
+                .setCacheKeyFactory { spec -> id + streamOf(spec.uri.toString()) }
+                .setUpstreamDataSourceFactory { server }
+                .createDataSource()
+        },
+        null,
     ).setLoadErrorHandlingPolicy(StreamErrors)
 
     private fun loadVideoWhileVisible() {
