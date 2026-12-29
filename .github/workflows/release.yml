@@ -34,17 +34,17 @@ jobs:
             -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
-          mv app/build/outputs/apk/release/app-release.apk "remora-$version.apk"
+          mv app/build/outputs/apk/release/app-release.apk "remora-video-$version.apk"
           tools=$ANDROID_HOME/build-tools/37.0.0
-          "$tools/aapt2" dump badging "remora-$version.apk" | grep -F "versionCode='$code' versionName='$version'"
-          certs=$("$tools/apksigner" verify --print-certs "remora-$version.apk")
+          "$tools/aapt2" dump badging "remora-video-$version.apk" | grep -F "versionCode='$code' versionName='$version'"
+          certs=$("$tools/apksigner" verify --print-certs "remora-video-$version.apk")
           echo "$certs"
           ! grep -q "CN=Android Debug" <<< "$certs"
       - name: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum remora-*.apk > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" remora-*.apk SHA256SUMS.txt \
-            --title "Remora ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md --generate-notes \
+          sha256sum remora-video-*.apk > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" remora-video-*.apk SHA256SUMS.txt \
+            --title "Remora Video ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md --generate-notes \
             --prerelease="$([[ $GITHUB_REF_NAME == v0.* ]] && echo true || echo false)"
