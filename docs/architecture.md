@@ -24,7 +24,7 @@ Flow always means the [upstream app](https://github.com/Flow-Tube/Flow).
 
 ## Scope
 
-- What each version brings, and in which order, stands in the milestones on GitHub.
+- What each version brings, its critical path and what can run in parallel stand in the milestones on GitHub. [roadmap.png](roadmap.png) shows the plan as of 29 December 2026; where they differ, GitHub is right.
 - The first version plays videos only: search, player, mini player, background playback, subscriptions, watch history (#46), recommendations on the start page (#49) and settings (#35). Music comes after sync, once the targets are met, with an icon and interface of its own in the same APK (#10): it needs a different interface throughout, but 1 installation, 1 update and the same data are enough.
 - After that comes everything Flow offers (#34). The plan for each feature is signed off in its issue before any code.
 - Shorts show up like other videos in every list and open in a player of their own (#45). A setting hides them everywhere, also in the history, own lists and the queue, and deletes nothing (#35).
