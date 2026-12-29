@@ -50,6 +50,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.selectable
@@ -70,6 +71,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,7 +105,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -154,6 +155,7 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
     val inField = remember { FocusRequester() }
     val home = LocalHome.current
     val watched = LocalWatched.current
+    val searches = LocalSearches.current
     val focus = LocalFocusManager.current
     var typing by remember { mutableStateOf(false) }
     fun submit() {
@@ -162,6 +164,7 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
         focus.clearFocus()
         list.requestScrollToItem(0)
         search.search(query)
+        searches.remember(query)
     }
 
     val startShelf = LocalSettings.current[startPage].shelf
@@ -186,6 +189,7 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
     LaunchedEffect(settings.open) {
         if (settings.open) return@LaunchedEffect
         watched.clear()
+        searches.clear()
         home.forget()
     }
     val empty = search.results.rest == null
@@ -337,31 +341,58 @@ suspend fun PagerState.choose(page: Int, list: LazyGridState) =
 
 @Composable
 private fun Suggestions(search: Search, field: TextFieldState, colours: Colours, edges: PaddingValues, pick: (String) -> Unit) {
-    if (!LocalSettings.current[Switch.SuggestWhileTyping]) return
-    var suggestions by remember { mutableStateOf(emptyList<AnnotatedString>()) }
-    LaunchedEffect(field, colours) {
-        snapshotFlow { field.text.trim().toString() }.collectLatest { typed ->
-            suggestions = search.suggestions(typed).filterNot { it.equals(typed, true) }.map {
-                buildAnnotatedString {
-                    append(it)
-                    val at = it.indexOf(typed, ignoreCase = true)
-                    if (at >= 0) addStyle(SpanStyle(colours.text, fontWeight = FontWeight.SemiBold), at, at + typed.length)
-                }
-            }
+    val searches = LocalSearches.current
+    val settings = LocalSettings.current
+    val list = rememberLazyListState()
+    var mine by remember { mutableStateOf(emptyList<String>()) }
+    var theirs by remember { mutableStateOf(emptyList<String>()) }
+    /** Out of the storage at once. Until the field is left they can be brought back. */
+    var gone by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(searches) { mine = searches.all() }
+    LaunchedEffect(field) {
+        snapshotFlow { field.text.trim().toString() }.collectLatest {
+            list.requestScrollToItem(0)
+            theirs = if (settings[Switch.SuggestWhileTyping]) search.suggestions(it) else emptyList()
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = edges, reverseLayout = true) {
-        items(suggestions) {
-            // Starts where the text in the field does.
-            Box(
-                Modifier.fillMaxWidth().clickable { pick(it.text) }.heightIn(min = 48.dp).padding(start = 48.dp + 16.dp, end = 16.dp + 16.dp),
-                Alignment.CenterStart,
-            ) {
-                BasicText(it, style = bodyType.copy(colours.secondary), overflow = TextOverflow.StartEllipsis, maxLines = 1)
+    ClosesSwipe(list)
+    val typed = field.text.trim().toString()
+    LazyColumn(Modifier.fillMaxSize(), list, edges, reverseLayout = true) {
+        items(offers(typed, mine, theirs)) { offer ->
+            val text = offer.text
+            if (!offer.mine) return@items Suggestion(offer, typed, colours, Modifier.clickable { pick(text) })
+            val removed = text in gone
+            fun mark(away: Boolean) {
+                gone = if (away) gone + text else gone - text
+                searches.keep(mine - gone)
+            }
+            key(text) {
+                Swipeable(
+                    listOf(
+                        if (removed) SwipeAction(R.string.bring_back, { R.drawable.ic_undo }) { mark(false) }
+                        else SwipeAction(R.string.remove, { R.drawable.ic_close }) { mark(true) },
+                    ),
+                    colours,
+                    { if (removed) mark(false) else pick(text) },
+                    named = false,
+                ) { Suggestion(offer, typed, colours, Modifier.graphicsLayer { alpha = if (removed) FADED else 1f }) }
             }
         }
     }
 }
+
+/** Its icon and its text start where those in the field do. */
+@Composable
+private fun Suggestion(offer: Offer, typed: String, colours: Colours, modifier: Modifier) =
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 32.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        if (offer.mine) Icon(R.drawable.ic_history, null, colours.secondary) else Spacer(Modifier.size(20.dp))
+        val text = buildAnnotatedString {
+            append(offer.text)
+            val at = offer.text.indexOf(typed, ignoreCase = true)
+            if (typed.isNotEmpty() && at >= 0) addStyle(SpanStyle(colours.text, fontWeight = FontWeight.SemiBold), at, at + typed.length)
+        }
+        BasicText(text, style = bodyType.copy(if (typed.isEmpty()) colours.text else colours.secondary), overflow = TextOverflow.StartEllipsis, maxLines = 1)
+    }
 
 @Composable
 fun LoadAhead(feed: Feed<*>, list: LazyGridState, ahead: Int = 10, shown: () -> Int = { feed.items.size }) = LaunchedEffect(feed, list) {

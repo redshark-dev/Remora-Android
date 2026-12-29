@@ -111,6 +111,22 @@ class SearchTest {
         assertEquals(R.string.search_failed, assertIs<Feed.Rest.Failed>(search.results.rest).reason)
     }
 
+    @Test
+    fun `the same search again only moves to the front, and the oldest leaves`() {
+        assertEquals(listOf("ÄPFEL", "b"), listOf("b", "Äpfel").led("ÄPFEL"))
+        val full = List(100) { "$it" }
+        assertEquals(listOf("new") + full.dropLast(1), full.led("new"))
+    }
+
+    @Test
+    fun `offers own searches next to the field and none twice`() {
+        val mine = listOf("Lofi", "cats", "lofi jazz", "jazz lofi", "lofi beats", "lofi girl")
+        fun told(typed: String, mine: List<String>, theirs: List<String>) = offers(typed, mine, theirs).map { if (it.mine) "*${it.text}" else it.text }
+        assertEquals(mine.map { "*$it" }, told("", mine, listOf("late")))
+        assertEquals(listOf("*lofi jazz", "*jazz lofi", "*lofi beats", "lofi rain"), told("lofi", mine, listOf("lofi", "LOFI jazz", "lofi rain")))
+        assertEquals(listOf("lofi", "lofi rain"), told("lo", emptyList(), listOf("lofi", "lofi rain")))
+    }
+
     private fun finish() = runBlocking { search.viewModelScope.coroutineContext.job.children.toList().joinAll() }
 
     private fun page(vararg ids: String, next: String? = null) =
