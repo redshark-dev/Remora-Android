@@ -254,13 +254,13 @@ private fun instant(text: String) = try {
 }
 
 /** The only one that old videos have too. */
-private fun picture(video: String) = "https://i.ytimg.com/vi/$video/hqdefault.jpg"
+fun picture(video: String) = "https://i.ytimg.com/vi/$video/hqdefault.jpg"
 
-private fun watched(link: String) = WATCH.matchEntire(link)?.groupValues?.get(1)
+fun watched(link: String) = WATCH.matchEntire(link)?.groupValues?.get(1)
 
-private fun channel(link: String) = link.substringAfter("/channel/", "").takeIf(CHANNEL::matches)
+fun channel(link: String) = link.substringAfter("/channel/", "").takeIf(CHANNEL::matches)
 
-private val JsonElement?.text get() = (this as? JsonPrimitive)?.contentOrNull
+val JsonElement?.text get() = (this as? JsonPrimitive)?.contentOrNull
 
 private fun unescaped(html: String) = ENTITY.replace(html) {
     when (val name = it.groupValues[1]) {

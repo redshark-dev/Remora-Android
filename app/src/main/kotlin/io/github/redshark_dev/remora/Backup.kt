@@ -9,11 +9,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.sqlite.driver.AndroidSQLiteDriver
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.time.ZoneId
 import java.util.concurrent.Callable
+import java.util.zip.ZipInputStream
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -74,12 +76,15 @@ class Backup(private val app: Remora) {
         scope.launch {
             found = attempt(R.string.reading_failed, { read(from) }) {
                 withContext(Dispatchers.IO) {
-                    val zips = from.count { open(it).use(::isZip) }
-                    val (title, stock) = when {
-                        zips == from.size -> R.string.import_from_takeout to takeoutIn(from)
-                        from.size == 1 -> R.string.import_from_remora to backupIn(from.single())
-                        else -> throw Unreadable(R.string.unknown_file)
+                    val (title, stock) = try {
+                        stockOf(from)
+                    } catch (_: IllegalArgumentException) {
+                        // Names in a zip that are not in UTF-8, or broken JSON.
+                        throw Unreadable(R.string.unknown_file)
+                    } catch (_: SQLException) {
+                        throw Unreadable(R.string.unknown_file)
                     }
+                    if (stock == Stock()) throw Unreadable(R.string.unknown_file)
                     Found(title, stock, stock.newTo(app.storage.stocks().all()))
                 }
             }
@@ -89,26 +94,39 @@ class Backup(private val app: Remora) {
 
     private fun open(from: Uri) = app.contentResolver.openInputStream(from) ?: throw IOException("$from cannot be read")
 
-    private fun isZip(file: InputStream) = "PK\u0003\u0004".all { file.read() == it.code }
+    private fun starts(from: Uri, with: String) = open(from).use { file -> with.all { file.read() == it.code } }
+
+    /** With the title of the import page. */
+    private fun stockOf(from: List<Uri>): Pair<Int, Stock> {
+        val single = from.singleOrNull()
+        return when {
+            from.all { starts(it, "PK\u0003\u0004") } -> single?.let(::newPipeIn)?.let { R.string.import_from_newpipe to it } ?: (R.string.import_from_takeout to takeoutIn(from))
+            single == null -> throw Unreadable(R.string.unknown_file)
+            starts(single, "{") -> R.string.import_from_newpipe to open(single).use { subscriptionsIn(it, System.currentTimeMillis()) }
+            else -> R.string.import_from_remora to open(single).use { copied(it, ::stockIn) }
+        }
+    }
+
+    /** Null if it is another zip. The files of NewPipe lie in no folder, so the videos of a Takeout are not read here. */
+    private fun newPipeIn(zip: Uri) = ZipInputStream(open(zip).buffered()).use { files ->
+        generateSequence(files::getNextEntry).takeWhile { '/' !in it.name }.find { it.name == "newpipe.db" }?.let {
+            copied(files) { file -> AndroidSQLiteDriver().open(file.path).use { newPipeIn(it, System.currentTimeMillis()) } }
+        }
+    }
 
     /** Google splits a large export. */
     private fun takeoutIn(zips: List<Uri>): Stock {
         val languages = app.resources.configuration.locales
         val takeout = Takeout(System.currentTimeMillis(), ZoneId.systemDefault(), List(languages.size(), languages::get))
-        try {
-            zips.forEach { zip -> open(zip).buffered().use(takeout::read) }
-        } catch (_: IllegalArgumentException) {
-            // Names of files that are not in UTF-8, so not from Google.
-            throw Unreadable(R.string.unknown_file)
-        }
+        zips.forEach { zip -> open(zip).buffered().use(takeout::read) }
         return takeout.stock() ?: throw Unreadable(R.string.unknown_file)
     }
 
-    private fun backupIn(from: Uri): Stock {
+    private fun copied(database: InputStream, read: (File) -> Stock): Stock {
         val file = File(app.cacheDir, "import.db")
         try {
-            open(from).use { input -> file.outputStream().use { input.copyTo(it) } }
-            return stockIn(file)
+            file.outputStream().use { database.copyTo(it) }
+            return read(file)
         } finally {
             SQLiteDatabase.deleteDatabase(file)
         }
