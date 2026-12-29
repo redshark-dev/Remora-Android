@@ -3,6 +3,7 @@ package io.github.redshark_dev.remora
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -78,8 +79,10 @@ fun BoxScope.Notice(news: WhatsNew, updates: Updates, sunk: MutableFloatState) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val depth = with(density) { ABOVE.toPx() }
-    suspend fun sink(to: Float, speed: Float = 0f) =
+    val moves = remember { MutatorMutex() }
+    suspend fun sink(to: Float, speed: Float = 0f) = moves.mutate {
         animate(sunk.floatValue, to, speed, spring(stiffness = 700f, visibilityThreshold = 0.005f)) { value, _ -> sunk.floatValue = value.coerceIn(0f, 1f) }
+    }
     fun leave(speed: Float = 0f) = scope.launch {
         sink(1f, speed)
         updates.dismiss()
@@ -97,6 +100,7 @@ fun BoxScope.Notice(news: WhatsNew, updates: Updates, sunk: MutableFloatState) {
             .draggable(
                 rememberDraggableState { sunk.floatValue = (sunk.floatValue + it / depth).coerceIn(0f, 1f) },
                 Orientation.Vertical,
+                onDragStarted = { moves.mutate {} },
                 onDragStopped = { if (flips(sunk.floatValue, it / density.density)) leave(it / depth) else sink(0f, it / depth) },
             )
             .semantics { dismiss { leave(); true } }
