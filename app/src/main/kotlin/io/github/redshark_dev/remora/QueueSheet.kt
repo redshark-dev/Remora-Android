@@ -1,6 +1,9 @@
 package io.github.redshark_dev.remora
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,24 +44,41 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Says how many videos wait. Pulling it up brings the queue along. */
+/** Says how many [comments] there are and how many videos wait. Pulling a half up brings its sheet along. */
 @Composable
-fun QueueButton(waiting: Int, sheet: Sheet, modifier: Modifier) = Box(
+fun SheetButton(comments: OpenComments?, commentSheet: Sheet, waiting: Int, queueSheet: Sheet, modifier: Modifier) =
+    Row(modifier.height(BAR).floats().ground { dark.fill }.animateContentSize(), verticalAlignment = Alignment.CenterVertically) {
+        if (comments != null) {
+            Half(R.drawable.ic_comments, R.string.comments, commentSheet, Modifier.weight(1f, fill = false)) {
+                BasicText(comments.count, style = bodyType.copy(dark.secondary), maxLines = 1)
+            }
+            Divider { hairline }
+        }
+        Half(R.drawable.ic_lists, R.string.queue, queueSheet, Modifier) {
+            if (waiting > 0) Box(
+                Modifier.height(20.dp).widthIn(min = 20.dp).background(dark.text, CircleShape).padding(horizontal = 4.dp),
+                Alignment.Center,
+            ) { BasicText("%,d".format(waiting), style = labelType.copy(dark.background), maxLines = 1) }
+        }
+    }
+
+@Composable
+private fun Half(@DrawableRes icon: Int, @StringRes label: Int, sheet: Sheet, modifier: Modifier, count: @Composable () -> Unit) = Row(
     modifier
         .clickable(role = Role.Button) { sheet.show() }
-        .draggable(rememberDraggableState { sheet.drag(it) }, Orientation.Vertical, onDragStarted = { sheet.grab() }, onDragStopped = { sheet.release(it) }),
+        .draggable(rememberDraggableState { sheet.drag(it) }, Orientation.Vertical, onDragStarted = { sheet.grab() }, onDragStopped = { sheet.release(it) })
+        .fillMaxHeight()
+        .padding(horizontal = 16.dp),
+    Arrangement.spacedBy(8.dp),
+    Alignment.CenterVertically,
 ) {
-    Row(Modifier.height(BAR).floats().ground { dark.fill }.padding(start = 16.dp, end = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Icon(R.drawable.ic_lists, null, dark.text)
-        BasicText(stringResource(R.string.queue), style = bodyType.copy(dark.text, fontWeight = titleType.fontWeight), maxLines = 1)
-    }
-    if (waiting > 0) Box(
-        Modifier.align(Alignment.TopEnd).height(20.dp).widthIn(min = 20.dp).background(dark.text, CircleShape).padding(horizontal = 4.dp),
-        Alignment.Center,
-    ) { BasicText("%,d".format(waiting), style = labelType.copy(dark.background), maxLines = 1) }
+    Icon(icon, null, dark.text)
+    BasicText(stringResource(label), Modifier.weight(1f, fill = false), bodyType.copy(dark.text, fontWeight = titleType.fontWeight), overflow = TextOverflow.Ellipsis, maxLines = 1)
+    count()
 }
 
 @Composable

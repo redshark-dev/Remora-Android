@@ -92,6 +92,7 @@
     <string name="after_an_hour">After 1 h</string>
     <string name="at_every_opening">At every opening</string>
     <string name="show_dislikes">Show dislikes</string>
+    <string name="show_comments">Show comments</string>
     <string name="suggest_while_typing">Suggestions while typing</string>
     <string name="playing">Playing</string>
     <string name="about_playing">Start, small window, gestures</string>
@@ -277,6 +278,16 @@
     <string name="last">Last</string>
     <string name="shuffle">Shuffle</string>
     <string name="add">More ways to play</string>
+    <string name="comments">Comments</string>
+    <string name="top">Top</string>
+    <string name="newest">Newest</string>
+    <string name="no_comments">No comments</string>
+    <string name="pinned">Pinned</string>
+    <string name="loved">Loved by the channel</string>
+    <string name="copy">Copy</string>
+    <string name="one_reply">1 reply</string>
+    <string name="replies">%s replies</string>
+    <string name="more_replies">%d more</string>
     <string name="queue">Queue</string>
     <string name="queue_empty">Nothing comes next</string>
     <string name="earlier" tools:ignore="PluralsCandidate">%,d earlier</string>

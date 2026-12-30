@@ -92,6 +92,9 @@ class Playback(private val app: Remora) : Player.Listener {
     var about by mutableStateOf<About?>(null)
         private set
 
+    private val opened by derivedStateOf { about?.comments?.let { OpenComments(youtube, it, scope) } }
+    val comments get() = if (app.settings[Switch.ShowComments]) opened else null
+
     /** What the list told that the video was opened from. */
     var views by mutableStateOf<String?>(null)
         private set
