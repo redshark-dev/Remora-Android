@@ -46,7 +46,10 @@ class DownloadService : JobService() {
         if (work?.isActive != true) work({
             if (downloads.loading.value != null) awake.acquire(AWAKE_MS)
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
-        }, ::stopSelf)
+        }) {
+            awake.release()
+            stopSelf()
+        }
         return START_STICKY
     }
 
