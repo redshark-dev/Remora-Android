@@ -77,7 +77,7 @@ class DownloadService : JobService() {
             .setSmallIcon(R.drawable.ic_download)
             .setContentTitle(video?.title ?: getString(R.string.downloads))
             .setContentText(text)
-            .setProgress(1_000, if (size > 0) ((downloads.loaded[id] ?: 0) * 1_000 / size).toInt() else 0, id != null && size == 0L)
+            .setProgress(if (text == null) 1_000 else 0, if (size > 0) ((downloads.loaded[id] ?: 0) * 1_000 / size).toInt() else 0, id != null && size == 0L)
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
