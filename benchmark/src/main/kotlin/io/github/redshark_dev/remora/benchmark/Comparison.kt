@@ -162,14 +162,30 @@ class Comparison {
     fun remoraRelated() = measure(
         APP,
         FrameTimingMetric(),
-        setup = {
-            device.executeShellCommand("am start -a android.intent.action.VIEW -d $VIDEO -p $packageName")
-            waitForPlayback()
-            SystemClock.sleep(5_000)
-        },
+        setup = { video() },
     ) {
         // Below the video, which would follow the finger.
         finger.flings(top = 0.45, bottom = 0.85)
+    }
+
+    @Test
+    fun remoraDescriptionInLandscape() = measure(
+        APP,
+        FrameTimingMetric(),
+        setup = {
+            video()
+            device.click(device.displayWidth / 2, device.displayHeight / 8)
+            find(By.desc("Fullscreen")).click()
+            // Until the controls are gone.
+            SystemClock.sleep(6_000)
+        },
+    ) {
+        device.click(device.displayWidth / 2, device.displayHeight / 4)
+        find(By.textStartsWith("Big Buck Bunny")).click()
+        find(By.text("Share"))
+        SystemClock.sleep(1_000)
+        device.pressBack()
+        SystemClock.sleep(1_000)
     }
 
     @Test
@@ -263,6 +279,12 @@ private fun MacrobenchmarkScope.search() {
     device.pressEnter()
     find(By.clazz("android.widget.TextView").textStartsWith("Big Buck Bunny"))
     device.waitForIdle()
+}
+
+private fun MacrobenchmarkScope.video() {
+    device.executeShellCommand("am start -a android.intent.action.VIEW -d $VIDEO -p $packageName")
+    waitForPlayback()
+    SystemClock.sleep(5_000)
 }
 
 private fun MacrobenchmarkScope.result() =
