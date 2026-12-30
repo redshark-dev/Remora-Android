@@ -288,7 +288,8 @@ class Playback(private val app: Remora) : Player.Listener {
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .setHandleAudioBecomingNoisy(true)
         .setWakeMode(C.WAKE_MODE_NETWORK)
-        .setLoadControl(DefaultLoadControl.Builder().setBackBuffer(BACK_BUFFER_MS, true).build())
+        // Media3 takes a manifest without an address for a local file and would load only once 1 s is left.
+        .setLoadControl(DefaultLoadControl.Builder().setBackBuffer(BACK_BUFFER_MS, true).setBufferDurationsMsForLocalPlayback(LEAST_BUFFER_MS, 50_000, 1_000, 1_000).build())
         // While a finger drags, key frames are enough and arrive several times faster.
         .setScrubbingModeParameters(ScrubbingModeParameters.Builder().setFractionalSeekTolerance(1.0, 1.0).build())
         .build()
@@ -1140,6 +1141,7 @@ class Playback(private val app: Remora) : Player.Listener {
         const val CONNECT_TIMEOUT_MS = 3_000
         const val ADDRESS_TIMEOUT_MS = 3_000L
         const val BACK_BUFFER_MS = 30_000
+        const val LEAST_BUFFER_MS = 15_000
         const val REST_MS = 300L
         const val PREPARE_MS = 20_000
         const val FOLLOW_MS = 5_000

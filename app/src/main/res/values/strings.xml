@@ -94,7 +94,7 @@
     <string name="show_dislikes">Show dislikes</string>
     <string name="suggest_while_typing">Suggestions while typing</string>
     <string name="playing">Playing</string>
-    <string name="about_playing">Start, small window, gestures</string>
+    <string name="about_playing">Start, quality, gestures</string>
     <string name="go_on">Continue where I stopped</string>
     <string name="offer_other">Offer the other way</string>
     <string name="autoplay">Autoplay</string>
@@ -123,7 +123,7 @@
     <string name="up_to_240p">Up to 240p</string>
     <string name="up_to_144p">Up to 144p</string>
     <string name="codec">Codec</string>
-    <string name="about_codec">Auto takes over where the phone or the video lacks it</string>
+    <string name="about_codec">Auto where it is missing</string>
     <string name="h264">H.264</string>
     <string name="vp9">VP9</string>
     <string name="av1" tools:ignore="Typos">AV1</string>
