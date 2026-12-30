@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.http.HttpEngine
 import android.os.Build
 import android.os.Process
+import android.os.SystemClock
 import android.os.ext.SdkExtensions
 import androidx.core.content.edit
 import androidx.room.Room
@@ -19,6 +20,7 @@ import coil3.request.allowHardware
 import coil3.size.pxOrElse
 import io.github.redshark_dev.remora.youtube.Memory
 import io.github.redshark_dev.remora.youtube.YouTube
+import java.io.File
 import java.net.URL
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
@@ -35,6 +37,7 @@ class Remora : Application(), SingletonImageLoader.Factory {
         first = !getDatabasePath("remora.db").exists()
         openStorage("remora.db")
     }
+    val crashes by lazy { Crashes(File(filesDir, "crash")) }
     val backup by lazy { Backup(this) }
     val shorts by lazy { Shorts(settings) { storage.shorts().all() } }
     val lists by lazy { MyLists(shorts) { storage.library() } }
@@ -53,6 +56,22 @@ class Remora : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        val android = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            try {
+                val cause = error.root()
+                val report = Report(BuildConfig.VERSION_NAME, Build.VERSION.RELEASE, Build.MODEL, Steps.words(), cause.told(), cause.places())
+                crashes.keep(report, starting = SystemClock.uptimeMillis() - Process.getStartUptimeMillis() < START_MS)
+            } catch (_: Throwable) {
+                // Android still has to end the app.
+            }
+            android?.uncaughtException(thread, error)
+        }
+        Steps.add(Step.AppStarted)
+        if (!crashes.atStart()) load()
+    }
+
+    fun load() {
         thread { http }
         settings.load()
         shorts.load()
@@ -87,6 +106,9 @@ private class KeptVisitor(app: Application) : Memory {
         get() = file.getString("id", null)
         set(value) = file.edit { putString("id", value) }
 }
+
+/** Whoever has less time cannot reach the notice about the crash. */
+private const val START_MS = 10_000
 
 /** In pixels. A buffer of the GPU for each picture costs more than such a small one is worth. */
 private const val SMALL = 200

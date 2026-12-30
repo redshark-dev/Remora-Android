@@ -96,18 +96,22 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     }
 
     fun open(channel: SubscribedChannel) {
+        Steps.add(Step.ChannelOpened)
         this.channel = OpenChannel(youtube, posts, shorts, viewModelScope, channel.channel, channel.name, channel.picture)
     }
 
     fun open(owner: Owner) {
+        Steps.add(Step.ChannelOpened)
         channel = OpenChannel(youtube, posts, shorts, viewModelScope, owner.id, owner.name, owner.picture)
     }
 
     fun open(list: String) {
+        Steps.add(Step.ListOpened)
         openList = OpenList(list)
     }
 
     fun open(playlist: KeptPlaylist) {
+        Steps.add(Step.ListOpened)
         openList = openPlaylist(youtube, shorts, viewModelScope, playlist)
     }
 

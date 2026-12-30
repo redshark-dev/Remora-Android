@@ -304,6 +304,7 @@ class Backup(private val app: Remora) {
     }
 
     fun take(found: Found) {
+        Steps.add(Step.FileImported)
         forget()
         val wanted = found.stock.only(found.parts)
         scope.launch {

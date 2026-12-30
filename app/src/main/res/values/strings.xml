@@ -222,6 +222,17 @@
     <string name="install_failed">Installing failed</string>
     <string name="whats_new">What is new</string>
     <string name="fixed">Fixed</string>
+    <string name="crashed">Remora crashed</string>
+    <string name="about_crashed">A report helps to fix it</string>
+    <string name="look_at">Look</string>
+    <string name="all_shared">You see here all that is shared. Videos, channels and searches are not in it.</string>
+    <string name="remora">Remora</string>
+    <string name="android">Android</string>
+    <string name="phone">Phone</string>
+    <string name="before_crash">Before it</string>
+    <string name="error">Error</string>
+    <string name="last_crash">Last crash</string>
+    <string name="about_last_crash">Look at the report and share it</string>
     <string name="source_code">Source code</string>
     <string name="licences">Licences</string>
     <plurals name="channels">

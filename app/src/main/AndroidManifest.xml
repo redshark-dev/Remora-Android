@@ -40,6 +40,10 @@
                 <data android:host="youtu.be" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".CrashActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <service
             android:name=".PlaybackService"
             android:exported="false"
