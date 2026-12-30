@@ -64,6 +64,29 @@ class PlayerResponseTest {
     }
 
     @Test
+    fun `a copy holds one picture and one sound, in the quality or the next lower one`() {
+        fun picture(itag: Int, codec: String, label: String, size: Int) =
+            """{"itag":$itag,"mimeType":"video/mp4; codecs=\"$codec\"","width":1280,"height":536,"fps":30,"qualityLabel":"$label",${stream(itag, size)}}"""
+        val answer = response(
+            picture(248, "vp9", "1080p", 9),
+            picture(398, "av01.0.05M.08", "720p", 5),
+            picture(302, "vp9", "720p60", 7),
+            picture(136, "avc1.4D401F", "720p", 8),
+            picture(244, "vp9", "480p", 4),
+            """{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"","audioSampleRate":"48000",${stream(251, 2)}}""",
+            """{"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"",${stream(140, 3)}}""",
+        )
+        fun copy(quality: Int) = videoIn(answer).copy(quality, ABOUT)
+        assertEquals(listOf(1080, 720, 480, 480), listOf(2160, 720, 719, 144).map { copy(it).quality })
+
+        val copy = Copy.read(copy(720).written())
+        assertEquals(mapOf("picture" to Copy.Stream("itag=302 lmt=1 xtags=null", 7), "sound" to Copy.Stream("itag=251 lmt=1 xtags=null", 2)), copy.files)
+        assertEquals(listOf("Intro"), copy.about.chapters.map { it.title })
+        val mpd = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(YouTube().video(copy).dash.byteInputStream())
+        assertEquals(listOf("302" to "picture", "251" to "sound"), mpd.elements("Representation").map { it.getAttribute("id") to it.elements("BaseURL").single().textContent })
+    }
+
+    @Test
     fun `finds the picture of a moment on the sharpest sheets`() {
         val base = "https://i.ytimg.com/sb/id/storyboard3_L\$L/\$N.jpg?sqp=x"
         val board = storyboardIn("$base|48#27#100#10#10#0#default#a|160#90#128#5#5#5000#M\$M#b")!!
@@ -127,7 +150,11 @@ class PlayerResponseTest {
         return List(nodes.length) { nodes.item(it) as Element }
     }
 
+    private fun stream(itag: Int, size: Int) = """"bitrate":1000,"initRange":{"start":"0","end":"228"},"indexRange":{"start":"229","end":"1334"},
+        "url":"https://rr2---sn-a.googlevideo.com/videoplayback?itag=$itag&lmt=1&clen=$size&mn=sn-a%2Csn-b&fvip=5""""
+
     private companion object {
+        val ABOUT = About(null, null, null, null, null, listOf(Passage("Hello", second = 3)), listOf(Chapter(0, "Intro")))
         const val STREAM = """"bitrate":1000,"initRange":{"start":"0","end":"228"},"indexRange":{"start":"229","end":"1334"},
             "url":"https://rr2---sn-a.googlevideo.com/videoplayback?mn=sn-a%2Csn-b&fvip=5""""
         const val HDR = """"colorInfo":{"transferCharacteristics":"COLOR_TRANSFER_CHARACTERISTICS_SMPTEST2084"}"""

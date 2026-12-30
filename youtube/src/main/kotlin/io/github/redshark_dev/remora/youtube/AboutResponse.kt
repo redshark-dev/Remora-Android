@@ -3,6 +3,7 @@ package io.github.redshark_dev.remora.youtube
 import java.net.URLDecoder
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -11,6 +12,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /** What YouTube shows around a video but leaves out of the answer that plays it. */
+@Serializable
 data class About(
     val avatar: String?,
     val subscribers: String?,
@@ -19,14 +21,16 @@ data class About(
     val age: String?,
     val description: List<Passage>,
     val chapters: List<Chapter>,
-    val related: Batch<SearchResult>,
+    @Transient val related: Batch<SearchResult> = Batch(emptyList(), null),
     /** The id of what YouTube would play next. It is one of [related]. */
-    val suggested: String?,
+    val suggested: String? = null,
 )
 
+@Serializable
 class Chapter(val second: Int, val title: String)
 
 /** A piece of a description. It leads to a web page, a channel, another video, a second of this one, or nowhere. A [logo] stands for the site it leads to. */
+@Serializable
 class Passage(val text: String, val url: String? = null, val video: String? = null, val second: Int? = null, val channel: String? = null, val logo: String? = null)
 
 private const val ABOUT = "contents.twoColumnWatchNextResults.results.results.contents"

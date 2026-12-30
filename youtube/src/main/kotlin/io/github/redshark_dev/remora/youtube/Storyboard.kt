@@ -1,6 +1,9 @@
 package io.github.redshark_dev.remora.youtube
 
+import kotlinx.serialization.Serializable
+
 /** Small pictures of the whole video, several on each sheet. */
+@Serializable
 class Storyboard(
     val width: Int,
     val height: Int,

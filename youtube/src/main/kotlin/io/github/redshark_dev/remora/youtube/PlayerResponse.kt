@@ -36,13 +36,18 @@ internal fun videoIn(response: String, id: String, visitor: String, youtube: You
     val storyboard = player.storyboards?.playerStoryboardSpecRenderer?.spec?.let(::storyboardIn)
     val picture = formats.find { it.width != null }
     val captions = player.captions?.playerCaptionsTracklistRenderer
-    return Video(details.title, details.author, details.channelId, details.lengthSeconds, short(picture?.width, picture?.height, details.lengthSeconds), thumbnail, storyboard, captions?.tracks.orEmpty(), captions?.language, dash(formats, details.lengthSeconds), visitor, servers, formats.map { it.url!! }, youtube, id)
+    return Video(details.title, details.author, details.channelId, details.lengthSeconds, short(picture?.width, picture?.height, details.lengthSeconds), thumbnail, storyboard, captions?.tracks.orEmpty(), captions?.language, dash(formats, details.lengthSeconds) { format ->
+        servers(format.url!!).withIndex().joinToString("") { (i, host) ->
+            val url = format.url.on(host).replace("&", "&amp;")
+            """<BaseURL serviceLocation="$host" dvb:priority="${i + 1}">$url</BaseURL>"""
+        }
+    }, visitor, servers, formats, youtube, id)
 }
 
 /** YouTube marks none in its answer. */
 internal fun short(width: Int?, height: Int?, seconds: Long) = width != null && height != null && width <= height && seconds in 1..180
 
-private fun dash(formats: List<Format>, seconds: Long) = buildString {
+internal fun dash(formats: List<Format>, seconds: Long, addresses: (Format) -> String) = buildString {
     append("""<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:dvb="urn:dvb:dash:dash-extensions:2014-1" """)
     append("""type="static" mediaPresentationDuration="PT${seconds}S" minBufferTime="PT1S"><Period>""")
     formats.groupBy { it.mimeType.substringBefore('.') }.values.forEach { set ->
@@ -52,10 +57,7 @@ private fun dash(formats: List<Format>, seconds: Long) = buildString {
             format.width?.let { append(""" width="$it" height="${format.height}" frameRate="${format.fps}"""") }
             format.audioSampleRate?.let { append(""" audioSamplingRate="$it"""") }
             append('>')
-            servers(format.url!!).forEachIndexed { i, host ->
-                val url = format.url.on(host).replace("&", "&amp;")
-                append("""<BaseURL serviceLocation="$host" dvb:priority="${i + 1}">$url</BaseURL>""")
-            }
+            append(addresses(format))
             append("""<SegmentBase indexRange="${format.indexRange}"><Initialization range="${format.initRange}"/></SegmentBase>""")
             append("</Representation>")
         }
@@ -128,7 +130,7 @@ private class PlayerResponse(
 }
 
 @Serializable
-private class Format(
+internal class Format(
     val itag: Int,
     val mimeType: String,
     val bitrate: Int,
@@ -138,12 +140,18 @@ private class Format(
     val width: Int? = null,
     val height: Int? = null,
     val fps: Int? = null,
+    val qualityLabel: String? = null,
     val audioSampleRate: Int? = null,
     val audioTrack: AudioTrack? = null,
     val isDrc: Boolean = false,
     val colorInfo: Color? = null,
 ) {
     val codecs get() = mimeType.substringAfter("codecs=\"").substringBefore('"')
+    val codec get() = codecs.substringBefore('.').replace("vp09", "vp9")
+
+    /** What YouTube calls it, which for a wide video is more than its height. */
+    val quality get() = qualityLabel?.takeWhile(Char::isDigit)?.toIntOrNull() ?: minOf(width ?: 0, height ?: 0)
+    val size get() = queryOf(url!!)["clen"]?.toLongOrNull()
     val isHdr get() = colorInfo?.transferCharacteristics in HDR
 
     @Serializable
