@@ -245,7 +245,7 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
             Head(
                 name,
                 1,
-                facts(there.size, there.length(Kept::length)) + listOfNotNull(bytes(there.size(rows)).takeIf { downloads != null }),
+                facts(there.size, there.length(Kept::length)) + listOfNotNull(there.size(rows).takeIf { it > 0 }?.let(::bytes).takeIf { downloads != null }),
                 colours,
                 {
                     // Its touch area is taller than the line.

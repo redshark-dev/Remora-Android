@@ -181,7 +181,7 @@ private fun DownloadsCard(content: Content?, size: Long, low: Boolean, colours: 
             Icon(R.drawable.ic_download, null, text)
             val numbers = @Composable {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for (fact in listOf(pluralStringResource(R.plurals.count, count, count), bytes(size))) BasicText(fact, style = metaType.copy(text), overflow = TextOverflow.Ellipsis, maxLines = 1)
+                    for (fact in listOfNotNull(pluralStringResource(R.plurals.count, count, count), bytes(size).takeIf { size > 0 })) BasicText(fact, style = metaType.copy(text), overflow = TextOverflow.Ellipsis, maxLines = 1)
                 }
             }
             Column(Modifier.weight(1f)) {
