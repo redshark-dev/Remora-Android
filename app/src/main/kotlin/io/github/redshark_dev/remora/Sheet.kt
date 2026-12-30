@@ -93,6 +93,8 @@ class Sheet(private val scope: CoroutineScope, opened: Boolean = false, private 
 
     fun show(page: Page = this.page, beside: Boolean = false) {
         this.page = page
+        // One that is open below fullscreen comes in anew.
+        if (this.beside != beside) hidden = 1f
         this.beside = beside
         settle(0f)
     }

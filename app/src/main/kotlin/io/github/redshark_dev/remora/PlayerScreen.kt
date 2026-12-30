@@ -217,7 +217,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         BackHandler(!playback.mini) { mini.settle(true) }
         BackHandler(fullscreen.on, fullscreen::toggle)
         BackHandler(related.active && !playback.mini && !fullscreen.on, related::end)
-        BackHandler(sheet.open && (!fullscreen.on || sheet.page != Page.Description), sheet::close)
+        BackHandler(sheet.open && (!fullscreen.on || sheet.beside || sheet.page != Page.Description), sheet::close)
         BackHandler(channelSheet.open && !fullscreen.on, channelSheet::close)
         BackHandler(queueSheet.open, queueSheet::close)
     }
@@ -241,7 +241,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     LaunchedEffect(sheet, fullscreen.moving) {
         if (!fullscreen.moving) return@LaunchedEffect
         queueSheet.close()
-        if (sheet.page != Page.Description) sheet.close()
+        if (sheet.beside || sheet.page != Page.Description) sheet.close()
     }
     LaunchedEffect(playback.id) { fullscreen.bars.snapTo(0f) }
     LaunchedEffect(playback.id, playing, playback.mini) { if (playing && !playback.mini) fullscreen.watchBars() }
@@ -274,7 +274,11 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             val fitted = fit(room, ratio)
             Rect(Offset(fitted.left, top), fitted.size)
         }
-        val panelWidth = with(density) { minOf((if (queueSheet.beside && queueSheet.visible) 360.dp else if (sheet.page == Page.Video) 280.dp else 312.dp).toPx(), window.width * 0.45f) } + WindowInsets.displayCutout.getRight(density, LocalLayoutDirection.current)
+        val panelWidth = with(density) { minOf((if (queueSheet.beside && queueSheet.visible) 360.dp else when (sheet.page) {
+            Page.Description -> 300.dp
+            Page.Chapters -> 312.dp
+            Page.Video -> 280.dp
+        }).toPx(), window.width * 0.45f) } + WindowInsets.displayCutout.getRight(density, LocalLayoutDirection.current)
         val panel = { listOf(sheet, queueSheet).maxOf { if (it.beside) 1 - it.hidden else 0f } * panelWidth }
         val colours = systemColours()
         val insets = WindowInsets.safeDrawing
@@ -556,7 +560,12 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                 },
             ) {
                 val beside = fullscreen.on && window.width > window.height
-                PlayerControls(playback, running, loading, ended, controls, fullscreen, mini, { loaded }, { 1 - listOf(sheet, channelSheet, queueSheet).minOf { if (it.beside) 1f else it.hidden }.coerceAtLeast(0f) }, beside, {
+                PlayerControls(playback, running, loading, ended, controls, fullscreen, mini, { loaded }, { 1 - listOf(sheet, channelSheet, queueSheet).minOf { if (it.beside) 1f else it.hidden }.coerceAtLeast(0f) }, beside, if (!beside || sheet.open && sheet.beside && sheet.page == Page.Description) null else {
+                    {
+                        queueSheet.close()
+                        sheet.show(Page.Description, beside = true)
+                    }
+                }, {
                     sheet.close()
                     if (queueSheet.open) queueSheet.close() else queueSheet.show(beside = beside)
                 }, {
@@ -599,8 +608,9 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         val low = lowest.height(height)
         val side = with(density) { Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(panelWidth.toDp()) }
         if (sheet.visible) when {
-            sheet.page == Page.Description -> if (showsBelow) playback.video?.let {
-                Box(standing) { DescriptionSheet(playback, it, sheet, openChannel, edge, low) }
+            sheet.page == Page.Description -> playback.video?.let {
+                if (sheet.beside) DescriptionSheet(playback, it, sheet, { id, name -> visit(Owner(id, name, null)) }, 0.dp, side)
+                else if (showsBelow) Box(standing) { DescriptionSheet(playback, it, sheet, openChannel, edge, low) }
             }
             sheet.page == Page.Video -> if (sheet.beside) VideoSheet(playback, sheet, 0.dp, side) else Box(standing) { VideoSheet(playback, sheet, edge, lowest.heightIn(max = height)) }
             sheet.beside -> ChapterSheet(playback, sheet, 0.dp, side)
@@ -618,7 +628,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         }
         if (asked == null || playback.mini) return@BoxWithConstraints
         if (showsBelow) Box(standing) { SaveTo(lists, asked, onSheet, edge, sheet.visible || channelSheet.visible || queueSheet.visible, low) }
-        else if (queueSheet.beside) SaveTo(lists, asked, onSheet, 0.dp, true, side)
+        else if (listOf(sheet, queueSheet).any { it.visible && it.beside }) SaveTo(lists, asked, onSheet, 0.dp, true, side)
         else if (queueSheet.visible) SaveTo(lists, asked, onSheet, edge, true, low)
     }
 }
