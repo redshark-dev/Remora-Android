@@ -36,19 +36,19 @@ internal fun videoIn(response: String, id: String, visitor: String, youtube: You
     val storyboard = player.storyboards?.playerStoryboardSpecRenderer?.spec?.let(::storyboardIn)
     val picture = formats.find { it.width != null }
     val captions = player.captions?.playerCaptionsTracklistRenderer
-    return Video(details.title, details.author, details.channelId, details.lengthSeconds, short(picture?.width, picture?.height, details.lengthSeconds), thumbnail, storyboard, captions?.tracks.orEmpty(), captions?.language, dash(formats, details.lengthSeconds), visitor, servers, formats.map { it.url!! }, youtube, id)
+    return Video(details.title, details.author, details.channelId, details.lengthSeconds, short(picture?.width, picture?.height, details.lengthSeconds), thumbnail, storyboard, captions?.tracks.orEmpty(), captions?.language, dash(id, formats, details.lengthSeconds), formats.associate { it.nameIn(id) to (it.averageBitrate ?: it.bitrate) }, visitor, servers, formats.map { it.url!! }, youtube, id)
 }
 
 /** YouTube marks none in its answer. */
 internal fun short(width: Int?, height: Int?, seconds: Long) = width != null && height != null && width <= height && seconds in 1..180
 
-private fun dash(formats: List<Format>, seconds: Long) = buildString {
+private fun dash(id: String, formats: List<Format>, seconds: Long) = buildString {
     append("""<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:dvb="urn:dvb:dash:dash-extensions:2014-1" """)
     append("""type="static" mediaPresentationDuration="PT${seconds}S" minBufferTime="PT1S"><Period>""")
     formats.groupBy { it.mimeType.substringBefore('.') }.values.forEach { set ->
         append("""<AdaptationSet mimeType="${set[0].mimeType.substringBefore(';')}">""")
         set.forEach { format ->
-            append("""<Representation id="${format.itag}" codecs="${format.codecs}" bandwidth="${format.bitrate}"""")
+            append("""<Representation id="${format.nameIn(id)}" codecs="${format.codecs}" bandwidth="${format.bitrate}"""")
             format.width?.let { append(""" width="$it" height="${format.height}" frameRate="${format.fps}"""") }
             format.audioSampleRate?.let { append(""" audioSamplingRate="$it"""") }
             append('>')
@@ -132,18 +132,24 @@ private class Format(
     val itag: Int,
     val mimeType: String,
     val bitrate: Int,
+    val averageBitrate: Int? = null,
     val url: String? = null,
     val initRange: Range? = null,
     val indexRange: Range? = null,
     val width: Int? = null,
     val height: Int? = null,
     val fps: Int? = null,
+    val qualityLabel: String? = null,
     val audioSampleRate: Int? = null,
     val audioTrack: AudioTrack? = null,
     val isDrc: Boolean = false,
     val colorInfo: Color? = null,
 ) {
     val codecs get() = mimeType.substringAfter("codecs=\"").substringBefore('"')
+
+    /** The player knows a stream by nothing else. YouTube names the quality, because the height of a wide video says less. */
+    fun nameIn(video: String) = listOfNotNull(video, itag, qualityLabel?.substringBefore('p')).joinToString(" ")
+
     val isHdr get() = colorInfo?.transferCharacteristics in HDR
 
     @Serializable
