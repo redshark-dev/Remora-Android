@@ -247,6 +247,9 @@ class YouTube(
 
     fun moreRelated(token: String) = moreRelatedIn(post("next", null, MORE_RELATED_FIELDS, WEB) { put("continuation", token) })
 
+    /** Those of a video, or the replies to one of them. */
+    fun comments(token: String) = commentsIn(post("next", null, COMMENTS_FIELDS, WEB) { put("continuation", token) })
+
     /** YouTube keeps this number to itself, so Return YouTube Dislike estimates it. */
     fun dislikes(id: String) = dislikesIn(answer("https://returnyoutubedislikeapi.com/votes?videoId=$id"))
 
