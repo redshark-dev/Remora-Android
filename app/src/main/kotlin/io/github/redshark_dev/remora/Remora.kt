@@ -27,9 +27,11 @@ import kotlin.concurrent.thread
 import kotlinx.coroutines.asCoroutineDispatcher
 
 class Remora : Application(), SingletonImageLoader.Factory {
-    val http by lazy {
-        if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7) HttpEngine.Builder(this).setEnableBrotli(true).build() else null
-    }
+    @SuppressLint("NewApi")
+    private val engine = lazy { HttpEngine.Builder(this).setEnableBrotli(true).build() }
+
+    /** Asks before it reads [engine]: where the class is missing, a null in there crashes, too. */
+    val http get() = if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7) engine.value else null
     val youtube by lazy { YouTube(country = settings::country, memory = KeptVisitor(this), connect = ::connect) }
     /** Whether the app never ran before. Known once [storage] is. */
     private var first = false
