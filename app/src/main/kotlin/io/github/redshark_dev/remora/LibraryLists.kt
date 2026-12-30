@@ -43,6 +43,8 @@ fun LibraryLists(state: LazyGridState, selection: Selection<VideoList>, colours:
     val own = mine.own.collectAsState().value ?: return
     val playlists = mine.playlists.collectAsState().value ?: return
     val contents = mine.contents.collectAsState().value ?: return
+    val downloads = LocalDownloads.current
+    val size = downloads.wanted.collectAsState().value.orEmpty().size(downloads.rows.collectAsState().value)
     val playback = LocalPlayback.current
     val selecting = selection.active
     fun marked(list: VideoList) = if (selecting && !list.gone) list.id in selection else null
@@ -52,8 +54,13 @@ fun LibraryLists(state: LazyGridState, selection: Selection<VideoList>, colours:
             if (!selecting) {
                 wide("shelves") {
                     val low = LocalWindowInfo.current.containerSize.run { width > height }
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Shelf.entries.forEach { ShelfTile(it, contents[it.name], low, colours, Modifier.weight(1f)) { open(it.name) } }
+                    val card = @Composable { modifier: Modifier -> DownloadsCard(contents[DOWNLOADS], size, low, colours, modifier) { open(DOWNLOADS) } }
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Shelf.entries.forEach { ShelfTile(it, contents[it.name], low, colours, Modifier.weight(1f)) { open(it.name) } }
+                            if (low) card(Modifier.weight(1f))
+                        }
+                        if (!low) card(Modifier)
                     }
                 }
                 wide("heading") {
@@ -161,6 +168,29 @@ private fun ShelfTile(shelf: Shelf, content: Content?, low: Boolean, colours: Co
     }
     if (!low) name(false)
 }
+
+/** On the picture of the latest one. The numbers stand below the name where it is [low]. */
+@Composable
+private fun DownloadsCard(content: Content?, size: Long, low: Boolean, colours: Colours, modifier: Modifier, open: () -> Unit) =
+    Box(modifier.clickable(onClick = open).fillMaxWidth().height(if (low) 64.dp else 76.dp).clip(RoundedCornerShape(12.dp)).ground { colours.fill }, Alignment.Center) {
+        val picture = content?.thumbnail
+        val text = if (picture == null) colours.text else Color.White
+        val count = content?.count ?: 0
+        AsyncImage(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = ColorFilter.tint(Color(0x99000000), BlendMode.SrcAtop))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Icon(R.drawable.ic_download, null, text)
+            val numbers = @Composable {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (fact in listOf(pluralStringResource(R.plurals.count, count, count), bytes(size))) BasicText(fact, style = metaType.copy(text), overflow = TextOverflow.Ellipsis, maxLines = 1)
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                BasicText(stringResource(R.string.downloads), style = buttonType.copy(text), overflow = TextOverflow.Ellipsis, maxLines = 1)
+                if (low) numbers()
+            }
+            if (!low) numbers()
+        }
+    }
 
 val Shelf.label
     get() = when (this) {

@@ -86,7 +86,7 @@ class StorageTest {
 
     @Test
     fun `an update keeps every row of 0_1_0`() {
-        val now = schema(16)
+        val now = schema(17)
         BundledSQLiteDriver().open(":memory:").use { old ->
             val tables = old.create(schema(12))
             for (table in tables) {
@@ -98,12 +98,13 @@ class StorageTest {
             Storage_AutoMigration_13_14_Impl().migrate(old)
             Storage_AutoMigration_14_15_Impl().migrate(old)
             Storage_AutoMigration_15_16_Impl().migrate(old)
+            Storage_AutoMigration_16_17_Impl().migrate(old)
             for (table in tables) {
                 val added = if (table == "kept" || table == "queued") mapOf("channelId" to null) else emptyMap()
                 assertEquals(before.getValue(table) + added, old.rows("SELECT * FROM $table").single(), table)
             }
             BundledSQLiteDriver().open(":memory:").use { new ->
-                assertEquals(new.create(now).associateWith { new.columns(it) }, (tables + "skipped" + "searched" + "word").associateWith { old.columns(it) })
+                assertEquals(new.create(now).associateWith { new.columns(it) }, (tables + "skipped" + "searched" + "word" + "download").associateWith { old.columns(it) })
             }
         }
     }
@@ -118,7 +119,7 @@ class StorageTest {
     @Test
     fun `only a video known by its ID takes the title that has loaded`() {
         BundledSQLiteDriver().open(":memory:").use { storage ->
-            storage.create(schema(16))
+            storage.create(schema(17))
             for ((list, title) in listOf("known" to "Mine", "new" to "")) {
                 storage.execSQL("INSERT INTO kept (video, list, title, channel, seconds, since, position, gone, short) VALUES ('a', '$list', '$title', '', 0, 7, 3, 0, 0)")
             }

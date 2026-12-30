@@ -179,6 +179,7 @@ enum class Swiping(override val label: Int, @param:DrawableRes val icon: Int?) :
     Last(R.string.last, R.drawable.ic_last),
     Saved(R.string.saved, R.drawable.ic_save),
     List(R.string.list, R.drawable.ic_folder),
+    Download(R.string.download, R.drawable.ic_download),
     Watched(R.string.watched, R.drawable.ic_watch),
     Share(R.string.share, R.drawable.ic_share),
     Channel(R.string.channel, R.drawable.ic_people),

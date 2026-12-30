@@ -317,4 +317,10 @@
         <item quantity="one">%,d video</item>
         <item quantity="other">%,d videos</item>
     </plurals>
+    <string name="download">Download</string>
+    <string name="downloads">Downloads</string>
+    <string name="size_in_quality">%1$s in %2$dp</string>
+    <string name="about_size_in_quality">About %1$s in %2$dp</string>
+    <string name="waits_for_wifi">Waits for Wi-Fi</string>
+    <string name="no_space">Less than 500 MB are free</string>
 </resources>

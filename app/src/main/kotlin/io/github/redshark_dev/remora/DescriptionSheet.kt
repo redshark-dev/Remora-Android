@@ -46,6 +46,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -76,7 +78,6 @@ private val descriptionStyle = noteStyle.copy(
     dark.text.copy(alpha = 0.85f),
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.None),
 )
-private val actionStyle = bodyType.copy(dark.text, fontWeight = FontWeight.SemiBold)
 private val linkStyles = TextLinkStyles(SpanStyle(dark.text, fontWeight = FontWeight.SemiBold))
 
 @Composable
@@ -186,16 +187,16 @@ private fun Actions(playback: Playback) = Row {
         )
     }
     Action(R.string.save, Modifier.saves(playback)) { SaveIcon(playback) }
+    val lists = playback.listed?.lists
+    Action(R.string.download, Modifier.semantics { selected = DOWNLOADS in lists.orEmpty() }.clickable(lists != null, role = Role.Button) {
+        playback.listed?.change(lists.orEmpty().let { if (DOWNLOADS in it) it - DOWNLOADS else it + DOWNLOADS })
+    }) { DownloadIcon(playback.id, DOWNLOADS in lists.orEmpty()) }
 }
 
 @Composable
-private fun RowScope.Action(name: Int, modifier: Modifier, icon: @Composable () -> Unit) = Row(
-    modifier.weight(1f).fillMaxHeight(),
-    Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-    Alignment.CenterVertically,
-) {
-    icon()
-    BasicText(stringResource(name), style = actionStyle, maxLines = 1)
+private fun RowScope.Action(name: Int, modifier: Modifier, icon: @Composable () -> Unit) {
+    val label = stringResource(name)
+    Box(modifier.semantics { contentDescription = label }.weight(1f).fillMaxHeight(), Alignment.Center) { icon() }
 }
 
 private const val CHIP = "chip"

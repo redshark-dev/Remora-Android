@@ -17,12 +17,13 @@ import android.view.accessibility.AccessibilityManager
 import androidx.annotation.OptIn
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -36,6 +37,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.HttpDataSource.HttpDataSourceException
 import androidx.media3.datasource.HttpEngineDataSource
 import androidx.media3.datasource.cache.CacheDataSource
@@ -53,6 +55,7 @@ import androidx.media3.exoplayer.source.WrappingMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
 import io.github.redshark_dev.remora.youtube.About
+import io.github.redshark_dev.remora.youtube.Copy
 import io.github.redshark_dev.remora.youtube.Line
 import io.github.redshark_dev.remora.youtube.Owner
 import io.github.redshark_dev.remora.youtube.Refused
@@ -633,17 +636,19 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     private suspend fun streams(id: String): Pair<Video, MediaSource> {
-        val (loaded, manifest) = withContext(Dispatchers.IO) {
-            val loaded = youtube.video(id)
-            loaded to DashManifestParser().parse(Uri.EMPTY, loaded.dash.byteInputStream())
+        val copies = app.downloads.copies
+        val (loaded, manifest, copy) = withContext(Dispatchers.IO) {
+            val copy = copies.whole(id)
+            val loaded = copy?.let(youtube::video) ?: youtube.video(id)
+            Triple(loaded, DashManifestParser().parse(if (copy == null) Uri.EMPTY else copies.file(id, Copy.PICTURE).toUri(), loaded.dash.byteInputStream()), copy)
         }
         val metadata = MediaMetadata.Builder()
             .setTitle(loaded.title)
             .setArtist(loaded.author)
-            .setArtworkUri(loaded.thumbnail?.let(Uri::parse))
+            .setArtworkUri(if (copy == null) loaded.thumbnail?.let(Uri::parse) else copies.file(id, Copies.THUMBNAIL).toUri())
             .build()
         val item = MediaItem.Builder().setMediaId(id).setMediaMetadata(metadata).build()
-        return loaded to source(id, loaded).createMediaSource(manifest, item)
+        return loaded to (if (copy == null) source(id, loaded) else DashMediaSource.Factory(FileDataSource.Factory())).createMediaSource(manifest, item)
     }
 
     private fun show(id: String, loaded: Video) {
@@ -783,6 +788,10 @@ class Playback(private val app: Remora) : Player.Listener {
             prepareNext()
         }
         watch()
+    }
+
+    override fun onIsLoadingChanged(isLoading: Boolean) {
+        app.downloads.yields.value = isLoading
     }
 
     override fun onPlaybackParametersChanged(parameters: PlaybackParameters) {
@@ -952,7 +961,14 @@ class Playback(private val app: Remora) : Player.Listener {
                 known = service(Switch.SponsorBlock) { youtube.parts(id, kinds.keys.toList()) }.orEmpty().mapNotNull { part -> kinds[part.category]?.let { Segment(it, part.from, part.until) } }
             }
             try {
-                val (loaded, first) = withContext(Dispatchers.IO) { youtube.about(id).let { it to app.watched.unopened(it.related) } }
+                val (loaded, first) = withContext(Dispatchers.IO) {
+                    val about = try {
+                        youtube.about(id)
+                    } catch (e: IOException) {
+                        app.downloads.copies.whole(id)?.about ?: throw e
+                    }
+                    about to app.watched.unopened(about.related)
+                }
                 about = loaded
                 related.show(first.items, first.next)
                 snapshotFlow { related.items.isNotEmpty() || related.rest !is Feed.Rest.Loading }.first { it }
@@ -1035,6 +1051,8 @@ class Playback(private val app: Remora) : Player.Listener {
         }
         val unplayable = generateSequence<Throwable>(error) { it.cause }.firstNotNullOfOrNull { it as? Unplayable }
         when {
+            // Its download was deleted meanwhile.
+            error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> load()
             unplayable?.passing == true -> fail(Message(unplayable.message!!))
             isOffline(error.errorCode) -> {
                 offline = true

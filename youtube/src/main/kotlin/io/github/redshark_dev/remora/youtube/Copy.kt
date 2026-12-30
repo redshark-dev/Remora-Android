@@ -40,18 +40,24 @@ class Copy(
 
 /** In [quality] or the next lower one there is. */
 fun Video.copy(quality: Int, about: About): Copy {
+    val files = files(quality) ?: throw Unplayable("YouTube sent no stream this app can download")
+    val names = files.entries.associate { it.value to it.key }
+    return Copy(
+        id, title, author, channel, seconds, short, thumbnail, storyboard, captions, language, about, files.getValue(Copy.PICTURE).quality,
+        dash(files.values.toList(), seconds) { "<BaseURL>${names[it]}</BaseURL>" },
+        files.mapValues { (_, it) -> Copy.Stream(streamOf(it.url!!), it.size!!, it.url) },
+    )
+}
+
+/** How many bytes a [copy] would have, and in which quality. */
+fun Video.sizeOfCopy(quality: Int) = files(quality)?.let { files -> files.values.sumOf { it.size!! } to files.getValue(Copy.PICTURE).quality }
+
+private fun Video.files(quality: Int): Map<String, Format>? {
     val (pictures, sounds) = formats.filter { it.size != null }.partition { it.width != null }
     val picture = pictures.filter { it.quality <= quality }.ifEmpty { pictures.sortedBy(Format::quality).take(1) }
         .maxWithOrNull(compareBy(Format::quality, { PICTURES.indexOf(it.codec) }, Format::bitrate))
     val sound = sounds.maxWithOrNull(compareBy({ it.codec == "opus" }, Format::bitrate))
-    if (picture == null || sound == null) throw Unplayable("YouTube sent no stream this app can download")
-    val files = mapOf(Copy.PICTURE to picture, Copy.SOUND to sound)
-    val names = files.entries.associate { it.value to it.key }
-    return Copy(
-        id, title, author, channel, seconds, short, thumbnail, storyboard, captions, language, about, picture.quality,
-        dash(files.values.toList(), seconds) { "<BaseURL>${names[it]}</BaseURL>" },
-        files.mapValues { (_, it) -> Copy.Stream(streamOf(it.url!!), it.size!!, it.url) },
-    )
+    return if (picture == null || sound == null) null else mapOf(Copy.PICTURE to picture, Copy.SOUND to sound)
 }
 
 /** From the last to the first choice. Not every phone decodes AV1 without effort. */

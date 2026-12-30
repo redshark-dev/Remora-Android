@@ -96,7 +96,7 @@ fun LibraryScreen(first: Int, news: News, history: OpenHistory, colours: Colours
             val actions = when (selection) {
                 videos -> videos.actions { it }
                 whole -> whole.listActions()
-                else -> history.selection.actions(Opening::kept) + remove
+                else -> history.selection.actions { it.kept() } + remove
             }
             Selecting(selection, actions, colours) {
                 Crossfade(history.searching, animationSpec = tween(150)) { searching ->
@@ -142,7 +142,7 @@ fun LibraryScreen(first: Int, news: News, history: OpenHistory, colours: Colours
         LaunchedEffect(list.visible) {
             if (list.visible) return@LaunchedEffect
             it.endEditing(mine)
-            mine.write { forgetGone(it.id) }
+            if (it.id != DOWNLOADS) mine.write { forgetGone(it.id) }
             news.closeList()
         }
         BackHandler(list.open, list::close)
