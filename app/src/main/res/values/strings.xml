@@ -287,7 +287,10 @@
     <string name="copy">Copy</string>
     <string name="one_reply">1 reply</string>
     <string name="replies">%s replies</string>
-    <string name="more_replies">%d more</string>
+    <plurals name="more_replies">
+        <item quantity="one">%d more</item>
+        <item quantity="other">%d more</item>
+    </plurals>
     <string name="queue">Queue</string>
     <string name="queue_empty">Nothing comes next</string>
     <string name="earlier" tools:ignore="PluralsCandidate">%,d earlier</string>

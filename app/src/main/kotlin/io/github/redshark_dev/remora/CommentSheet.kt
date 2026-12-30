@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -217,7 +218,7 @@ private fun More(row: CommentRow.More, look: Look) {
     val left = row.comment.replies?.toIntOrNull()?.minus(row.replies.items.size)?.takeIf { it in 1..REPLIES } ?: REPLIES
     BasicText(
         when (rest) {
-            is Feed.Rest.More -> stringResource(R.string.more_replies, left)
+            is Feed.Rest.More -> pluralStringResource(R.plurals.more_replies, left, left)
             is Feed.Rest.Failed -> stringResource(R.string.try_again)
             else -> stringResource(R.string.loading)
         },
