@@ -46,12 +46,19 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ScrubbingModeParameters
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
+import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylist
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParser
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParserFactory
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.source.ForwardingTimeline
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.WrappingMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
+import androidx.media3.exoplayer.upstream.ParsingLoadable
 import io.github.redshark_dev.remora.youtube.About
 import io.github.redshark_dev.remora.youtube.Line
 import io.github.redshark_dev.remora.youtube.Owner
@@ -62,6 +69,7 @@ import io.github.redshark_dev.remora.youtube.Unplayable
 import io.github.redshark_dev.remora.youtube.Video
 import io.github.redshark_dev.remora.youtube.YouTube
 import io.github.redshark_dev.remora.youtube.streamOf
+import io.github.redshark_dev.remora.youtube.withoutHdrAndDubs
 import java.io.File
 import java.io.IOException
 import java.time.LocalDate
@@ -635,15 +643,15 @@ class Playback(private val app: Remora) : Player.Listener {
     private suspend fun streams(id: String): Pair<Video, MediaSource> {
         val (loaded, manifest) = withContext(Dispatchers.IO) {
             val loaded = youtube.video(id)
-            loaded to DashManifestParser().parse(Uri.EMPTY, loaded.dash.byteInputStream())
+            loaded to if (loaded.overHls) null else DashManifestParser().parse(Uri.EMPTY, loaded.dash.byteInputStream())
         }
         val metadata = MediaMetadata.Builder()
             .setTitle(loaded.title)
             .setArtist(loaded.author)
             .setArtworkUri(loaded.thumbnail?.let(Uri::parse))
             .build()
-        val item = MediaItem.Builder().setMediaId(id).setMediaMetadata(metadata).build()
-        return loaded to source(id, loaded).createMediaSource(manifest, item)
+        val item = MediaItem.Builder().setMediaId(id).setMediaMetadata(metadata).setUri(loaded.hls.takeIf { loaded.overHls }).build()
+        return loaded to if (manifest == null) HlsMediaSource.Factory(streams).setPlaylistParserFactory(Playlists).createMediaSource(item) else source(id, loaded).createMediaSource(manifest, item)
     }
 
     private fun show(id: String, loaded: Video) {
@@ -1033,13 +1041,15 @@ class Playback(private val app: Remora) : Player.Listener {
             this.error = null
             return
         }
-        val unplayable = generateSequence<Throwable>(error) { it.cause }.firstNotNullOfOrNull { it as? Unplayable }
+        val causes = generateSequence<Throwable>(error) { it.cause }
+        val unplayable = causes.firstNotNullOfOrNull { it as? Unplayable }
         when {
             unplayable?.passing == true -> fail(Message(unplayable.message!!))
             isOffline(error.errorCode) -> {
                 offline = true
                 this.error = Message(app.getString(R.string.no_connection))
             }
+            youtube.refusing && video?.hls != null && causes.any { it is Refused } -> load()
             else -> skip(Message(app.getString(R.string.playback_failed)))
         }
     }
@@ -1050,6 +1060,14 @@ class Playback(private val app: Remora) : Player.Listener {
 
         override fun getRetryDelayMsFor(info: LoadErrorInfo) =
             if (info.exception is Refused) C.TIME_UNSET else super.getRetryDelayMsFor(info)
+    }
+
+    private object Playlists : HlsPlaylistParserFactory {
+        override fun createPlaylistParser() = ParsingLoadable.Parser<HlsPlaylist> { uri, input ->
+            HlsPlaylistParser().parse(uri, withoutHdrAndDubs(input.readBytes().decodeToString()).byteInputStream())
+        }
+
+        override fun createPlaylistParser(playlist: HlsMultivariantPlaylist, previous: HlsMediaPlaylist?) = HlsPlaylistParser(playlist, previous)
     }
 
     private companion object {

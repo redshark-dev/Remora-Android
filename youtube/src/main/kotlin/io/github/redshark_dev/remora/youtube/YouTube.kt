@@ -45,6 +45,8 @@ class Video(
     val captions: List<Track>,
     val language: String?,
     val dash: String,
+    val hls: String?,
+    val overHls: Boolean,
     internal val visitor: String,
     private val servers: List<String>,
     private val streams: List<String>,
@@ -61,6 +63,7 @@ class Video(
 
     /** Finds out in advance whether YouTube serves the end, unless its visitor is known to be good. Blocks. */
     fun check() = renewing {
+        if (overHls) return@renewing
         val now = successor ?: this
         if (seconds >= PROOF_S && !youtube.trusts(now.visitor) && !youtube.serves(now)) renew(now)
     }
@@ -173,6 +176,11 @@ class YouTube(
 ) {
     private var visitor: String? = null
 
+    /** YouTube refused the direct streams to several visitors in a row, so videos play over HLS until the app restarts. */
+    @Volatile
+    var refusing = false
+        private set
+
     /** YouTube answers requests without a visitor with a bot check. */
     @Synchronized
     fun visitor() = visitor ?: (memory.visitor ?: visitorIn(post("visitor_id", null))).also { visitor = it }
@@ -230,11 +238,13 @@ class YouTube(
     /** Addresses also grow old or belong to another network, so a good visitor gets new ones before it is given up. */
     internal fun renewed(id: String, refused: Video): Video {
         if (!trusts(refused.visitor)) forget(refused.visitor)
-        repeat(RENEWALS) {
+        for (i in 1..RENEWALS) {
             val next = video(id)
+            if (next.overHls) break
             if (serves(next)) return next
             forget(next.visitor)
         }
+        refusing = true
         throw Refused("YouTube refused $RENEWALS visitors in a row", FORBIDDEN)
     }
 
