@@ -121,11 +121,12 @@ class Video(
      * every server stays reachable as a fallback.
      */
     private fun <T> race(host: String, close: (T) -> Unit, open: (String) -> T): T {
+        if (host !in servers) return open(host)
         val known = fastest.get()
-        if (known != null || host !in servers) {
+        if (known != null) {
             return open(
                 when (host) {
-                    servers.first() -> known ?: host
+                    servers.first() -> known
                     known -> servers.first()
                     else -> host
                 },

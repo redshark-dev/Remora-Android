@@ -169,6 +169,7 @@ class YouTubeTest {
         assertEquals(asked + 1, servers.asked.size)
         assertFailsWith<Refused> { waiting.open(waiting.address, {}, servers::stream) }
         assertEquals(asked + 2, servers.asked.size)
+        assertFailsWith<Refused> { video.open(video.address, {}, servers::stream) }
     }
 
     @Test
