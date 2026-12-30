@@ -108,7 +108,7 @@ fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, openChannel
                 ) {
                     Words(light, textType, onSheet, Modifier)
                     val error = playback.aboutError
-                    if (error != null) {
+                    if (about == null && error != null) {
                         ShowAtTop(error)
                         Retry(bodyType.copy(dark.text), playback::loadAbout)
                     } else if (about == null) Late(light, dark, playback::loadAbout)

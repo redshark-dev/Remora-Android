@@ -80,6 +80,8 @@ interface StoredDownloads {
 fun nextOf(wanted: List<Kept>, rows: Map<String, Download>) =
     wanted.sortedBy(Kept::position).find { (rows[it.video]?.stage ?: Stage.Waiting) == Stage.Waiting }?.video
 
+fun List<Kept>?.has(videos: List<Kept>) = videos.all { video -> orEmpty().any { it.video == video.video } }
+
 fun bytes(size: Long): String {
     val mega = size / 1_000_000.0
     return if (mega < 999.5) "${mega.toLong().coerceAtLeast(1)} MB" else String.format(Locale.ROOT, "%.1f GB", mega / 1_000)
@@ -159,11 +161,9 @@ class Downloads(private val app: Remora, connect: (URL) -> URLConnection) {
     /** Loads the videos, or takes them out again once all of them are wanted. */
     fun change(videos: List<Kept>) {
         val list = setOf(DOWNLOADS)
-        val all = wants(videos)
+        val all = lists.value.has(videos)
         app.lists.write { change(videos, if (all) emptySet() else list, if (all) list else emptySet(), System.currentTimeMillis()) }
     }
-
-    fun wants(videos: List<Kept>) = videos.all { video -> lists.value.orEmpty().any { it.video == video.video } }
 
     /** Pauses it, or goes on with it. */
     fun toggle(id: String) {

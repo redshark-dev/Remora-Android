@@ -22,7 +22,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.redshark_dev.remora.youtube.SearchResult
 
-fun Downloads.loading(videos: () -> List<Kept>) = SwipeAction(R.string.download, { if (wants(videos())) R.drawable.ic_check else R.drawable.ic_download }) { change(videos()) }
+fun Downloads.loading(videos: () -> List<Kept>) = SwipeAction(R.string.download, {
+    if (wanted.collectAsState().value.has(videos())) R.drawable.ic_check else R.drawable.ic_download
+}) { change(videos()) }
 
 /** In bytes. */
 fun List<Kept>.size(rows: Map<String, Download>) = sumOf { rows[it.video]?.size ?: 0 }

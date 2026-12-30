@@ -952,6 +952,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     fun loadAbout() {
         val id = id ?: return
+        about = null
         aboutError = null
         loadingAbout?.cancel()
         loadingAbout = scope.launch(Dispatchers.Main.immediate) {
@@ -962,11 +963,7 @@ class Playback(private val app: Remora) : Player.Listener {
             }
             try {
                 val (loaded, first) = withContext(Dispatchers.IO) {
-                    val about = try {
-                        youtube.about(id)
-                    } catch (e: IOException) {
-                        app.downloads.copies.whole(id)?.about ?: throw e
-                    }
+                    val about = youtube.about(id)
                     about to app.watched.unopened(about.related)
                 }
                 about = loaded
@@ -974,6 +971,7 @@ class Playback(private val app: Remora) : Player.Listener {
                 snapshotFlow { related.items.isNotEmpty() || related.rest !is Feed.Rest.Loading }.first { it }
                 if (player.playbackState == Player.STATE_ENDED && player.playWhenReady) suggest()
             } catch (_: IOException) {
+                about = withContext(Dispatchers.IO) { app.downloads.copies.whole(id)?.about }
                 aboutError = Message(app.getString(R.string.loading_failed))
             } catch (_: IllegalArgumentException) {
                 aboutError = Message(app.getString(R.string.loading_failed))
