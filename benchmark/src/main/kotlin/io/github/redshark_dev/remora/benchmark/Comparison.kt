@@ -174,6 +174,8 @@ class Comparison {
         FrameTimingMetric(),
         setup = {
             video()
+            // The first tap would only answer it.
+            device.wait(Until.gone(By.text("From start")), 15_000)
             device.click(device.displayWidth / 2, device.displayHeight / 8)
             find(By.desc("Fullscreen")).click()
             // Until the controls are gone.
@@ -181,6 +183,8 @@ class Comparison {
         },
     ) {
         device.click(device.displayWidth / 2, device.displayHeight / 4)
+        // Sooner it would be the second tap of 2.
+        SystemClock.sleep(500)
         find(By.textStartsWith("Big Buck Bunny")).click()
         find(By.text("Share"))
         SystemClock.sleep(1_000)
