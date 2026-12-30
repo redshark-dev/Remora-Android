@@ -143,7 +143,7 @@ private fun Said(
 ) {
     val colours = look.colours
     val visit = comment.channel?.let { id -> Modifier.clickable(role = Role.Button) { openChannel(id, comment.author) } } ?: Modifier
-    val picture = @Composable { RoundedImage(comment.picture, look.picture / 2, { colours.chosen }, visit.clearAndSetSemantics {}.size(look.picture)) }
+    val picture = @Composable { RoundedImage(comment.picture, look.picture / 2, { colours.chosen }, Modifier.clearAndSetSemantics {}.then(visit).size(look.picture)) }
     val head = @Composable {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Row(Modifier.weight(1f), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
