@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.redshark_dev.remora.youtube.Passage
 import io.github.redshark_dev.remora.youtube.Post
+import io.github.redshark_dev.remora.youtube.PostComments
 import io.github.redshark_dev.remora.youtube.SearchResult
 
 private const val LINES = 4
@@ -59,21 +61,36 @@ fun Posts(channel: OpenChannel, selection: Selection<Kept>, colours: Colours, en
     LoadAhead(channel.posts, list, ahead = 3) { channel.foundPosts.size }
     val request = channel.posts.request
     val light = light(request)
+    val focus = LocalFocusManager.current
+    val comment = { post: PostComments ->
+        focus.clearFocus()
+        channel.open(post)
+    }.takeIf { LocalSettings.current[Switch.ShowComments] }
     // Read only once, or the page would compose again for each frame of a pull.
     val card = remember(colours) { Snapshot.withoutReadObservation { Colours(colours.fill, colours.inset, colours.chosen, colours.text, colours.secondary, colours.chosen) } }
     FeedRows(channel.posts, light, list, colours, end, Missing.Posts.unless(channel.searched(Category.Posts)), posts.isEmpty()) {
-        entries(light, request != null, list, posts, { it.id }, "post", { _, row -> CardShape(light, row, colours, card) }) { Card(it, channel.name, channel.tapped[it.id] ?: PostTap(it.id), selection, colours, channel::tap, open) }
+        entries(light, request != null, list, posts, { it.id }, "post", { _, row -> CardShape(light, row, colours, card) }) { Card(it, channel.name, channel.tapped[it.id] ?: PostTap(it.id), selection, colours, channel::tap, comment, open) }
     }
 }
 
 @Composable
-private fun Card(post: Post, author: String, tapped: PostTap, selection: Selection<Kept>, colours: Colours, tap: (PostTap) -> Unit, open: (SearchResult) -> Unit) = Card(colours) {
+private fun Card(post: Post, author: String, tapped: PostTap, selection: Selection<Kept>, colours: Colours, tap: (PostTap) -> Unit, comment: ((PostComments) -> Unit)?, open: (SearchResult) -> Unit) = Card(colours) {
     if (post.text.isNotEmpty()) Words(post.text, colours, open)
     if (post.images.isNotEmpty()) Images(post.images, colours)
     post.video?.let { SmallVideo(it, author, selection, colours) { open(it.copy(channel = it.channel ?: author)) } }
     if (post.choices.isNotEmpty()) Choices(post, tapped.choice, colours, open) { tap(tapped.copy(choice = it)) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Thumbs(setOfNotNull(tapped.thumb), post.likes, null, colours, { colours.inset }) { tap(tapped.copy(thumb = it.takeIf { it != tapped.thumb })) }
+        if (comment != null) post.comments?.let {
+            Row(
+                Modifier.clickable(role = Role.Button) { comment(it) }.pill { colours.inset }.height(48.dp).padding(horizontal = 12.dp),
+                Arrangement.spacedBy(8.dp),
+                Alignment.CenterVertically,
+            ) {
+                Icon(R.drawable.ic_comments, stringResource(R.string.comments), colours.text)
+                BasicText(it.count, style = buttonType.copy(colours.text), maxLines = 1)
+            }
+        }
         BasicText(post.age.orEmpty(), Modifier.weight(1f), metaType.copy(colours.secondary, textAlign = TextAlign.End), maxLines = 1)
     }
 }

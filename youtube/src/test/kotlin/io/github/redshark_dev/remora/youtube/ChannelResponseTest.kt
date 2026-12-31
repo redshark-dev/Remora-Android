@@ -152,16 +152,17 @@ class ChannelResponseTest {
     @Test
     fun `reads posts with what is attached to them`() {
         assertEquals(listOf(true, false), listOf(page("", "Posts").posts, page("", "Videos").posts))
-        fun post(id: String, attached: String, text: String = "") = """{"backstagePostThreadRenderer":{"post":{"backstagePostRenderer":{"postId":"$id",
-            "contentText":{$text},"publishedTimeText":{"runs":[{"text":"1 day ago"}]},"voteCount":{"simpleText":"1.4K"},
+        fun post(id: String, attached: String, text: String = "", reply: String = "", count: String = "") = """{"backstagePostThreadRenderer":{"post":{"backstagePostRenderer":{"postId":"$id",$count
+            "contentText":{$text},"publishedTimeText":{"runs":[{"text":"1 day ago"}]},"voteCount":{"simpleText":"1.4K"},"actionButtons":{"commentActionButtonsRenderer":{"replyButton":{"buttonRenderer":{$reply}}}},
             "backstageAttachment":{$attached}}}}}"""
         fun image(name: String) = """"backstageImageRenderer":{"image":{"thumbnails":[{"url":"small","width":288},{"url":"$name","width":800},{"url":"large","width":1600}]}}"""
         val text = """"runs":[{"text":"See "},{"text":"youtu.be/a","navigationEndpoint":{"watchEndpoint":{"videoId":"a"}}},
             {"text":"shop","navigationEndpoint":{"urlEndpoint":{"url":"https://www.youtube.com/redirect?q=https%3A%2F%2Fshop.example"}}},
             {"text":"@name","navigationEndpoint":{"browseEndpoint":{"browseId":"UCname"}}},{"text":"#tag","navigationEndpoint":{"browseEndpoint":{"browseId":"FEhashtag"}}}]"""
+        val detail = """"navigationEndpoint":{"browseEndpoint":{"browseId":"FEpost_detail","params":"page"}}"""
         val page = postsIn(
             """{"onResponseReceivedEndpoints":[{"appendContinuationItemsAction":{"continuationItems":[
-                ${post("image", image("one"), text)},${post("images", """"postMultiImageRenderer":{"images":[{${image("one")}},{${image("two")}}]}""")},
+                ${post("image", image("one"), text, """"text":{"simpleText":"1K"},$detail""")},${post("images", """"postMultiImageRenderer":{"images":[{${image("one")}},{${image("two")}}]}""", reply = detail, count = """"commentCount":{"simpleText":"2K"},""")},
                 ${post("quiz", """"quizRenderer":{"choices":[{"text":{"runs":[{"text":"No"}]},"isCorrect":false,"explanation":{"runs":[{"text":"It "},{"text":"is"}]}},{"text":{"runs":[{"text":"Yes"}]},"isCorrect":true}],"totalVotes":{"simpleText":"6.8K answered"}}""")},
                 ${post("video", """"videoRenderer":{"videoId":"v","title":{"runs":[{"text":"A video"}]}}""")},${more("next")}]}}]}""",
         )
@@ -171,6 +172,7 @@ class ChannelResponseTest {
             listOf(listOf("See ", null), listOf("youtu.be/a", "a"), listOf("shop", "https://shop.example"), listOf("@name", "UCname"), listOf("#tag", null)),
             image.text.map { listOf(it.text, it.video ?: it.url ?: it.channel) },
         )
+        assertEquals(listOf(listOf("1K", "page"), listOf("2K", "page"), null), listOf(image, images, quiz).map { it.comments?.let { listOf(it.count, it.page) } })
         assertEquals(listOf("one", "two"), images.images)
         assertEquals(listOf("No" to false, "Yes" to true), quiz.choices.map { it.text to it.right })
         assertEquals(listOf("6.8K answered", "It is", "A video", "next"), listOf(quiz.votes, quiz.explanation.joinToString("") { it.text }, video.video?.title, page.next))

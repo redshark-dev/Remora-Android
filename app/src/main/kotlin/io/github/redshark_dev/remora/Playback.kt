@@ -117,7 +117,7 @@ class Playback(private val app: Remora) : Player.Listener {
     var about by mutableStateOf<About?>(null)
         private set
 
-    private val opened by derivedStateOf { about?.comments?.let { OpenComments(youtube, it, scope) } }
+    private val opened by derivedStateOf { about?.comments?.let { ofVideo(youtube, it, scope) } }
     val comments get() = if (app.settings[Switch.ShowComments]) opened else null
     private val replayed by derivedStateOf { about?.run { replay?.let { OpenChat(youtube, it, scope, chosen = comments == null) } } }
     val chat get() = if (app.settings[Switch.ShowComments]) replayed else null

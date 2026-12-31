@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -347,10 +348,20 @@ class YouTube(
 
     fun morePosts(token: String) = postsIn(more(token, POSTS_FIELDS))
 
+    /** Those of a post, or the replies to one of them. */
+    fun postComments(token: String) = commentsIn(more(token, COMMENTS_FIELDS))
+
+    fun topOfPost(page: String) = json.parseToJsonElement(browse("FEpost_detail", page, fields = POST_COMMENTS_FIELDS)).next
+        ?: throw SerializationException("The post holds no comments")
+
+    /** Only the page of its [top] comments leads there. */
+    fun newestOfPost(top: String) = ordersIn(json.parseToJsonElement(more(top, POST_ORDERS_FIELDS))).getOrNull(1)
+        ?: throw SerializationException("The comments have no order")
+
     fun channelInfo(token: String) = channelInfoIn(more(token, CHANNEL_INFO_FIELDS))
 
-    private fun browse(channel: String, tab: String, query: String? = null, fields: String = CHANNEL_PAGE_FIELDS) = post("browse", null, fields, WEB) {
-        put("browseId", channel)
+    private fun browse(id: String, tab: String, query: String? = null, fields: String = CHANNEL_PAGE_FIELDS) = post("browse", null, fields, WEB) {
+        put("browseId", id)
         put("params", tab)
         query?.let { put("query", it) }
     }

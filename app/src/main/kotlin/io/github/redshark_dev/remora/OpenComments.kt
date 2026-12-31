@@ -6,8 +6,10 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.redshark_dev.remora.youtube.Batch
 import io.github.redshark_dev.remora.youtube.Comment
 import io.github.redshark_dev.remora.youtube.Comments
+import io.github.redshark_dev.remora.youtube.PostComments
 import io.github.redshark_dev.remora.youtube.YouTube
 import kotlinx.coroutines.CoroutineScope
 
@@ -34,12 +36,11 @@ sealed interface CommentRow {
     }
 }
 
-/** The comments of 1 video. None are asked for before [show]. */
-class OpenComments(private val youtube: YouTube, private val start: Comments, private val scope: CoroutineScope) {
-    val count get() = start.count
+/** The comments of 1 video or post. None are asked for before [show]. [page] and [token] block. */
+class OpenComments(val count: String, private val scope: CoroutineScope, private val page: (token: String) -> Batch<Comment>, private val token: (CommentOrder) -> String) {
     var order by mutableStateOf(CommentOrder.Top)
         private set
-    private val feeds = CommentOrder.entries.associateWith { Feed(scope, R.string.loading_failed, youtube::comments) }
+    private val feeds = CommentOrder.entries.associateWith { Feed(scope, R.string.loading_failed, page) }
     val feed get() = feeds.getValue(order)
     private val lists = CommentOrder.entries.associateWith { LazyGridState() }
     val list get() = lists.getValue(order)
@@ -61,17 +62,30 @@ class OpenComments(private val youtube: YouTube, private val start: Comments, pr
     fun show(order: CommentOrder = this.order) {
         this.order = order
         if (feed.rest != null) return
-        val token = when (order) {
-            CommentOrder.Top -> start.top
-            CommentOrder.Newest -> start.newest
-        }
-        feed.start { youtube.comments(token) }
+        feed.start { page(token(order)) }
     }
 
     /** Shows the replies to a comment or hides them again. */
     fun fold(comment: Comment) {
         val token = comment.token ?: return
-        if (comment.id !in replies) replies[comment.id] = Feed(scope, R.string.loading_failed, youtube::comments).apply { start { youtube.comments(token) } }
+        if (comment.id !in replies) replies[comment.id] = Feed(scope, R.string.loading_failed, page).apply { start { page(token) } }
         if (comment.id in unfolded) unfolded -= comment.id else unfolded += comment.id
+    }
+}
+
+fun ofVideo(youtube: YouTube, start: Comments, scope: CoroutineScope) = OpenComments(start.count, scope, youtube::comments) {
+    when (it) {
+        CommentOrder.Top -> start.top
+        CommentOrder.Newest -> start.newest
+    }
+}
+
+fun ofPost(youtube: YouTube, start: PostComments, scope: CoroutineScope): OpenComments {
+    val top by lazy { youtube.topOfPost(start.page) }
+    return OpenComments(start.count, scope, youtube::postComments) {
+        when (it) {
+            CommentOrder.Top -> top
+            CommentOrder.Newest -> youtube.newestOfPost(top)
+        }
     }
 }

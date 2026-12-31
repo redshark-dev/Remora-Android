@@ -17,6 +17,7 @@ import io.github.redshark_dev.remora.youtube.Kind
 import io.github.redshark_dev.remora.youtube.Order
 import io.github.redshark_dev.remora.youtube.Owner
 import io.github.redshark_dev.remora.youtube.Playlist
+import io.github.redshark_dev.remora.youtube.PostComments
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.YouTube
 import java.io.IOException
@@ -92,6 +93,8 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
     /** By the post. There before the first posts are. */
     var tapped by mutableStateOf(emptyMap<String, PostTap>())
         private set
+    var comments by mutableStateOf<OpenComments?>(null)
+        private set
     var searching by mutableStateOf(false)
         private set
     val query = TextFieldState()
@@ -155,6 +158,14 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
         scope.launch(storage) { taps.put(tap) }
     }
 
+    fun open(post: PostComments) {
+        comments = ofPost(youtube, post, scope)
+    }
+
+    fun closeComments() {
+        comments = null
+    }
+
     fun kept(playlist: Playlist) = KeptPlaylist(playlist.id, playlist.title, name, playlist.count, playlist.thumbnail, 0)
 
     fun open(playlist: KeptPlaylist) {
@@ -202,6 +213,7 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
 
     fun reset() {
         shown.clear()
+        comments = null
         endSearch()
     }
 

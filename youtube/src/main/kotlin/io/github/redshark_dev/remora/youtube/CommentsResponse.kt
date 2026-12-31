@@ -46,9 +46,17 @@ internal const val COMMENTS_FIELDS =
 /** A video without comments has the tokens but no number, one with comments turned off has neither. */
 internal fun commentsOf(answer: JsonElement): Comments? {
     val head = answer.all("engagementPanelTitleHeaderRenderer").firstOrNull { "menu" in it } ?: return null
-    val tokens = (head.find("sortFilterSubMenuRenderer")?.get("subMenuItems") as? JsonArray).orEmpty().mapNotNull { it.token }
+    val tokens = ordersIn(head)
     return Comments(head.words("contextualInfo") ?: return null, tokens.getOrNull(0) ?: return null, tokens.getOrNull(1) ?: return null)
 }
+
+internal const val POST_COMMENTS_FIELDS = "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents.$NEXT"
+
+internal const val POST_ORDERS_FIELDS =
+    "onResponseReceivedEndpoints.reloadContinuationItemsCommand.continuationItems.commentsHeaderRenderer.sortMenu" +
+        ".sortFilterSubMenuRenderer.subMenuItems.serviceEndpoint.continuationCommand.token"
+
+internal fun ordersIn(answer: JsonElement) = (answer.find("sortFilterSubMenuRenderer")?.get("subMenuItems") as? JsonArray).orEmpty().mapNotNull { it.token }
 
 /** The items only name the comments; what is in them stands elsewhere in the answer. */
 internal fun commentsIn(response: String): Batch<Comment> {

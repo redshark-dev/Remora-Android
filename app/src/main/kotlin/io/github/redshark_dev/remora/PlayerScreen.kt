@@ -613,7 +613,10 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         }
         if (channelSheet.visible && showsBelow) playback.channel?.let {
             val subscribe = { on: Boolean -> playback.subscribe(it.id, it.name, on) }
-            Box(standing) { ChannelPage(it, playback.subscribed(it.id), subscribe, channelSheet, remember { Between(onSheet, dark, channelSheet::full) }, edge, low, above, status, playback::open) }
+            Box(standing) {
+                ChannelPage(it, playback.subscribed(it.id), subscribe, channelSheet, remember { Between(onSheet, dark, channelSheet::full) }, edge, low, above, status, playback::open)
+                PostCommentSheet(it, channelSheet, false, dark, openChannel, edge, low, above, status)
+            }
         }
         if (queueSheet.visible) CompositionLocalProvider(LocalOpenChannel provides visit) {
             if (queueSheet.beside) QueueSheet(playback, queueSheet, onSheet, 0.dp, side)

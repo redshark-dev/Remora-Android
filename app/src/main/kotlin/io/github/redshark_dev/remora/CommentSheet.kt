@@ -2,9 +2,11 @@ package io.github.redshark_dev.remora
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,9 +19,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -43,6 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.redshark_dev.remora.youtube.Comment
 import io.github.redshark_dev.remora.youtube.Passage
+import kotlinx.coroutines.flow.first
 
 private val ABOVE_ROW = 12.dp
 
@@ -98,7 +104,7 @@ fun CommentSheet(
         }
         val end = bottom + if (bar) underBar() else 16.dp
         val look = remember(sheet.beside, colours) { Look(sheet.beside, colours) }
-        val link = links(playback, openChannel)
+        val link = links(playback, colours, openChannel)
         if (replay != null) ChatReplay(playback, replay, look, end, link, openChannel)
         else if (comments != null) CommentList(comments, look, end, link, openChannel)
     }
@@ -128,6 +134,45 @@ private fun CommentList(comments: OpenComments, look: Look, end: Dp, link: (Pass
             wide("rest") { Rest(feed, light, Missing.Comments, colours, Modifier.fillMaxWidth(), false) }
         }
     }
+}
+
+/** Lies over the [page] of the channel, whose own colours are [colours]. */
+@Composable
+fun BoxScope.PostCommentSheet(
+    channel: OpenChannel,
+    page: Sheet,
+    beside: Boolean,
+    colours: Colours,
+    openChannel: (id: String, name: String) -> Unit,
+    bottom: Dp,
+    modifier: Modifier,
+    above: Dp,
+    status: Dp,
+) {
+    val comments = channel.comments ?: return
+    val scope = rememberCoroutineScope()
+    val sheet = remember(comments) { Sheet(scope) }
+    LaunchedEffect(sheet, beside) {
+        sheet.show(beside = beside)
+        snapshotFlow { sheet.visible }.first { !it }
+        channel.closeComments()
+    }
+    BackHandler(sheet.open, sheet::close)
+    val covers by remember(page, sheet) { derivedStateOf { !page.beside && (sheet.beside || page.above == 0 || page.full == 1f) } }
+    if (covers) Scrim(sheet)
+    val look = remember(sheet, beside, colours) { if (colours !== dark) colours else if (beside) onSheet else Between(onSheet, dark, sheet::full) }
+    CommentSheet(
+        LocalPlayback.current,
+        comments,
+        null,
+        sheet,
+        look,
+        { id, name -> if (id == channel.id) sheet.close() else openChannel(id, name) },
+        bottom,
+        modifier,
+        above,
+        status,
+    )
 }
 
 /** A comment or message is laid out more tightly [beside] the video, where its text takes the whole width. */

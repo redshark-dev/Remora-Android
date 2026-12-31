@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -108,7 +109,8 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     val scope = rememberCoroutineScope()
     val sheet = remember(playback.id) { Sheet(scope) }
     val channelSheet = remember(playback.id) { Sheet(scope) }
-    val sheets = listOf(sheet, channelSheet)
+    val commentSheet = remember(playback.id) { Sheet(scope) }
+    val sheets = listOf(sheet, commentSheet, channelSheet)
     val lists = LocalMyLists.current
     val shared = LocalShared.current
     val openChannel = { id: String, name: String ->
@@ -117,6 +119,7 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     }
     BackHandler(onBack = playback::close)
     BackHandler(sheet.open, sheet::close)
+    BackHandler(commentSheet.open, commentSheet::close)
     BackHandler(channelSheet.open, channelSheet::close)
     val activity = LocalActivity.current!!
     DisposableEffect(beside) {
@@ -132,7 +135,7 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     val focus = LocalFocusManager.current
     LaunchedEffect(Unit) { focus.clearFocus() }
 
-    val panel = with(density) { minOf((if (channelSheet.visible) 360.dp else if (sheet.page == Page.Video) 280.dp else 300.dp).toPx(), window.width * 0.45f) } + WindowInsets.displayCutout.getRight(density, LocalLayoutDirection.current)
+    val panel = with(density) { minOf((if (channelSheet.visible || commentSheet.visible) 360.dp else if (sheet.page == Page.Video) 280.dp else 300.dp).toPx(), window.width * 0.45f) } + WindowInsets.displayCutout.getRight(density, LocalLayoutDirection.current)
     val asking by animateFloatAsState(if (beside && (lists.asked != null || shared.value != null)) 1f else 0f, spring(stiffness = 400f))
     val opened = { maxOf(asking, sheets.maxOf { if (it.beside) 1 - it.hidden else 0f }) }
     // A panel pushes the video only as far as it would cover it.
@@ -198,6 +201,7 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     }
     val describe = { sheet.show(Page.Description, beside) }
     val visit = { playback.video?.let { openChannel(it.channel, it.author) } ?: Unit }
+    val comment = { commentSheet.show(beside = beside) }
     if (beside) with(density) {
         Column(
             overlay.width(video.left.toDp()).fillMaxHeight().windowInsetsPadding(safe).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
@@ -207,7 +211,7 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
             Owner(playback, visit)
             Title(playback, Modifier.fillMaxWidth(), describe)
         }
-        Icons(playback, Modifier.graphicsLayer { alpha = rest * (1 - opened()) }.offset(video.right.toDp() + 8.dp).align(Alignment.BottomStart).padding(bottom = 16.dp))
+        Icons(playback, comment, Modifier.graphicsLayer { alpha = rest * (1 - opened()) }.offset(video.right.toDp() + 8.dp).align(Alignment.BottomStart).padding(bottom = 16.dp))
         val lane = Modifier.offset { IntOffset((video.left - pushed()).roundToInt(), 0) }.width(video.width.toDp()).align(Alignment.BottomStart)
         Box(lane.padding(bottom = 48.dp), Alignment.Center) { caption() }
         Line(playback, playing, lane, 0.dp, { 1 - rest }) { scrubbing = it }
@@ -224,7 +228,7 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
                     Title(playback, Modifier.weight(1f), describe)
                 }
             }
-            Icons(playback, Modifier)
+            Icons(playback, comment, Modifier)
         }
         Line(playback, playing, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(safe).padding(horizontal = 16.dp).fillMaxWidth(), 12.dp, { 1 - rest }) { scrubbing = it }
     }
@@ -240,9 +244,15 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
         if (sheet.page == Page.Video) VideoSheet(playback, sheet, bottom, if (beside) side else low.heightIn(max = height))
         else playback.video?.let { DescriptionSheet(playback, it, sheet, openChannel, bottom, part) }
     }
+    val above = if (beside) 0.dp else maxHeight - height
+    if (commentSheet.visible) playback.comments?.let {
+        val colours = if (beside) onSheet else remember { Between(onSheet, dark, commentSheet::full) }
+        CommentSheet(playback, it, null, commentSheet, colours, openChannel, bottom, part, above, top)
+    }
     if (channelSheet.visible) playback.channel?.let {
         val colours = if (beside) onSheet else remember { Between(onSheet, dark, channelSheet::full) }
-        ChannelPage(it, playback.subscribed(it.id), { on -> playback.subscribe(it.id, it.name, on) }, channelSheet, colours, bottom, part, if (beside) 0.dp else maxHeight - height, top, playback::open)
+        ChannelPage(it, playback.subscribed(it.id), { on -> playback.subscribe(it.id, it.name, on) }, channelSheet, colours, bottom, part, above, top, playback::open)
+        PostCommentSheet(it, channelSheet, beside, dark, openChannel, bottom, part, above, top)
     }
     val covers = sheets.any(Sheet::visible)
     if (asked != null) SaveTo(lists, asked, onSheet, bottom, covers, part)
@@ -281,10 +291,20 @@ private fun ColumnScope.Parts(playback: Playback) = AnimatedContent(
 }
 
 @Composable
-private fun Icons(playback: Playback, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(8.dp)) {
+private fun Icons(playback: Playback, comment: () -> Unit, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(8.dp)) {
     key(playback.id) {
         Thumb(Shelf.Liked, playback.shelves, playback::tap, playback.about?.likes, playback.asking != null, dark)
         Thumb(Shelf.Disliked, playback.shelves, playback::tap, playback.dislikes?.ifEmpty { null }, playback.dislikes == null, dark)
+        playback.comments?.let {
+            Column(
+                Modifier.clickable(role = Role.Button, onClick = comment).size(48.dp, 56.dp),
+                Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                Alignment.CenterHorizontally,
+            ) {
+                Icon(R.drawable.ic_comments, stringResource(R.string.comments), dark.text)
+                BasicText(it.count, style = labelType.copy(dark.text, fontWeight = FontWeight.SemiBold), maxLines = 1)
+            }
+        }
         val save = stringResource(R.string.save)
         Box(Modifier.saves(playback).semantics { contentDescription = save }.size(48.dp), Alignment.Center) { SaveIcon(playback) }
         Share(playback, Modifier.size(48.dp))
