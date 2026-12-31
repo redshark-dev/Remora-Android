@@ -18,6 +18,13 @@
   <img src=".github/readme/hero.webp" width="100%" alt="3 phones: search results with the mini player, a playing video with its description, and a channel" />
 </p>
 
+## What it does
+
+- Suggestions, subscriptions, history and lists without an account, all on your phone
+- Downloads, background play and a queue
+- SponsorBlock, captions, comments and a sleep timer
+- Backup, and import from Google Takeout and NewPipe
+
 Needs Android 13 or newer. This is an early version.
 
 ## Credits
