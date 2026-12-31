@@ -1158,7 +1158,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
         private fun named(playlist: HlsMultivariantPlaylist) = playlist.run {
             HlsMultivariantPlaylist(
-                baseUri, tags, variants.map { it.copyWithFormat(it.format.buildUpon().setId("$video ${it.format.id}").build()) },
+                baseUri, tags, variants.map { it.copyWithFormat(it.format.buildUpon().setLabel(video).build()) },
                 videos, audios, subtitles, closedCaptions, muxedAudioFormat, muxedCaptionFormats,
                 hasIndependentSegments, variableDefinitions, sessionKeyDrmInitData, contentSteeringInfo,
             )
