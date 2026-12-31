@@ -173,6 +173,17 @@ class Playback(private val app: Remora) : Player.Listener {
     var queue by mutableStateOf(Queue())
         private set
 
+    /** Fills the screen and plays beside the [queue], whose current video waits for its end. */
+    var short by mutableStateOf<Queued?>(null)
+        private set
+    val current get() = short ?: queue.current
+
+    /** Only while a Short is open, or a video that may turn out as one. */
+    private var below: Below? = null
+
+    /** Where a video that stands there goes on, if the history does not decide it. */
+    private var place: Long? = null
+
     /** Whether more of the list that plays is still loading. */
     var filling by mutableStateOf<Job?>(null)
         private set
@@ -228,7 +239,7 @@ class Playback(private val app: Remora) : Player.Listener {
     private var hardware by mutableStateOf(emptySet<String>())
     private val miniSize = app.resources.displayMetrics.density.let { IntSize((MINI_WIDTH * it).toInt(), (MINI_HEIGHT * it).toInt()) }
     private val limit by derivedStateOf {
-        val size = if (mini && !floating) miniSize else window
+        val size = if (mini && short == null && !floating) miniSize else window
         Limit(id, rested, app.settings[if (mobile) qualityOnMobile else qualityOnWifi].quality, size.width, size.height)
     }
 
@@ -265,7 +276,9 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private var small by mutableStateOf(false)
 
-    /** Whether it is the bar above the search instead of the whole screen. */
+    val large get() = id != null && (short != null || !mini)
+
+    /** Whether it is the bar above the search instead of the whole screen. While a [short] is open, what waits below it is. */
     var mini
         get() = small
         set(value) {
@@ -382,7 +395,8 @@ class Playback(private val app: Remora) : Player.Listener {
             val stored = rows.queue(now(), app.settings[forgetPlayed], app.settings[forgetWaiting], hidden)
             val opened = queue.current
             change(if (opened == null) stored else stored.adding { playOne(opened.kept(), now()) })
-            if (opened == null && stored.current != null) {
+            below = below?.copy(queue = stored, added = queue)
+            if (opened == null && short == null && stored.current != null) {
                 mini = true
                 standing = true
                 id = stored.current.video
@@ -419,10 +433,23 @@ class Playback(private val app: Remora) : Player.Listener {
         }
     }
 
-    /** Plays 1 video, the queue goes on after it. */
+    /** Plays 1 video, the queue goes on after it. A Short leaves the queue alone. */
     fun open(video: SearchResult) {
-        mini = false
-        if (video.id != id) return start(video)
+        if (video.id != id || video.short && short == null) {
+            val below = below()
+            if (video.short) {
+                small = true
+                play(queue, short = beside(queue.playOne(video.kept(null), now())))
+                views = video.views
+                picture = video.picture
+            } else {
+                mini = false
+                start(video)
+            }
+            this.below = below.copy(added = queue)
+            return
+        }
+        if (short == null) mini = false
         if (error != null) return retry()
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
         player.playWhenReady = true
@@ -432,6 +459,29 @@ class Playback(private val app: Remora) : Player.Listener {
         play(queue.adding { playOne(video.kept(null), now()) })
         views = video.views
         picture = video.picture
+    }
+
+    /** No key of the queue is negative. */
+    private fun beside(queue: Queue) = queue.current?.copy(key = -now())
+
+    private fun below(): Below {
+        val known = below
+        if (short != null && known != null) return known.copy(queue = queue)
+        val place = if (standing) place else maxOf(player.currentPosition, left).takeUnless { player.mediaItemCount == 0 || player.playbackState == Player.STATE_ENDED || player.isCurrentMediaItemLive }
+        return Below(queue, queue, place, chosen, quality, track, views, picture, opening)
+    }
+
+    /** Only the answer of YouTube tells what a link leads to. */
+    private fun settle(loaded: Video) {
+        val below = below ?: return
+        if (short != null) return
+        if (!loaded.short || queue != below.added) {
+            this.below = null
+            return
+        }
+        short = beside(queue)
+        small = true
+        change(below.queue)
     }
 
     /** Plays a list from its first video, seen [views] times. What [rest] still has to load is added as it comes. */
@@ -461,7 +511,7 @@ class Playback(private val app: Remora) : Player.Listener {
             play(now)
         } else {
             change(now)
-            if (player.playbackState == Player.STATE_ENDED) goOn()
+            if (short == null && player.playbackState == Player.STATE_ENDED) goOn()
         }
     }
 
@@ -540,7 +590,7 @@ class Playback(private val app: Remora) : Player.Listener {
         queue.advance(now())?.let(::play)
     }
 
-    private fun play(now: Queue, skipping: Boolean = false) {
+    private fun play(now: Queue, skipping: Boolean = false, short: Queued? = null) {
         Steps.add(Step.VideoOpened)
         skipped = skipping
         record()
@@ -549,22 +599,39 @@ class Playback(private val app: Remora) : Player.Listener {
         loading = true
         player.stop()
         player.clearMediaItems()
+        this.short = short
+        below = null
         change(now)
-        id = now.current?.video
+        id = current?.video
         player.playWhenReady = true
         load()
     }
 
+    /** The video that waits below a Short stays. */
     fun close() {
         Steps.add(Step.PlayerClosed)
         record()
-        opening = null
+        val waiting = below?.takeIf { short != null && queue.current != null }
+        opening = waiting?.opening
         reset()
-        sleep = null
-        id = null
+        short = null
+        below = null
         player.stop()
         player.clearMediaItems()
-        change(queue.close(now()).tidy())
+        id = waiting?.let { queue.current?.video }
+        if (waiting != null) {
+            player.playWhenReady = false
+            standing = true
+            place = waiting.place
+            chosen = waiting.speed
+            quality = waiting.quality
+            choose(waiting.track)
+            views = waiting.views
+            picture = waiting.picture
+        } else {
+            sleep = null
+            change(queue.close(now()).tidy())
+        }
     }
 
     private fun reset() {
@@ -577,6 +644,7 @@ class Playback(private val app: Remora) : Player.Listener {
         other = null
         from = null
         left = 0
+        place = null
         standing = false
         chosen = null
         quality = null
@@ -705,10 +773,11 @@ class Playback(private val app: Remora) : Player.Listener {
         loading = true
         request = scope.launch(Dispatchers.Main.immediate) {
             try {
-                val start = async { startOf(id) }
+                val start = async { place?.let { Start(it) } ?: startOf(id) }
                 val (loaded, source) = streams(id)
+                settle(loaded)
                 // Read only now: the finger may have moved on since the error.
-                val position = if (player.mediaItemCount == 0) start.await().also {
+                val position = if (player.mediaItemCount == 0) (if (short != null) Start(0) else start.await()).also {
                     other = it.other
                     left = it.place
                 }.place else player.currentPosition
@@ -758,7 +827,8 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private fun show(id: String, loaded: Video) {
         video = loaded
-        change(queue.copy(current = queue.current?.run { copy(title = loaded.title, channel = loaded.author, seconds = loaded.seconds, thumbnail = loaded.thumbnail, short = short || loaded.short, channelId = loaded.channel) }))
+        val told = current?.run { copy(title = loaded.title, channel = loaded.author, seconds = loaded.seconds, thumbnail = loaded.thumbnail, short = short || loaded.short, channelId = loaded.channel) }
+        if (short != null) short = told else change(queue.copy(current = told))
         if (loaded.short) scope.launch(storage) { app.storage.shorts().learn(id) }
         scope.launch(Dispatchers.Main.immediate) { loadSubscription(loaded.channel) }
         if (listed == null) listed = Listed(app.storage.library(), scope, listOf(id)) {
@@ -766,11 +836,11 @@ class Playback(private val app: Remora) : Player.Listener {
         }
     }
 
-    private fun published() = about?.age?.let(::millisOf)?.let { now() - it } ?: queue.current?.published
+    private fun published() = about?.age?.let(::millisOf)?.let { now() - it } ?: current?.published
 
     /** Goes on after a video that cannot play. The second in a row stays with its [reason]. */
     private fun skip(reason: Message) {
-        val next = if (skipped) null else queue.advance(now(), played = false)
+        val next = if (skipped || short != null) null else queue.advance(now(), played = false)
         if (next == null || next.current?.video == id) return fail(reason)
         offline = false
         message.value = Message(app.getString(R.string.passed_over, reason.text))
@@ -787,8 +857,9 @@ class Playback(private val app: Remora) : Player.Listener {
     /** Puts the start of the next video into the player shortly before the end of this one. */
     private fun prepareNext() {
         val last = sleep == Sleep.EndOfVideo
-        val next = if (last || queue.repeat == Repeat.One) null else queue.next
-        player.repeatMode = if (!last && queue.repeat == Repeat.One) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        val repeats = short != null || queue.repeat == Repeat.One
+        val next = if (last || repeats) null else queue.next
+        player.repeatMode = if (!last && repeats) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         if (upcoming != null && upcoming?.key != next?.key) {
             upcoming = null
             if (player.mediaItemCount > 1) player.removeMediaItem(1)
@@ -963,7 +1034,7 @@ class Playback(private val app: Remora) : Player.Listener {
     /** The video plays, for the first time or again. */
     private fun begin() {
         val video = video ?: return
-        val current = queue.current ?: return
+        val current = current ?: return
         from = player.currentPosition
         check(video)
         other?.let { offer = Offer(it, SystemClock.uptimeMillis()) }
@@ -991,7 +1062,7 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     private fun record(place: Long = player.currentPosition) {
-        val opening = opening?.takeIf { it.key == queue.current?.key } ?: return
+        val opening = opening?.takeIf { it.key == current?.key } ?: return
         val length = video?.seconds ?: return
         val more = from?.let { (place - it).coerceAtLeast(0) } ?: 0
         val published = published()
@@ -1041,6 +1112,19 @@ class Playback(private val app: Remora) : Player.Listener {
 
     /** [position] is where [part] would have gone on, [since] a time of [SystemClock.uptimeMillis]. */
     class Skip(val part: Segment, val position: Long, val since: Long, val counted: Skipped?)
+
+    /** The [queue] before somebody opened a video, the one that has [added] it, and what its current video goes on with. */
+    private data class Below(
+        val queue: Queue,
+        val added: Queue,
+        val place: Long?,
+        val speed: Float?,
+        val quality: Int?,
+        val track: Track?,
+        val views: String?,
+        val picture: String?,
+        val opening: Recorded?,
+    )
 
     /** Which row of the history belongs to which place in the queue. */
     private class Recorded(val key: Long, val id: String)
@@ -1139,7 +1223,7 @@ class Playback(private val app: Remora) : Player.Listener {
         watch()
         if (isPlaying) {
             skipped = false
-            change(queue.copy(current = queue.current?.copy(played = true)))
+            if (short == null) change(queue.copy(current = queue.current?.copy(played = true)))
             begin()
         } else {
             record()
