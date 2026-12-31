@@ -126,8 +126,9 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     LaunchedEffect(Unit) { focus.clearFocus() }
 
     val panel = with(density) { minOf((if (channelSheet.visible) 360.dp else if (sheet.page == Page.Video) 280.dp else 300.dp).toPx(), window.width * 0.45f) } + WindowInsets.displayCutout.getRight(density, LocalLayoutDirection.current)
+    val opened = { sheets.maxOf { if (it.beside) 1 - it.hidden else 0f } }
     // A panel pushes the video only as far as it would cover it.
-    val pushed = { (video.right - window.width + panel * sheets.maxOf { if (it.beside) 1 - it.hidden else 0f }).coerceAtLeast(0f) }
+    val pushed = { (video.right - window.width + panel * opened()).coerceAtLeast(0f) }
     AndroidView(
         { SurfaceView(it).also(player::setVideoSurfaceView) },
         Modifier.layout { measurable, constraints ->
@@ -202,7 +203,7 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
             Owner(playback, visit)
             Title(playback, Modifier.fillMaxWidth(), describe)
         }
-        Icons(playback, overlay.offset(video.right.toDp() + 8.dp).align(Alignment.BottomStart).padding(bottom = 16.dp))
+        Icons(playback, Modifier.graphicsLayer { alpha = rest * (1 - opened()) }.offset(video.right.toDp() + 8.dp).align(Alignment.BottomStart).padding(bottom = 16.dp))
         val lane = Modifier.offset { IntOffset((video.left - pushed()).roundToInt(), 0) }.width(video.width.toDp()).align(Alignment.BottomStart)
         Box(lane.padding(bottom = 48.dp), Alignment.Center) { caption() }
         Line(playback, playing, lane, 0.dp, { 1 - rest }) { scrubbing = it }
@@ -244,9 +245,10 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
 
 @Composable
 private fun Owner(playback: Playback, visit: () -> Unit) = key(playback.id) {
+    val channel = stringResource(R.string.channel)
     RoundedImage(
         playback.picture ?: playback.about?.avatar, 20.dp, { hairline },
-        Modifier.clickable(playback.video != null, stringResource(R.string.channel), Role.Button, onClick = visit).size(40.dp),
+        Modifier.clickable(playback.video != null, stringResource(R.string.channel), Role.Button, onClick = visit).semantics { contentDescription = channel }.size(40.dp),
     )
 }
 
