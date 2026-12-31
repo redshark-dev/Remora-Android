@@ -331,6 +331,9 @@ class Playback(private val app: Remora) : Player.Listener {
 
     /** Where the part that runs now began. */
     private var from: Long? = null
+
+    /** Where the video was left. It starts a little before that, and without this it would lose ground each time. */
+    private var left = 0L
     private var recording: Job? = null
     private var counting: Job? = null
     private var watching: Job? = null
@@ -573,6 +576,7 @@ class Playback(private val app: Remora) : Player.Listener {
         offer = null
         other = null
         from = null
+        left = 0
         standing = false
         chosen = null
         quality = null
@@ -704,9 +708,12 @@ class Playback(private val app: Remora) : Player.Listener {
                 val start = async { startOf(id) }
                 val (loaded, source) = streams(id)
                 // Read only now: the finger may have moved on since the error.
-                val position = if (player.mediaItemCount == 0) start.await().also { other = it.other }.place else player.currentPosition
+                val position = if (player.mediaItemCount == 0) start.await().also {
+                    other = it.other
+                    left = it.place
+                }.place else player.currentPosition
                 upcoming = null
-                player.setMediaSource(source, position)
+                player.setMediaSource(if (position == left) FromKeyFrame(source, position) else source, position)
                 player.prepare()
                 loading = false
                 show(id, loaded)
@@ -881,6 +888,7 @@ class Playback(private val app: Remora) : Player.Listener {
     override fun onPositionDiscontinuity(before: Player.PositionInfo, after: Player.PositionInfo, reason: Int) {
         if (from != null || before.mediaItemIndex != after.mediaItemIndex) record(before.positionMs)
         if (from != null) from = after.positionMs
+        if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) left = 0
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
             if (!player.isScrubbingModeEnabled) staying = unwanted.around(after.positionMs, end)
             prepareNext()
@@ -961,7 +969,7 @@ class Playback(private val app: Remora) : Player.Listener {
         other?.let { offer = Offer(it, SystemClock.uptimeMillis()) }
         other = null
         if (opening?.key == current.key) return
-        val new = Opening(UUID.randomUUID().toString(), current.video, video.title, video.channel, video.author, video.seconds, video.thumbnail, published(), now(), player.currentPosition, short = video.short)
+        val new = Opening(UUID.randomUUID().toString(), current.video, video.title, video.channel, video.author, video.seconds, video.thumbnail, published(), now(), maxOf(player.currentPosition, left), short = video.short)
         opening = Recorded(current.key, new.id)
         write {
             history().add(new)
@@ -987,10 +995,11 @@ class Playback(private val app: Remora) : Player.Listener {
         val length = video?.seconds ?: return
         val more = from?.let { (place - it).coerceAtLeast(0) } ?: 0
         val published = published()
+        val reached = maxOf(place, left)
         if (from != null) from = place
         write {
             val before = history().opening(opening.id) ?: return@write
-            history().reach(opening.id, place, more, watched(place, length), published)
+            history().reach(opening.id, reached, more, watched(reached, length), published)
             val share = share(before.played + more, length) - share(before.played, length)
             if (share > 0) preferences().learn(before.channel, before.name, share, -share, now())
         }
