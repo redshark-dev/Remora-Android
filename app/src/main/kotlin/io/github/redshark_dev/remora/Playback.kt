@@ -102,6 +102,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal fun isOffline(code: Int) =
     code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
 
+@OptIn(UnstableApi::class)
 internal fun isDamaged(error: Throwable) =
     generateSequence(error) { it.cause }.any { it is ParserException || it is UnexpectedLoaderException }
 
