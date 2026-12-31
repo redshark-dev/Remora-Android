@@ -186,7 +186,7 @@ class Controls(shown: Boolean) {
 }
 
 @Composable
-fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, mini: Mini, loaded: () -> List<LongRange>, covered: () -> Float, beside: Boolean, showDescription: (() -> Unit)?, showQueue: () -> Unit, showChapters: () -> Unit, showSettings: () -> Unit) {
+fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, mini: Mini, loaded: () -> List<LongRange>, covered: () -> Float, beside: Boolean, showDescription: (() -> Unit)?, showComments: (() -> Unit)?, showQueue: () -> Unit, showChapters: () -> Unit, showSettings: () -> Unit) {
     val player = playback.player
     val settings = LocalSettings.current
     var skipped by remember { mutableIntStateOf(0) }
@@ -325,7 +325,10 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                     .padding(end = 4.dp, bottom = 8.dp)
                     .graphicsLayer { alpha = rest },
             ) {
-                if (fullscreen.on) Corner(R.drawable.ic_lists, R.string.queue, showQueue)
+                if (fullscreen.on) {
+                    showComments?.let { Corner(R.drawable.ic_comments, R.string.comments, it) }
+                    Corner(R.drawable.ic_lists, R.string.queue, showQueue)
+                }
                 Corner(if (fullscreen.on) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen, if (fullscreen.on) R.string.leave_fullscreen else R.string.fullscreen, fullscreen::toggle)
             }
         }

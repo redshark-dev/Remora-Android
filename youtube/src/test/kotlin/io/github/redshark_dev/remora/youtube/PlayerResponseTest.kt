@@ -116,6 +116,30 @@ class PlayerResponseTest {
         assertEquals(false, videoIn(response("""{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"",$STREAM}""", seconds = 30)).short)
     }
 
+    @Test
+    fun `plays over HLS if the answer has no direct stream`() {
+        val sabr = """{"itag":303,"mimeType":"video/webm; codecs=\"vp9\"","bitrate":1000,"width":1080,"height":1920,"fps":60}"""
+        assertFailsWith<Unplayable> { videoIn(response(sabr)) }
+        val video = videoIn(response(sabr, seconds = 30).replace("\"adaptiveFormats", "\"hlsManifestUrl\":\"https://manifest.googlevideo.com/a.m3u8\",\"adaptiveFormats"))
+        assertEquals(true, video.overHls)
+        assertEquals(true, video.short)
+    }
+
+    @Test
+    fun `HLS keeps neither HDR nor dubbed sound`() {
+        fun sound(id: String) = """#EXT-X-MEDIA:URI="$id",TYPE=AUDIO,GROUP-ID="234",YT-EXT-AUDIO-CONTENT-ID="$id",DEFAULT=NO"""
+        fun picture(range: String) = "#EXT-X-STREAM-INF:BANDWIDTH=1,VIDEO-RANGE=$range,AUDIO=\"234\"\nhttps://$range"
+        fun playlist(vararg parts: String) = (listOf("#EXTM3U") + parts).joinToString("\n")
+        assertEquals(
+            playlist(sound("en-US.4"), picture("SDR")),
+            withoutHdrAndDubs(playlist(sound("de.3"), sound("en-US.4"), sound("fr.10"), picture("PQ"), picture("SDR"), picture("HLG"))),
+        )
+        val plain = playlist("""#EXT-X-MEDIA:URI="a",TYPE=AUDIO,GROUP-ID="234",DEFAULT=YES""", picture("SDR"))
+        assertEquals(plain, withoutHdrAndDubs(plain))
+        val unmarked = playlist(sound("de.3"), sound("fr.3"), picture("SDR"))
+        assertEquals(unmarked, withoutHdrAndDubs(unmarked))
+    }
+
     private fun videoIn(response: String) = videoIn(response, "aqz-KE-bpKQ", "v", YouTube()) {}
 
     private fun response(vararg formats: String, seconds: Int = 313) =

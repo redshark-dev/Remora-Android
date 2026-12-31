@@ -470,6 +470,7 @@ enum class Missing(@param:DrawableRes val icon: Int, @param:StringRes val text: 
     Videos(R.drawable.ic_new, R.string.no_videos),
     Lists(R.drawable.ic_lists, R.string.no_lists),
     Posts(R.drawable.ic_posts, R.string.no_posts),
+    Comments(R.drawable.ic_comments, R.string.no_comments),
     ;
 
     fun unless(searched: Boolean) = if (searched) Results else this

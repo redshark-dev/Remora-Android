@@ -144,6 +144,7 @@ enum class Switch(val initially: Boolean) {
     OnlyOnce(false),
     HideShorts(false),
     ShowDislikes(true),
+    ShowComments(true),
     SuggestWhileTyping(true),
     RememberSearches(true),
     UpdateByItself(true),

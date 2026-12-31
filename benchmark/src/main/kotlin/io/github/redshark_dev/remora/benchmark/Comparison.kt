@@ -169,6 +169,14 @@ class Comparison {
     }
 
     @Test
+    fun remoraOpenComments() = measure(APP, FrameTimingMetric(), setup = { video() }) { openComments() }
+
+    @Test
+    fun remoraComments() = measure(APP, FrameTimingMetric(), setup = { video(); openComments() }) {
+        finger.flings(top = 0.45, bottom = 0.85)
+    }
+
+    @Test
     fun remoraDescriptionInLandscape() = measure(
         APP,
         FrameTimingMetric(),
@@ -289,6 +297,12 @@ private fun MacrobenchmarkScope.video() {
     device.executeShellCommand("am start -a android.intent.action.VIEW -d $VIDEO -p $packageName")
     waitForPlayback()
     SystemClock.sleep(5_000)
+}
+
+private fun MacrobenchmarkScope.openComments() {
+    find(By.text("Comments")).click()
+    find(By.textEndsWith(" replies"))
+    SystemClock.sleep(1_000)
 }
 
 private fun MacrobenchmarkScope.result() =

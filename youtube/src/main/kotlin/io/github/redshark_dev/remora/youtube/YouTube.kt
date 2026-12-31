@@ -47,6 +47,8 @@ class Video(
     val dash: String,
     /** Bits per second of each stream in [dash]. */
     val rates: Map<String, Int>,
+    val hls: String?,
+    val overHls: Boolean,
     internal val visitor: String,
     private val servers: List<String>,
     private val streams: List<String>,
@@ -63,6 +65,7 @@ class Video(
 
     /** Finds out in advance whether YouTube serves the end, unless its visitor is known to be good. Blocks. */
     fun check() = renewing {
+        if (overHls) return@renewing
         val now = successor ?: this
         if (seconds >= PROOF_S && !youtube.trusts(now.visitor) && !youtube.serves(now)) renew(now)
     }
@@ -120,11 +123,12 @@ class Video(
      * every server stays reachable as a fallback.
      */
     private fun <T> race(host: String, close: (T) -> Unit, open: (String) -> T): T {
+        if (host !in servers) return open(host)
         val known = fastest.get()
-        if (known != null || host !in servers) {
+        if (known != null) {
             return open(
                 when (host) {
-                    servers.first() -> known ?: host
+                    servers.first() -> known
                     known -> servers.first()
                     else -> host
                 },
@@ -174,6 +178,11 @@ class YouTube(
     private val connect: (URL) -> URLConnection = URL::openConnection,
 ) {
     private var visitor: String? = null
+
+    /** YouTube refused the direct streams to several visitors in a row, so videos play over HLS until the app restarts. */
+    @Volatile
+    var refusing = false
+        private set
 
     /** YouTube answers requests without a visitor with a bot check. */
     @Synchronized
@@ -232,11 +241,13 @@ class YouTube(
     /** Addresses also grow old or belong to another network, so a good visitor gets new ones before it is given up. */
     internal fun renewed(id: String, refused: Video): Video {
         if (!trusts(refused.visitor)) forget(refused.visitor)
-        repeat(RENEWALS) {
+        for (i in 1..RENEWALS) {
             val next = video(id)
+            if (next.overHls) break
             if (serves(next)) return next
             forget(next.visitor)
         }
+        refusing = true
         throw Refused("YouTube refused $RENEWALS visitors in a row", FORBIDDEN)
     }
 
@@ -248,6 +259,9 @@ class YouTube(
     fun related(id: String) = relatedIn(json.parseToJsonElement(post("next", null, RELATED_FIELDS, WEB) { put("videoId", id) })).items
 
     fun moreRelated(token: String) = moreRelatedIn(post("next", null, MORE_RELATED_FIELDS, WEB) { put("continuation", token) })
+
+    /** Those of a video, or the replies to one of them. */
+    fun comments(token: String) = commentsIn(post("next", null, COMMENTS_FIELDS, WEB) { put("continuation", token) })
 
     /** YouTube keeps this number to itself, so Return YouTube Dislike estimates it. */
     fun dislikes(id: String) = dislikesIn(answer("https://returnyoutubedislikeapi.com/votes?videoId=$id"))

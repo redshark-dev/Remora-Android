@@ -1,6 +1,7 @@
 package io.github.redshark_dev.remora
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,9 +33,11 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -92,11 +95,8 @@ private fun CardShape(light: Light, row: Int, colours: Colours, card: Colours) =
     }
 }
 
-/** A tap on a text that is cut shows all of it, and the next one cuts it again. */
 @Composable
 private fun Words(passages: List<Passage>, colours: Colours, open: (SearchResult) -> Unit) {
-    var whole by rememberSaveable { mutableStateOf(false) }
-    var cut by remember { mutableStateOf(false) }
     val text = remember(passages, colours) {
         val styles = TextLinkStyles(SpanStyle(colours.text, fontWeight = FontWeight.SemiBold))
         buildAnnotatedString {
@@ -108,18 +108,28 @@ private fun Words(passages: List<Passage>, colours: Colours, open: (SearchResult
             }
         }
     }
+    Cut(text, textType.copy(colours.text), colours)
+}
+
+/** A tap on a text that is cut shows all of it, and the next one cuts it again. Holding it runs [copy]. */
+@Composable
+fun Cut(text: AnnotatedString, style: TextStyle, colours: Colours, copy: (() -> Unit)? = null) {
+    var whole by rememberSaveable { mutableStateOf(false) }
+    var cut by remember { mutableStateOf(false) }
+    val turn = { if (cut || whole) whole = !whole }
     Layout(
         {
             BasicText(
                 text,
-                style = textType.copy(colours.text),
+                style = style,
                 onTextLayout = { cut = it.hasVisualOverflow },
                 overflow = TextOverflow.Ellipsis,
                 maxLines = if (whole) Int.MAX_VALUE else LINES,
             )
             BasicText(stringResource(if (whole) R.string.less else R.string.more), Modifier.padding(top = 8.dp), buttonType.copy(colours.text))
         },
-        if (cut || whole) Modifier.clickable { whole = !whole } else Modifier,
+        if (copy != null) Modifier.combinedClickable(onLongClickLabel = stringResource(R.string.copy), onLongClick = copy, onClick = turn)
+        else if (cut || whole) Modifier.clickable(onClick = turn) else Modifier,
     ) { (words, more), constraints ->
         val shown = words.measure(constraints)
         // Only now it is known whether the text is cut. Found out a frame later, the list would jump.
