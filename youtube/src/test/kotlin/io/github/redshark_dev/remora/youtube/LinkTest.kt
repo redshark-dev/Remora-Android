@@ -21,14 +21,16 @@ class LinkTest {
             "My channel (https://m.youtube.com/@name/videos), look" to Link.Channel("https://www.youtube.com/@name/videos"),
             "https://piped.kavin.rocks/c/name" to Link.Channel("https://www.youtube.com/c/name"),
             "https://YouTube.com/name" to Link.Channel("https://www.youtube.com/name"),
-            "https://social.example/@name" to Link.Other("https://social.example/@name"),
-            "https://social.example/post/1" to Link.Other("https://social.example/post/1"),
-            "https://notyoutube.com/@name" to Link.Other("https://notyoutube.com/@name"),
-            "https://youtube.com/clip/Ugkx1?si=a" to Link.Other("https://www.youtube.com/clip/Ugkx1?si=a"),
-            "https://www.youtube.com/" to Link.Other("https://www.youtube.com/"),
-            "https://www.youtube.com" to Link.Other("https://www.youtube.com"),
+            "https://social.example/@name" to null,
+            "https://social.example/post/1" to null,
+            "https://notyoutube.com/@name" to null,
+            "https://youtube.com/clip/Ugkx1?si=a" to null,
+            "https://www.youtube.com/" to null,
+            "https://www.youtube.com" to null,
+            "https://blog.example/ https://www.youtube.com/@name" to Link.Channel("https://www.youtube.com/@name"),
             "hello world" to null,
         ).forEach { (text, link) -> assertEquals(link, linkIn(text), text) }
+        assertEquals("https://music.youtube.com/clip/1", addressIn("Look: https://music.youtube.com/clip/1!"))
     }
 
     @Test

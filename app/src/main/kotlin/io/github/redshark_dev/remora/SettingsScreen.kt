@@ -1,7 +1,12 @@
 package io.github.redshark_dev.remora
 
 import android.app.UiModeManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.verify.domain.DomainVerificationManager
+import android.content.pm.verify.domain.DomainVerificationUserState
 import android.os.StatFs
+import android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -74,6 +79,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.text.Collator
 import java.time.Instant
 import java.time.LocalDate
@@ -298,6 +305,16 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
     App(
         R.string.app,
         R.string.about_app,
+        Entry(R.string.open_links) { colours, _ ->
+            val context = LocalContext.current
+            var on by remember { mutableStateOf(false) }
+            LifecycleResumeEffect(Unit) {
+                on = opensLinks(context)
+                onPauseOrDispose {}
+            }
+            val open = Modifier.clickable(role = Role.Button) { context.startActivity(Intent(ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, "package:${context.packageName}".toUri())) }
+            Line(stringResource(R.string.open_links), colours, open, stringResource(R.string.about_open_links)) { Value(stringResource(if (on) R.string.on else R.string.off), colours) }
+        },
         Entry(R.string.version) { colours, _ ->
             val updates = LocalUpdates.current
             val ready = updates.ready
@@ -314,13 +331,17 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
             val browser = LocalUriHandler.current
             Line(stringResource(R.string.source_code), colours, Modifier.clickable(role = Role.Button) { browser.openUri(SOURCE) }) { Icon(R.drawable.ic_forward, null, colours.secondary) }
         },
-        cuts = listOf(2, 3),
+        cuts = listOf(1, 3, 4),
     ),
     ;
 
     fun cards(settings: LiveSettings, crashed: Boolean) =
         (listOf(0) + cuts + rows.size).zipWithNext { from, until -> rows.slice(from..<until) }.let { if (needs == null || settings[needs]) it else it.take(1) }.filter { crashed || lastCrash !in it }
 }
+
+/** Android asks nobody but the user, and a site that is not theirs has to be ticked, too. */
+private fun opensLinks(context: Context) = context.getSystemService(DomainVerificationManager::class.java).getDomainVerificationUserState(context.packageName)
+    .let { it != null && it.isLinkHandlingAllowed && it.hostToStateMap.values.any { state -> state != DomainVerificationUserState.DOMAIN_STATE_NONE } }
 
 private const val SOURCE = "https://github.com/redshark-dev/Remora-Android"
 

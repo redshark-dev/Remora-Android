@@ -9,8 +9,6 @@ sealed interface Link {
     data class Post(val id: String) : Link
 
     data class Channel(val address: String) : Link
-
-    data class Other(val address: String) : Link
 }
 
 private val site = Regex("""https?://(?:(?:www\.|m\.|music\.)?youtube\.com|[\w.-]*piped[\w.-]*)(?=[/?#]|$)""", RegexOption.IGNORE_CASE)
@@ -20,15 +18,19 @@ private val list = Regex("""/playlist\?(?:.*&)?list=([\w-]+)""")
 private val post = Regex("""youtube\.com/(?:post/|channel/[^/]+/community\?(?:.*&)?lb=)([\w-]+)""")
 private val channel = Regex("""/channel/UC[\w-]{22}(?![\w-]).*""")
 
-/** The first link in the text. Piped keeps the paths of YouTube, but only some of its addresses can be told by their name. */
+fun addressIn(text: String) = address.find(text)?.value
+
+/** The first that Remora can open, a video before all else. Piped keeps the paths of YouTube, but only some of its sites can be told by their name. */
 fun linkIn(text: String): Link? {
     val links = address.findAll(text).map { it.value.replace(site, "https://www.youtube.com") }.toList()
-    links.firstNotNullOfOrNull { link -> videoId(link)?.let { Link.Video(it, placeIn(link)) } }?.let { return it }
-    val link = links.firstOrNull() ?: return null
+    return links.firstNotNullOfOrNull { link -> videoId(link)?.let { Link.Video(it, placeIn(link)) } } ?: links.firstNotNullOfOrNull(::pageAt)
+}
+
+private fun pageAt(link: String): Link? {
     list.find(link)?.let { return Link.Playlist(it.groupValues[1]) }
     post.find(link)?.let { return Link.Post(it.groupValues[1]) }
     channel.find(link)?.let { return Link.Channel("https://www.youtube.com${it.value}") }
-    return if (mayLeadToChannel(link)) Link.Channel(link) else Link.Other(link)
+    return if (mayLeadToChannel(link)) Link.Channel(link) else null
 }
 
 private fun placeIn(link: String) = time.find(link)?.destructured?.let { (hours, minutes, seconds) ->

@@ -57,6 +57,8 @@ class Remora : Application(), SingletonImageLoader.Factory {
 
     val home by lazy { Home(settings, { storage.feed() }, { storage.preferences() }, { first }, shorts::hides) { suggestions.page(it).videos } }
 
+    fun news() = News(youtube, storage.subscriptions(), storage.posts(), shorts, watched::hidden)
+
     fun openStorage(name: String) = Room.databaseBuilder(this, Storage::class.java, name).addMigrations(tellsShorts).build()
 
     override fun onCreate() {

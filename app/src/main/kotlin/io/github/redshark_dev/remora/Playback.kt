@@ -202,6 +202,9 @@ class Playback(private val app: Remora) : Player.Listener {
     /** Where a video that stands there goes on, if the history does not decide it. */
     private var place: Long? = null
 
+    /** Where the link that was opened wants the video to start. */
+    private var linked: Long? = null
+
     /** Whether more of the list that plays is still loading. */
     var filling by mutableStateOf<Job?>(null)
         private set
@@ -456,8 +459,8 @@ class Playback(private val app: Remora) : Player.Listener {
         }
     }
 
-    /** Plays 1 video, the queue goes on after it. A Short leaves the queue alone. */
-    fun open(video: SearchResult) {
+    /** Plays 1 video, the queue goes on after it. A Short leaves the queue alone. With [at] it starts exactly there. */
+    fun open(video: SearchResult, at: Long? = null) {
         if (video.id != id || video.short && short == null) {
             val below = below()
             if (video.short) {
@@ -470,8 +473,10 @@ class Playback(private val app: Remora) : Player.Listener {
                 start(video)
             }
             this.below = below.copy(added = queue)
+            linked = at
             return
         }
+        if (at != null) if (player.mediaItemCount == 0) linked = at else if (at < (this.video?.seconds ?: 0) * 1_000) player.seekTo(at)
         if (short == null) mini = false
         if (stopped) return retry()
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
@@ -684,6 +689,7 @@ class Playback(private val app: Remora) : Player.Listener {
         left = 0
         mended = false
         place = null
+        linked = null
         standing = false
         chosen = null
         quality = null
@@ -823,10 +829,11 @@ class Playback(private val app: Remora) : Player.Listener {
                 val (loaded, source) = streams(id)
                 settle(loaded)
                 // Read only now: the finger may have moved on since the error.
-                val position = if (player.mediaItemCount == 0) (if (short != null) Start(0) else start.await()).also {
+                val position = linked?.takeIf { it < loaded.seconds * 1_000 } ?: if (player.mediaItemCount == 0) (if (short != null) Start(0) else start.await()).also {
                     other = it.other
                     left = it.place
                 }.place else player.currentPosition
+                linked = null
                 upcoming = null
                 player.setMediaSource(if (position == left) FromKeyFrame(source, position) else source, position)
                 player.prepare()

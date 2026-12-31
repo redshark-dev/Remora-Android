@@ -41,14 +41,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import io.github.redshark_dev.remora.youtube.videoId
+import io.github.redshark_dev.remora.youtube.Link
+import io.github.redshark_dev.remora.youtube.linkIn
 import kotlinx.coroutines.flow.filterNotNull
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as Remora
     private val playback get() = app.playback
     private val search by viewModels<Search> { viewModelFactory { initializer { Search(app.youtube, app.shorts::hides) } } }
-    private val news by viewModels<News> { viewModelFactory { initializer { News(app.youtube, app.storage.subscriptions(), app.storage.posts(), app.shorts, app.watched::hidden) } } }
+    private val news by viewModels<News> { viewModelFactory { initializer { app.news() } } }
+    private val links by viewModels<Links> { viewModelFactory { initializer { Links(app) } } }
     private val history by viewModels<OpenHistory> { viewModelFactory { initializer { OpenHistory(app.storage.history(), app.shorts) } } }
     private var inPictureInPicture by mutableStateOf(false)
     private var orientation = Configuration.ORIENTATION_UNDEFINED
@@ -66,8 +68,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         orientation = resources.configuration.orientation
         measure()
-        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (playback.id == null || savedInstanceState == null && !fromRecents) open(intent)
+        open(intent, savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0)
         var composed = false
         window.decorView.viewTreeObserver.addOnPreDrawListener { composed }
         setContent {
@@ -119,7 +120,7 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalShared provides shared, LocalTitles provides app.titles, LocalHome provides app.home, LocalPlayback provides playback, LocalWatched provides app.watched, LocalSearches provides app.searches, LocalUpdates provides app.updates, LocalCrashes provides app.crashes, LocalBackup provides app.backup, LocalDownloads provides app.downloads, LocalBells provides app.bells, LocalReminders provides app.reminders, LocalSunk provides sunk::floatValue) {
                 Box(Modifier.showWhile { !playing || !short && !mini.large && !inPictureInPicture }) {
                     CompositionLocalProvider(LocalJoined provides (playing || crashed || update != null), LocalSeen provides { playback.id == null || !short && !mini.large }) {
-                        SearchScreen(search, { news }, { history }, playback::open)
+                        LinkPages(links, playback::open) { SearchScreen(search, { news }, { history }, playback::open) }
                     }
                 }
                 if (crashed) Box(Modifier.fillMaxSize()) { CrashNotice(app.crashes, sunk) }
@@ -147,7 +148,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        open(intent)
+        open(intent, true)
     }
 
     override fun onStart() {
@@ -190,8 +191,9 @@ class MainActivity : ComponentActivity() {
         if (dismissed) playback.player.pause()
     }
 
-    private fun open(intent: Intent) {
-        val link = intent.dataString ?: intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
-        videoId(link)?.let { playback.open(linked(it)) }
+    /** An intent that is not [new] comes back with the app, which then goes on with the video. */
+    private fun open(intent: Intent, new: Boolean) {
+        val text = intent.dataString ?: intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+        if (new) links.open(text) else if (playback.id == null) (linkIn(text) as? Link.Video)?.let { playback.open(linked(it.id)) }
     }
 }

@@ -138,24 +138,30 @@ fun LibraryScreen(first: Int, news: News, history: OpenHistory, colours: Colours
             }
         }
     }
-    news.openList?.let {
-        LaunchedEffect(list.visible) {
-            if (list.visible) return@LaunchedEffect
-            it.endEditing(mine)
-            if (it.id != DOWNLOADS) mine.write { forgetGone(it.id) }
-            news.closeList()
-        }
-        BackHandler(list.open, list::close)
-        val top = safe.calculateTopPadding() + 8.dp
-        InnerPage(list, colours, top) {
-            Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { 
-                CompositionLocalProvider(LocalOpenChannel provides openChannel) { ListPage(it, list, colours, top, safe.calculateBottomPadding()) }
-            }
-        }
-    }
+    ListOver(news, list, colours, openChannel)
     // Above a list it opens at half its height.
     val shown = if (peek.visible) peek else page
     ChannelOver(news, channels, shown, if (shown === peek) 0.6f else 1f, colours, open)
+}
+
+@Composable
+fun ListOver(news: News, sheet: Sheet, colours: Colours, openChannel: (Owner) -> Unit) {
+    val list = news.openList ?: return
+    val mine = LocalMyLists.current
+    LaunchedEffect(sheet.visible) {
+        if (sheet.visible) return@LaunchedEffect
+        list.endEditing(mine)
+        if (list.id != DOWNLOADS) mine.write { forgetGone(list.id) }
+        news.closeList()
+    }
+    BackHandler(sheet.open, sheet::close)
+    val safe = WindowInsets.safeDrawing.asPaddingValues()
+    val top = safe.calculateTopPadding() + 8.dp
+    InnerPage(sheet, colours, top) {
+        Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+            CompositionLocalProvider(LocalOpenChannel provides openChannel) { ListPage(list, sheet, colours, top, safe.calculateBottomPadding()) }
+        }
+    }
 }
 
 /** The page of the open channel, over [share] of the screen. */
@@ -172,7 +178,7 @@ fun ChannelOver(news: News, channels: Channels?, sheet: Sheet, share: Float, col
         val stored = remember(channels, channel) { channels?.all?.find { it.channel == channel.id } }
         ChannelPage(
             channel,
-            if (channels == null) null else news.subscribed(channel.id, stored),
+            if (channels == null || channel.name.isEmpty()) null else news.subscribed(channel.id, stored),
             { news.subscribe(channel.id, channel.name, it) },
             sheet,
             colours,

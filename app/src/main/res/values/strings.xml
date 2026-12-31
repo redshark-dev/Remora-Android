@@ -5,6 +5,8 @@
     <string name="no_results">No results</string>
     <string name="search_failed">Search failed</string>
     <string name="try_again">Try again</string>
+    <string name="browser">Browser</string>
+    <string name="opens_elsewhere">This link does not open here</string>
     <string name="loading">Loading</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
@@ -74,6 +76,7 @@
     <string name="vibration">Vibration</string>
     <string name="gestures">Gestures</string>
     <string name="off">Off</string>
+    <string name="on">On</string>
     <string name="queue_and_saving">Queue and saving</string>
     <string name="about_queue">Forgetting, bookmark</string>
     <string name="only_once">Each video only once</string>
@@ -246,7 +249,9 @@
     </plurals>
     <string name="settings_replaced">Settings replaced</string>
     <string name="nothing_new">Nothing was new</string>
-    <string name="about_app">Updates, licences</string>
+    <string name="about_app">Links, updates, licences</string>
+    <string name="open_links">Open YouTube links here</string>
+    <string name="about_open_links">Opens the settings of the phone</string>
     <string name="version">Version</string>
     <string name="version_ready">Version %1$s is ready</string>
     <string name="version_now">You have %1$s</string>

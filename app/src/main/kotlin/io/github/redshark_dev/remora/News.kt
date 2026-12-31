@@ -9,6 +9,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.redshark_dev.remora.youtube.Channel
 import io.github.redshark_dev.remora.youtube.Owner
+import io.github.redshark_dev.remora.youtube.PlaylistPage
+import io.github.redshark_dev.remora.youtube.Post
 import io.github.redshark_dev.remora.youtube.Refused
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.UPCOMING
@@ -101,9 +103,9 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
         this.channel = OpenChannel(youtube, posts, shorts, viewModelScope, channel.channel, channel.name, channel.picture)
     }
 
-    fun open(owner: Owner) {
+    fun open(owner: Owner, post: Post? = null) {
         Steps.add(Step.ChannelOpened)
-        channel = OpenChannel(youtube, posts, shorts, viewModelScope, owner.id, owner.name, owner.picture)
+        channel = OpenChannel(youtube, posts, shorts, viewModelScope, owner.id, owner.name, owner.picture, linked = post)
     }
 
     fun open(list: String) {
@@ -111,9 +113,9 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
         openList = OpenList(list)
     }
 
-    fun open(playlist: KeptPlaylist) {
+    fun open(playlist: KeptPlaylist, page: PlaylistPage? = null) {
         Steps.add(Step.ListOpened)
-        openList = openPlaylist(youtube, shorts, viewModelScope, playlist)
+        openList = openPlaylist(youtube, shorts, viewModelScope, playlist, page)
     }
 
     fun closeList() {
