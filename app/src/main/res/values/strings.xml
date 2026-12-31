@@ -305,6 +305,9 @@
     <string name="top">Top</string>
     <string name="newest">Newest</string>
     <string name="no_comments">No comments</string>
+    <string name="chat_replay">Chat replay</string>
+    <string name="no_messages">No messages yet</string>
+    <string name="to_time">Back to the time of the video</string>
     <string name="pinned">Pinned</string>
     <string name="loved">Loved by the channel</string>
     <string name="copy">Copy</string>

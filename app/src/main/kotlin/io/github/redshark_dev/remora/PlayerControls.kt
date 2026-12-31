@@ -317,7 +317,10 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                     .graphicsLayer { alpha = rest },
             ) {
                 if (fullscreen.on) {
-                    showComments?.let { Corner(R.drawable.ic_comments, R.string.comments, it) }
+                    showComments?.let {
+                        val chat = playback.comments == null
+                        Corner(if (chat) R.drawable.ic_chat_replay else R.drawable.ic_comments, if (chat) R.string.chat_replay else R.string.comments, it)
+                    }
                     Corner(R.drawable.ic_lists, R.string.queue, showQueue)
                 }
                 Corner(if (fullscreen.on) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen, if (fullscreen.on) R.string.leave_fullscreen else R.string.fullscreen, fullscreen::toggle)

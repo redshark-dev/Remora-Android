@@ -48,16 +48,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Says how many [comments] there are and how many videos wait. Pulling a half up brings its sheet along. */
+/** Says how many [comments] there are and how many videos wait. A [chat] shows only without comments. Pulling a half up brings its sheet along. */
 @Composable
-fun SheetButton(comments: OpenComments?, commentSheet: Sheet, waiting: Int, queueSheet: Sheet, modifier: Modifier) =
+fun SheetButton(comments: OpenComments?, chat: Boolean, commentSheet: Sheet, waiting: Int, queueSheet: Sheet, modifier: Modifier) =
     Row(modifier.height(BAR).floats().ground { dark.fill }.animateContentSize(), verticalAlignment = Alignment.CenterVertically) {
-        if (comments != null) {
-            Half(R.drawable.ic_comments, R.string.comments, commentSheet, Modifier.weight(1f, fill = false)) {
-                BasicText(comments.count, style = bodyType.copy(dark.secondary), maxLines = 1)
-            }
-            Divider { hairline }
+        if (comments != null) Half(R.drawable.ic_comments, R.string.comments, commentSheet, Modifier.weight(1f, fill = false)) {
+            BasicText(comments.count, style = bodyType.copy(dark.secondary), maxLines = 1)
         }
+        else if (chat) Half(R.drawable.ic_chat_replay, R.string.chat_replay, commentSheet, Modifier.weight(1f, fill = false)) {}
+        if (comments != null || chat) Divider { hairline }
         Half(R.drawable.ic_lists, R.string.queue, queueSheet, Modifier) {
             if (waiting > 0) Box(
                 Modifier.height(20.dp).widthIn(min = 20.dp).background(dark.text, CircleShape).padding(horizontal = 4.dp),

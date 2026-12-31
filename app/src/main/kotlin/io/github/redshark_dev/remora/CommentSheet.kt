@@ -49,10 +49,12 @@ private val ABOVE_ROW = 12.dp
 /** YouTube sends this many replies at once. */
 private const val REPLIES = 10
 
+/** Shows the [comments], the [chat] of a past stream, or a switch for both. */
 @Composable
 fun CommentSheet(
     playback: Playback,
-    comments: OpenComments,
+    comments: OpenComments?,
+    chat: OpenChat?,
     sheet: Sheet,
     colours: Colours,
     openChannel: (id: String, name: String) -> Unit,
@@ -60,24 +62,52 @@ fun CommentSheet(
     modifier: Modifier,
     above: Dp = 0.dp,
     status: Dp = 0.dp,
-) = SheetFrame(
-    sheet,
-    stringResource(R.string.comments),
-    modifier,
-    colours,
-    { if (!sheet.beside) Bar(colours, R.drawable.ic_down, R.string.close, sheet::close, Modifier.padding(bottom = bottom), pill = null) },
-    above,
-    status,
 ) {
-    LaunchedEffect(comments) { comments.show() }
-    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        BasicText(stringResource(R.string.comments), Modifier.semantics { heading() }, titleType.copy(colours.text), maxLines = 1)
-        BasicText(comments.count, Modifier.weight(1f), metaType.copy(colours.secondary), maxLines = 1)
-        Menu(CommentOrder.entries, comments.order, { it.label }, buttonType, colours, Modifier, atEnd = true, choose = comments::show)
+    val bar = !sheet.beside || chat != null
+    val replay = chat?.takeIf { it.chosen }
+    val name = stringResource(if (replay == null) R.string.comments else R.string.chat_replay)
+    SheetFrame(
+        sheet,
+        name,
+        modifier,
+        colours,
+        {
+            if (bar) Bar(
+                colours,
+                R.drawable.ic_down,
+                R.string.close,
+                if (sheet.beside) null else sheet::close,
+                Modifier.padding(bottom = bottom),
+                start = {
+                    if (chat == null) return@Bar
+                    if (comments != null) ChatSwitch(chat, colours)
+                    Spacer(Modifier.weight(1f))
+                    ToTime(chat, playback)
+                },
+                pill = null,
+            )
+        },
+        above,
+        status,
+    ) {
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            BasicText(name, Modifier.semantics { heading() }, titleType.copy(colours.text), maxLines = 1)
+            BasicText(if (replay == null) comments?.count.orEmpty() else "", Modifier.weight(1f), metaType.copy(colours.secondary), maxLines = 1)
+            if (replay != null) Menu(replay.orders, replay.order, { it.label }, buttonType, colours, Modifier, atEnd = true, choose = replay::show)
+            else if (comments != null) Menu(CommentOrder.entries, comments.order, { it.label }, buttonType, colours, Modifier, atEnd = true, choose = comments::show)
+        }
+        val end = bottom + if (bar) underBar() else 16.dp
+        val look = remember(sheet.beside, colours) { Look(sheet.beside, colours) }
+        val link = links(playback, openChannel)
+        if (replay != null) ChatReplay(playback, replay, look, end, link, openChannel)
+        else if (comments != null) CommentList(comments, look, end, link, openChannel)
     }
-    val end = bottom + if (sheet.beside) 16.dp else underBar()
-    val look = remember(sheet.beside, colours) { Look(sheet.beside, colours) }
-    val link = links(playback, openChannel)
+}
+
+@Composable
+private fun CommentList(comments: OpenComments, look: Look, end: Dp, link: (Passage) -> LinkAnnotation?, openChannel: (id: String, name: String) -> Unit) {
+    val colours = look.colours
+    LaunchedEffect(comments) { comments.show() }
     key(comments.order) {
         val feed = comments.feed
         val list = comments.list
@@ -100,8 +130,8 @@ fun CommentSheet(
     }
 }
 
-/** A comment is laid out more tightly [beside] the video, where its text takes the whole width. */
-private class Look(val beside: Boolean, val colours: Colours) {
+/** A comment or message is laid out more tightly [beside] the video, where its text takes the whole width. */
+class Look(val beside: Boolean, val colours: Colours) {
     val picture = if (beside) 18.dp else 28.dp
     val gap = if (beside) 8.dp else 12.dp
     val words = if (beside) timeType.copy(colours.text, fontWeight = FontWeight.Normal) else textType.copy(colours.text)

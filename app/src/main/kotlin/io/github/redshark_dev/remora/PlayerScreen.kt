@@ -342,7 +342,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             }
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(below)) {
                 if (related.active) Bar(dark, R.drawable.ic_close, R.string.close, related::end, Modifier.padding(bottom = edge)) { Selecting(related, related.actions { it }, dark) {} }
-                else SheetButton(playback.comments, commentSheet, playback.queue.coming.size, queueSheet, Modifier.align(Alignment.BottomCenter).padding(16.dp, 0.dp, 16.dp, edge + 8.dp))
+                else SheetButton(playback.comments, playback.chat != null, commentSheet, playback.queue.coming.size, queueSheet, Modifier.align(Alignment.BottomCenter).padding(16.dp, 0.dp, 16.dp, edge + 8.dp))
             }
             Box(
                 Modifier
@@ -542,7 +542,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                         commentSheet.close()
                         sheet.show(Page.Description, beside = true)
                     }
-                }, if (playback.comments == null) null else {
+                }, if (playback.comments == null && playback.chat == null) null else {
                     {
                         sheet.close()
                         queueSheet.close()
@@ -604,10 +604,12 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         }
         val above = with(density) { upright.height.toDp() } - height
         val status = with(density) { top.toDp() }
-        if (commentSheet.visible) playback.comments?.let {
+        val comments = playback.comments
+        val chat = playback.chat
+        if (commentSheet.visible && (comments != null || chat != null)) {
             val open = { id: String, name: String -> visit(Owner(id, name, null)) }
-            if (commentSheet.beside) CommentSheet(playback, it, commentSheet, onSheet, open, 0.dp, side)
-            else Box(standing) { CommentSheet(playback, it, commentSheet, remember { Between(onSheet, dark, commentSheet::full) }, open, edge, low, above, status) }
+            if (commentSheet.beside) CommentSheet(playback, comments, chat, commentSheet, onSheet, open, 0.dp, side)
+            else Box(standing) { CommentSheet(playback, comments, chat, commentSheet, remember { Between(onSheet, dark, commentSheet::full) }, open, edge, low, above, status) }
         }
         if (channelSheet.visible && showsBelow) playback.channel?.let {
             val subscribe = { on: Boolean -> playback.subscribe(it.id, it.name, on) }

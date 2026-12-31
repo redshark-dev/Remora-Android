@@ -31,7 +31,7 @@ internal class Text(private val runs: List<Run> = emptyList()) {
     override fun toString() = runs.joinToString("") { it.text }
 
     @Serializable
-    class Run(val text: String, val navigationEndpoint: Target? = null)
+    class Run(val text: String = "", val navigationEndpoint: Target? = null)
 
     @Serializable
     class Target(val browseEndpoint: Browse? = null)
