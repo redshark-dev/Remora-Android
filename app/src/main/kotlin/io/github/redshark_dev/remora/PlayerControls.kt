@@ -127,6 +127,7 @@ import kotlinx.coroutines.launch
 private const val OFFER_MS = 5_000L
 private val shade = Color(0x80000000)
 private val noteStyle = bodyType.copy(Color.White, fontWeight = FontWeight.SemiBold, fontFeatureSettings = DIGITS, shadow = Shadow(shade, blurRadius = 12f))
+private val onVideoStyle = titleType.copy(noteStyle.color, shadow = noteStyle.shadow)
 private val timeStyle = timeType.copy(noteStyle.color, fontFeatureSettings = DIGITS, shadow = noteStyle.shadow)
 private const val MAGNIFIED = 8
 
@@ -185,7 +186,7 @@ class Controls(shown: Boolean) {
 }
 
 @Composable
-fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, mini: Mini, loaded: () -> List<LongRange>, covered: () -> Float, beside: Boolean, showComments: (() -> Unit)?, showQueue: () -> Unit, showChapters: () -> Unit, showSettings: () -> Unit) {
+fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, mini: Mini, loaded: () -> List<LongRange>, covered: () -> Float, beside: Boolean, showDescription: (() -> Unit)?, showComments: (() -> Unit)?, showQueue: () -> Unit, showChapters: () -> Unit, showSettings: () -> Unit) {
     val player = playback.player
     val settings = LocalSettings.current
     var skipped by remember { mutableIntStateOf(0) }
@@ -293,13 +294,30 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                     Alignment.Center,
                 ) { Image(painterResource(icon), stringResource(name)) }
             }
-            Box(
+            Row(
                 Modifier
                     .align(Alignment.TopEnd)
                     .then(if (fullscreen.on) Modifier.safeDrawingPadding() else Modifier)
                     .padding(end = 4.dp, top = 4.dp)
                     .graphicsLayer { alpha = rest },
-            ) { Corner(R.drawable.ic_settings, R.string.video_settings, showSettings) }
+            ) {
+                val title = playback.video?.title
+                if (showDescription != null && title != null) Box(Modifier.weight(1f)) {
+                    Row(
+                        Modifier
+                            // As with the buttons for skipping, it may be the second tap of 2.
+                            .clickable(onClickLabel = stringResource(R.string.description), role = Role.Button) { if (quick()) tap(controls.side) else showDescription() }
+                            .height(48.dp)
+                            .padding(horizontal = 12.dp),
+                        Arrangement.spacedBy(8.dp),
+                        Alignment.CenterVertically,
+                    ) {
+                        BasicText(title, Modifier.weight(1f, fill = false), onVideoStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
+                        Image(painterResource(R.drawable.ic_forward), null)
+                    }
+                }
+                Corner(R.drawable.ic_settings, R.string.video_settings, showSettings)
+            }
             Row(
                 Modifier
                     .align(Alignment.BottomEnd)
