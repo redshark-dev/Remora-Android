@@ -6,6 +6,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -132,7 +133,8 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     LaunchedEffect(Unit) { focus.clearFocus() }
 
     val panel = with(density) { minOf((if (channelSheet.visible) 360.dp else if (sheet.page == Page.Video) 280.dp else 300.dp).toPx(), window.width * 0.45f) } + WindowInsets.displayCutout.getRight(density, LocalLayoutDirection.current)
-    val opened = { sheets.maxOf { if (it.beside) 1 - it.hidden else 0f } }
+    val asking by animateFloatAsState(if (beside && (lists.asked != null || shared.value != null)) 1f else 0f, spring(stiffness = 400f))
+    val opened = { maxOf(asking, sheets.maxOf { if (it.beside) 1 - it.hidden else 0f }) }
     // A panel pushes the video only as far as it would cover it.
     val pushed = { (video.right - window.width + panel * opened()).coerceAtLeast(0f) }
     AndroidView(
