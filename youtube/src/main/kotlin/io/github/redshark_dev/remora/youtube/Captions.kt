@@ -7,7 +7,14 @@ import kotlinx.serialization.Serializable
 class Track(val id: String, val name: String, val language: String, val automatic: Boolean, internal val address: String)
 
 /** Both ends in ms. */
+@Serializable
 data class Line(val from: Long, val until: Long, val text: String)
+
+/** The lines of several tracks by the ID of each. */
+fun written(captions: Map<String, List<Line>>) = json.encodeToString(captions)
+
+/** What [written] made. */
+fun captionsIn(text: String) = json.decodeFromString<Map<String, List<Line>>>(text)
 
 /** Automatic captions put events with only a line break between their lines. */
 internal fun linesIn(response: String) = json.decodeFromString<Timed>(response).events.mapNotNull { event ->

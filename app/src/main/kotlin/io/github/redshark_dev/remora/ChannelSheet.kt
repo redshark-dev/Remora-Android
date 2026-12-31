@@ -171,8 +171,8 @@ fun Modifier.under(page: Sheet) = drawWithContent { if (page.hidden > 0) drawCon
 
 /** Darkens what lies below a sheet and closes it. */
 @Composable
-fun Scrim(sheet: Sheet) = Box(
-    Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.6f * (1 - sheet.hidden)) }
+fun Scrim(sheet: Sheet, alpha: Float = 0.6f) = Box(
+    Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = alpha * (1 - sheet.hidden)) }
         .pointerInput(sheet) { detectTapGestures { sheet.close() } },
 )
 

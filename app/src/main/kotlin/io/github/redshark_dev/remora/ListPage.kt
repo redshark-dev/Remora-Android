@@ -224,7 +224,7 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
     val shelf = Shelf.entries.find { it.name == list.id }
     val downloads = LocalDownloads.current.takeIf { list.id == DOWNLOADS }
     val rows = downloads?.rows?.collectAsState()?.value.orEmpty()
-    val waits = stringResource(R.string.waits_for_wifi).takeIf { downloads?.wifi?.collectAsState()?.value == false }
+    val waits = downloads?.waits?.collectAsState()?.value?.let { stringResource(it) }
     val name = if (downloads != null) stringResource(R.string.downloads) else if (shelf != null) stringResource(shelf.label) else list.renamed ?: own.find { it.id == list.id }?.name.orEmpty()
     LoadTitles(list.state, remember(all) { all.filter { it.title.isEmpty() }.associate { it.video to it.video } })
     list.editing?.let { return Edited(list, it, colours, top, end) }

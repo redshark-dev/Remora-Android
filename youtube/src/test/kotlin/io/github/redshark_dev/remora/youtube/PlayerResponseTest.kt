@@ -78,7 +78,9 @@ class PlayerResponseTest {
             """{"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"",${stream(140, 3)}}""",
         )
         fun copy(quality: Int) = videoIn(answer).copy(quality, ABOUT)
-        assertEquals(listOf(1080, 720, 480, 480), listOf(2160, 720, 719, 144).map { copy(it).quality })
+        assertEquals(listOf(1080, 720, 480, 480, 0), listOf(2160, 720, 719, 144, Copy.SOUND_ONLY).map { copy(it).quality })
+        assertEquals(setOf(Copy.SOUND), copy(Copy.SOUND_ONLY).files.keys)
+        assertEquals(listOf(480, 720, 1080), videoIn(answer).copyQualities)
 
         val copy = Copy.read(copy(720).written())
         assertEquals(mapOf("picture" to Copy.Stream("itag=302 lmt=1 xtags=null", 7), "sound" to Copy.Stream("itag=251 lmt=1 xtags=null", 2)), copy.files)

@@ -1,10 +1,15 @@
 package io.github.redshark_dev.remora
 
 import io.github.redshark_dev.remora.youtube.Copy
+import io.github.redshark_dev.remora.youtube.Line
 import io.github.redshark_dev.remora.youtube.Refused
+import io.github.redshark_dev.remora.youtube.Track
+import io.github.redshark_dev.remora.youtube.Unplayable
 import io.github.redshark_dev.remora.youtube.Video
 import io.github.redshark_dev.remora.youtube.YouTube
+import io.github.redshark_dev.remora.youtube.captionsIn
 import io.github.redshark_dev.remora.youtube.copy
+import io.github.redshark_dev.remora.youtube.written
 import java.io.EOFException
 import java.io.File
 import java.io.FileOutputStream
@@ -29,21 +34,26 @@ class Copies(private val folder: File, private val youtube: YouTube, private val
         folder.listFiles()?.find { it.name == id }?.deleteRecursively()
     }
 
-    private fun read(id: String) = try {
-        Copy.read(file(id, COPY).readText())
+    private fun read(id: String) = read(id, COPY, Copy::read)
+
+    /** By the ID of their track. */
+    fun captions(id: String) = read(id, CAPTIONS, ::captionsIn).orEmpty()
+
+    private fun <T> read(id: String, name: String, parse: (String) -> T) = try {
+        parse(file(id, name).readText())
     } catch (_: IOException) {
         null
     } catch (_: IllegalArgumentException) {
         null
     }
 
-    /** Asks YouTube anew, for addresses grow old. What is there stays as far as YouTube still sends the same streams. */
-    fun begin(id: String, quality: Int): Pair<Video, Copy> {
+    /** Asks YouTube anew, for addresses grow old. What is there stays as far as YouTube still sends the same streams. Of its captions it keeps those [chosen]. */
+    fun begin(id: String, quality: Int, chosen: (Video) -> List<Track>): Pair<Video, Copy> {
         val video = youtube.video(id)
         val copy = video.copy(quality, youtube.about(id))
         val before = read(id)?.files.orEmpty()
         File(folder, id).mkdirs()
-        for ((name, stream) in copy.files) if (before[name]?.name != stream.name || before[name]?.size != stream.size) file(id, name).delete()
+        for (name in listOf(Copy.PICTURE, Copy.SOUND)) if (before[name]?.name != copy.files[name]?.name || before[name]?.size != copy.files[name]?.size) file(id, name).delete()
         put(id, COPY) { it.writeText(copy.written()) }
         val picture = copy.thumbnail
         if (picture != null && !file(id, THUMBNAIL).exists()) {
@@ -54,7 +64,21 @@ class Copies(private val folder: File, private val youtube: YouTube, private val
                 connection.disconnect()
             }
         }
+        val there = captions(id)
+        val missing = chosen(video).filter { it.id !in there }
+        if (missing.isNotEmpty()) put(id, CAPTIONS) { it.writeText(written(there + missing.mapNotNull { track -> lines(id, track)?.let { track.id to it } })) }
         return video to copy
+    }
+
+    /** A video without its captions is better than none. */
+    private fun lines(id: String, track: Track): List<Line>? = try {
+        youtube.lines(id, track)
+    } catch (_: IOException) {
+        null
+    } catch (_: Unplayable) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
     }
 
     private fun put(id: String, name: String, write: (File) -> Unit) {
@@ -111,6 +135,7 @@ class Copies(private val folder: File, private val youtube: YouTube, private val
         const val THUMBNAIL = "thumbnail"
         const val PART = 10L * 1024 * 1024
         private const val COPY = "copy.json"
+        private const val CAPTIONS = "captions.json"
         private const val PIECE = 128 * 1024
         private const val TIMEOUT_MS = 10_000
     }

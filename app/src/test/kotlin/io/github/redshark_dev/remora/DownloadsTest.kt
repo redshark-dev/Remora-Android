@@ -22,13 +22,19 @@ class DownloadsTest {
     private val ranges = mutableListOf<String>()
     private var code = 206
 
+    private fun caption(language: String) =
+        """{"baseUrl":"https://www.youtube.com/api/timedtext?lang=$language","name":{"simpleText":"$language"},"vssId":".$language","languageCode":"$language"}"""
+
     private fun format(itag: Int, type: String, size: Int) =
         """{"itag":$itag,$type,"bitrate":1000,"initRange":{"start":"0","end":"228"},"indexRange":{"start":"229","end":"1334"},
         "url":"https://rr2---sn-a.googlevideo.com/videoplayback?itag=$itag&lmt=$lmt&clen=$size"}"""
 
-    private val youtube = youtube {
-        """{"responseContext":{"visitorData":"v"},"playabilityStatus":{"status":"OK"},
+    private var refused = "tlang"
+    private val youtube = youtube { asked ->
+        if ("timedtext" in asked) if (refused in asked) "" else """{"events":[{"tStartMs":1,"dDurationMs":2,"segs":[{"utf8":"Hi"}]}]}"""
+        else """{"responseContext":{"visitorData":"v"},"playabilityStatus":{"status":"OK"},
         "videoDetails":{"title":"T","author":"A","channelId":"UCa","lengthSeconds":"9","thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/a.jpg","width":320}]}},
+        "captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[${caption("de")},${caption("en")}]}},
         "streamingData":{"adaptiveFormats":[
             ${format(136, """"mimeType":"video/mp4; codecs=\"avc1.4D401F\"","width":1280,"height":720,"fps":30,"qualityLabel":"720p"""", picture.size)},
             ${format(251, """"mimeType":"audio/webm; codecs=\"opus\"","audioSampleRate":"48000"""", sound.size)}]}}"""
@@ -57,8 +63,8 @@ class DownloadsTest {
         folder.deleteRecursively()
     }
 
-    private fun load(parts: Int = Int.MAX_VALUE) = runBlocking {
-        val (video, copy) = copies.begin("a", 720)
+    private fun load(parts: Int = Int.MAX_VALUE, quality: Int = 720) = runBlocking {
+        val (video, copy) = copies.begin("a", quality) { it.captions }
         for (part in 1..parts) if (!copies.part(video, copy, {}, {})) break
     }
 
@@ -93,6 +99,25 @@ class DownloadsTest {
     }
 
     @Test
+    fun `another quality deletes only the files that differ`() {
+        load()
+        load(quality = Copy.SOUND_ONLY)
+        assertEquals(listOf(false, true), listOf(Copy.PICTURE, Copy.SOUND).map { copies.file("a", it).exists() })
+        assertEquals(setOf(Copy.SOUND), copies.whole("a")?.files?.keys)
+    }
+
+    @Test
+    fun `captions that fail are missing until the next try`() {
+        refused = "lang=en"
+        load()
+        assertEquals(setOf(".de"), copies.captions("a").keys)
+        refused = "lang=de"
+        load()
+        assertEquals(setOf(".de", ".en"), copies.captions("a").keys)
+        assertEquals("Hi", copies.captions("a").getValue(".en").single().text)
+    }
+
+    @Test
     fun `the first wanted that still waits is next`() {
         val wanted = listOf("c" to 3L, "a" to 1L, "b" to 2L).map { (id, position) -> Kept(id, DOWNLOADS, "", "", 0, null, 0, position = position) }
         fun next(vararg stages: Stage) = nextOf(wanted, "abc".map(Char::toString).zip(stages.toList()) { id, stage -> id to Download(id, stage) }.toMap())
@@ -104,6 +129,6 @@ class DownloadsTest {
 
     @Test
     fun `words a size`() {
-        for ((size, text) in listOf(1L to "1 MB", 94_300_000L to "94 MB", 999_400_000L to "999 MB", 999_600_000L to "1.0 GB", 1_440_000_000L to "1.4 GB")) assertEquals(text, bytes(size))
+        for ((size, text) in listOf(0L to "0 MB", 1L to "1 MB", 94_300_000L to "94 MB", 999_400_000L to "999 MB", 999_600_000L to "1.0 GB", 1_440_000_000L to "1.4 GB", 9_960_000_000L to "10 GB", 38_200_000_000L to "38 GB")) assertEquals(text, bytes(size))
     }
 }

@@ -160,7 +160,9 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         }
     }
     val thumbnail = remember(playback.id) { playback.queue.current?.thumbnail?.takeIf { playback.standing || playback.mini } }
-    val poster = if (thumbnail != null && visibleId != playback.id) rememberAsyncImagePainter(thumbnail) else null
+    val hidden = visibleId != playback.id || playback.soundOnly
+    val still = if (playback.soundOnly) player.mediaMetadata.artworkUri else thumbnail
+    val poster = if (still != null && hidden) rememberAsyncImagePainter(still) else null
     val following = playback.following
     val coming = following?.let { rememberAsyncImagePainter(it.video.thumbnail) }
     LaunchedEffect(following) { following?.run { runDown(time.last - time.first, time.first) { left = it } } }
@@ -454,7 +456,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
 
         Box(
             Modifier.fillMaxSize().drawBehind {
-                val waits = visibleId != playback.id || fullscreen.still != null
+                val waits = hidden || fullscreen.still != null
                 val still = poster?.takeIf { it.intrinsicSize.isSpecified }
                 val next = coming?.takeIf { it.intrinsicSize.isSpecified }
                 val at = picture()

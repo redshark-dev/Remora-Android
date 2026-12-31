@@ -184,8 +184,9 @@ private fun Actions(playback: Playback) = Row {
     }
     Action(R.string.save, Modifier.saves(playback)) { SaveIcon(playback) }
     val lists = playback.listed?.lists
+    val downloads = LocalDownloads.current
     Action(R.string.download, Modifier.semantics { selected = DOWNLOADS in lists.orEmpty() }.clickable(lists != null, role = Role.Button) {
-        playback.listed?.change(lists.orEmpty().let { if (DOWNLOADS in it) it - DOWNLOADS else it + DOWNLOADS })
+        playback.listed?.let { downloads.change(it.videos()) }
     }) { DownloadIcon(playback.id, DOWNLOADS in lists.orEmpty()) }
 }
 
