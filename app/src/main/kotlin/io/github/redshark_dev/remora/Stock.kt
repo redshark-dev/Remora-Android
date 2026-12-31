@@ -75,8 +75,8 @@ private fun <T, K> List<T>.newTo(old: List<T>, key: (T) -> K): List<T> {
 /** Without what is only kept to bring it back. */
 @Dao
 interface Stocks {
-    /** Never loaded, so the new videos do not wait for the time of another device. */
-    @Query("SELECT channel, name, since, 0 AS loaded, picture, left_at FROM subscription WHERE left_at IS NULL")
+    /** Never loaded, so the new videos do not wait for the time of another device. A bell starts now, so an old backup does not tell all since then. */
+    @Query("SELECT channel, name, since, 0 AS loaded, picture, left_at, CASE WHEN bell IS NOT NULL THEN CAST(strftime('%s', 'now') AS INTEGER) * 1000 END AS bell FROM subscription WHERE left_at IS NULL")
     fun subscriptions(): List<Subscription>
 
     @Query("SELECT * FROM history")

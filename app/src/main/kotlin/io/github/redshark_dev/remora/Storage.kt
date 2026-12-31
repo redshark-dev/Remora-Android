@@ -34,6 +34,8 @@ class Subscription(
     val picture: String? = null,
     /** When it was unsubscribed. The row stays for a while, so undo brings back everything. */
     @ColumnInfo(name = "left_at") val left: Long? = null,
+    /** Null without a bell, otherwise the time up to which its videos were told. */
+    val bell: Long? = null,
 )
 
 data class SubscribedChannel(val channel: String, val name: String, val picture: String?, @ColumnInfo(name = "left_at") val left: Long?)
@@ -59,6 +61,9 @@ class NewVideo(
 
 data class NewVideoOfChannel(val video: String, val channel: String, val name: String, val title: String, val published: Long, val short: Boolean, val length: String?, val views: String?, val picture: String?, val start: Long? = null)
 
+const val REJOIN = "UPDATE subscription SET left_at = NULL, bell = CASE WHEN bell IS NOT NULL AND left_at > :now - 60000 THEN :now ELSE :bell END WHERE channel = :channel AND left_at IS NOT NULL"
+const val RING_BELLS = "UPDATE subscription SET bell = CASE WHEN :now IS NOT NULL THEN coalesce(bell, :now) END WHERE left_at IS NULL AND (:channel IS NULL OR channel = :channel)"
+
 @Dao
 interface Subscriptions {
     @Query("SELECT EXISTS(SELECT 1 FROM subscription WHERE channel = :channel AND left_at IS NULL)")
@@ -70,16 +75,37 @@ interface Subscriptions {
     @Query("UPDATE subscription SET left_at = :now WHERE channel = :channel")
     fun leave(channel: String, now: Long)
 
-    @Query("UPDATE subscription SET left_at = NULL WHERE channel = :channel")
-    fun rejoin(channel: String)
+    /** A bell comes back only right after the channel was left. Otherwise it has the [bell] of a new one. */
+    @Query(REJOIN)
+    fun rejoin(channel: String, now: Long, bell: Long?)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM setting WHERE name = 'AllChannels' AND value = 'true')")
+    fun allRing(): Boolean
 
     @Transaction
     fun subscribe(channel: String, name: String, on: Boolean) {
         val now = System.currentTimeMillis()
         if (!on) return leave(channel, now)
-        add(Subscription(channel, name, now))
-        rejoin(channel)
+        val bell = if (allRing()) now else null
+        add(Subscription(channel, name, now, bell = bell))
+        rejoin(channel, now, bell)
     }
+
+    /** All of them without a [channel]. Those that have a bell keep what it has told. */
+    @Query(RING_BELLS)
+    fun ring(channel: String?, now: Long?)
+
+    @Query("UPDATE subscription SET bell = :now WHERE bell IS NOT NULL")
+    fun startBells(now: Long)
+
+    @Query("UPDATE subscription SET bell = :until WHERE channel = :channel AND bell < :until")
+    fun told(channel: String, until: Long)
+
+    @Query("SELECT channel FROM subscription WHERE bell IS NOT NULL AND left_at IS NULL")
+    fun ringing(): Flow<List<String>>
+
+    @Query("SELECT * FROM subscription WHERE bell IS NOT NULL AND left_at IS NULL")
+    fun withBell(): List<Subscription>
 
     @Query("DELETE FROM subscription WHERE left_at < :until")
     fun removeLeftBefore(until: Long)
@@ -102,6 +128,9 @@ interface Subscriptions {
 
     @Query("SELECT * FROM new_video WHERE channel = :channel")
     fun newVideos(channel: String): List<NewVideo>
+
+    @Query("SELECT video, channel, name, title, published, short, length, views, picture, start FROM new_video JOIN subscription USING (channel) WHERE video = :video")
+    fun newVideo(video: String): NewVideoOfChannel?
 
     @Query("DELETE FROM new_video WHERE channel = :channel")
     fun forget(channel: String)
@@ -368,7 +397,7 @@ val tellsShorts = object : Migration(11, 12) {
 
 @Database(
     [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class, Opening::class, Setting::class, Preference::class, Suggestion::class, Skipped::class, Searched::class, Word::class, Download::class],
-    version = 18,
+    version = 19,
     autoMigrations = [
         AutoMigration(1, 2),
         AutoMigration(2, 3),
@@ -386,6 +415,7 @@ val tellsShorts = object : Migration(11, 12) {
         AutoMigration(15, 16),
         AutoMigration(16, 17),
         AutoMigration(17, 18),
+        AutoMigration(18, 19),
     ],
 )
 abstract class Storage : RoomDatabase() {

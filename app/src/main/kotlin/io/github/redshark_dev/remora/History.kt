@@ -153,6 +153,9 @@ enum class Switch(val initially: Boolean) {
     AskEveryTime(false),
     OnlyOnWifi(true),
     CaptionsToo(true),
+    TellVideos(true),
+    TellShorts(false),
+    AllChannels(false),
     ;
 
     fun of(stored: String?) = stored?.toBoolean() ?: initially

@@ -57,8 +57,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** Without [retry] the place it concerns offers another try itself. With [undo] it tells what was done, with [longer] what is about to end. */
-class Message(val text: String, val retry: (() -> Unit)? = null, val undo: (() -> Unit)? = null, val longer: (() -> Unit)? = null)
+/** Without [retry] the place it concerns offers another try itself. With [undo] it tells what was done, with [longer] what is about to end, with [settings] what those of the phone can change. */
+class Message(val text: String, val retry: (() -> Unit)? = null, val undo: (() -> Unit)? = null, val longer: (() -> Unit)? = null, val settings: (() -> Unit)? = null)
 
 /** The one at the top of the screen; a newer one takes its place. */
 val LocalMessage = staticCompositionLocalOf<MutableState<Message?>> { error("No message") }
@@ -87,10 +87,10 @@ fun Messages(colours: Colours) {
 @Composable
 private fun Card(message: Message, colours: Colours, leave: () -> Unit) {
     val accessibility = LocalAccessibilityManager.current
-    val action = message.undo ?: message.longer ?: message.retry
+    val action = message.undo ?: message.longer ?: message.settings ?: message.retry
     var left by remember { mutableFloatStateOf(1f) }
     LaunchedEffect(Unit) {
-        val usual = if (message.undo == null && message.longer == null) TIME_MS else ONLY_WAY_MS
+        val usual = if (message.undo == null && message.longer == null && message.settings == null) TIME_MS else ONLY_WAY_MS
         val time = accessibility?.calculateRecommendedTimeoutMillis(usual, containsText = true, containsControls = action != null) ?: usual
         runDown(time, SystemClock.uptimeMillis()) { left = it }
         leave()
@@ -134,7 +134,7 @@ private fun Card(message: Message, colours: Colours, leave: () -> Unit) {
                     it()
                 }.heightIn(min = 48.dp).padding(vertical = 4.dp).background(colours.chosen, CircleShape).padding(horizontal = 16.dp),
                 Alignment.Center,
-            ) { BasicText(stringResource(if (message.undo != null) R.string.undo else if (message.longer != null) R.string.longer else R.string.try_again), style = buttonType.copy(colours.text), maxLines = 1) }
+            ) { BasicText(stringResource(if (message.undo != null) R.string.undo else if (message.longer != null) R.string.longer else if (message.settings != null) R.string.settings else R.string.try_again), style = buttonType.copy(colours.text), maxLines = 1) }
         }
     }
 }
