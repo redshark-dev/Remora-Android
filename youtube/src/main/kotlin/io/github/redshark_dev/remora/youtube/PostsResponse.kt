@@ -16,7 +16,11 @@ data class Post(
     val votes: String?,
     val explanation: List<Passage>,
     val video: SearchResult?,
+    val comments: PostComments?,
 ) : Entry
+
+/** How many there are, and the [page] of the post that knows their token. */
+class PostComments(val count: String, val page: String)
 
 /** Only a quiz has a [right] one. */
 class Choice(val text: String, val right: Boolean)
@@ -27,6 +31,7 @@ private const val CHOICES = "(totalVotes(simpleText,runs.text),choices"
 
 private const val POST =
     "backstagePostThreadRenderer.post.backstagePostRenderer(postId,publishedTimeText.runs.text,voteCount.simpleText," +
+        "actionButtons.commentActionButtonsRenderer.replyButton.buttonRenderer(text.simpleText,navigationEndpoint.browseEndpoint.params)," +
         "contentText.$WORDS," +
         "backstageAttachment(backstageImageRenderer.image.thumbnails,postMultiImageRenderer.images.backstageImageRenderer.image.thumbnails," +
         "pollRenderer$CHOICES.text.runs.text),quizRenderer$CHOICES(text.runs.text,isCorrect,explanation.$WORDS)),$FOUND))"
@@ -39,6 +44,7 @@ internal fun postsIn(response: String): Batch<Post> {
     val answer = json.parseToJsonElement(response)
     val posts = answer.all("backstagePostRenderer").mapNotNull { post ->
         val attached = post["backstageAttachment"]
+        val reply = post.find("replyButton")?.find("buttonRenderer")
         val vote = attached?.find("pollRenderer") ?: attached?.find("quizRenderer")
         Post(
             post.text("postId") ?: return@mapNotNull null,
@@ -52,6 +58,7 @@ internal fun postsIn(response: String): Batch<Post> {
             vote?.words("totalVotes"),
             passagesIn(vote?.find("explanation")),
             attached?.find("videoRenderer")?.let(::videoIn),
+            reply?.words("text")?.let { count -> reply.find("browseEndpoint")?.text("params")?.let { PostComments(count, it) } },
         )
     }
     return Batch(posts.toList(), answer.next)

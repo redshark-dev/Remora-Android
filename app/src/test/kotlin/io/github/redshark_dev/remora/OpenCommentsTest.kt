@@ -1,6 +1,7 @@
 package io.github.redshark_dev.remora
 
 import io.github.redshark_dev.remora.youtube.Comments
+import io.github.redshark_dev.remora.youtube.PostComments
 import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.test.Test
@@ -30,7 +31,7 @@ class OpenCommentsTest {
             else -> page(listOf("a3"))
         }
     }
-    private val comments = OpenComments(youtube, Comments("2", "top", "newest"), scope)
+    private val comments = ofVideo(youtube, Comments("2", "top", "newest"), scope)
 
     private fun page(ids: List<String>, replies: String? = null, next: String? = null): String {
         fun following(token: String) = """{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"$token"}}}}"""
@@ -65,6 +66,30 @@ class OpenCommentsTest {
         comments.show(CommentOrder.Top)
         assertEquals(listOf("a", "b"), rows())
         assertEquals(listOf("top", "newest"), requests.toList())
+    }
+
+    @Test
+    fun `those of a post ask it once for their token, and again after an error`() {
+        val asked = mutableListOf<String>()
+        var offline = true
+        val youtube = youtube { request ->
+            if (offline) throw IOException()
+            check("youtubei/v1/browse" in request)
+            val token = request.substringAfter("\"continuation\":\"", "post").substringBefore('"')
+            asked += token
+            if (token == "post") """{"continuationItemRenderer":{"continuationCommand":{"token":"start"}}}"""
+            else """{"sortFilterSubMenuRenderer":{"subMenuItems":[{"continuationCommand":{"token":"top"}},{"continuationCommand":{"token":"newest"}}]},${page(listOf(token)).drop(1)}"""
+        }
+        val comments = ofPost(youtube, PostComments("2", "page"), scope)
+        fun shown() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }.let { comments.rows.map { it.key } }
+        comments.show()
+        assertEquals(emptyList(), shown())
+        offline = false
+        assertIs<Feed.Rest.Failed>(comments.feed.rest).retry()
+        assertEquals(listOf("start"), shown())
+        comments.show(CommentOrder.Newest)
+        assertEquals(listOf("newest"), shown())
+        assertEquals(listOf("post", "start", "start", "newest"), asked)
     }
 
     @Test
