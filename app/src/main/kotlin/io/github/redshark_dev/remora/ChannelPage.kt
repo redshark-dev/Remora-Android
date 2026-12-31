@@ -396,14 +396,15 @@ fun FeedRows(
 }
 
 @Composable
-fun Rows(list: LazyGridState, end: Dp, width: Dp = 328.dp, gap: Dp = 16.dp, between: Dp = 12.dp, top: Dp = UNDER_ROW, content: LazyGridScope.() -> Unit) {
+fun Rows(list: LazyGridState, end: Dp, width: Dp = 328.dp, gap: Dp = 16.dp, between: Dp = 12.dp, top: Dp = UNDER_ROW, reverse: Boolean = false, content: LazyGridScope.() -> Unit) {
     ClosesSwipe(list)
     LazyVerticalGrid(
         GridCells.Adaptive(width),
         Modifier.fillMaxSize(),
         list,
         PaddingValues(16.dp, top, 16.dp, end),
-        verticalArrangement = Arrangement.spacedBy(between),
+        reverse,
+        Arrangement.spacedBy(between, if (reverse) Alignment.Bottom else Alignment.Top),
         horizontalArrangement = Arrangement.spacedBy(gap),
         content = content,
     )
