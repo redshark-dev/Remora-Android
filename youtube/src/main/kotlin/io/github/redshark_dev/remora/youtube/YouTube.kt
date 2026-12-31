@@ -45,6 +45,8 @@ class Video(
     val captions: List<Track>,
     val language: String?,
     val dash: String,
+    /** Bits per second of each stream in [dash]. */
+    val rates: Map<String, Int>,
     val hls: String?,
     val overHls: Boolean,
     internal val visitor: String,

@@ -34,7 +34,7 @@ class PlayerResponseTest {
     fun `offers one stream per codec and quality with its fallback server`() {
         val video = videoIn(
             response(
-                """{"itag":303,"mimeType":"video/webm; codecs=\"vp9\"","width":1920,"height":1080,"fps":60,$STREAM}""",
+                """{"itag":303,"mimeType":"video/webm; codecs=\"vp9\"","width":1920,"height":960,"fps":60,"qualityLabel":"1080p60","averageBitrate":700,$STREAM}""",
                 """{"itag":302,"mimeType":"video/webm; codecs=\"vp9\"","width":1280,"height":720,"fps":60,$STREAM}""",
                 """{"itag":335,"mimeType":"video/webm; codecs=\"vp9.2\"","width":1920,"height":1080,"fps":60,$HDR,$STREAM}""",
                 """{"itag":299,"mimeType":"video/mp4; codecs=\"avc1.64002A\"","width":1920,"height":1080,"fps":60,$STREAM}""",
@@ -49,7 +49,8 @@ class PlayerResponseTest {
 
         val mpd = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(video.dash.byteInputStream())
         val sets = mpd.elements("AdaptationSet").map { set -> set.elements("Representation").map { it.getAttribute("id") } }
-        assertEquals(listOf(listOf("303", "302"), listOf("299"), listOf("251"), listOf("140")), sets)
+        assertEquals(listOf(listOf("aqz-KE-bpKQ 303 1080", "aqz-KE-bpKQ 302"), listOf("aqz-KE-bpKQ 299"), listOf("aqz-KE-bpKQ 251"), listOf("aqz-KE-bpKQ 140")), sets)
+        assertEquals(listOf(700, 1000, 1000, 1000, 1000), sets.flatten().map(video.rates::get))
 
         val first = mpd.elements("Representation").first()
         assertEquals("229-1334", first.elements("SegmentBase").single().getAttribute("indexRange"))

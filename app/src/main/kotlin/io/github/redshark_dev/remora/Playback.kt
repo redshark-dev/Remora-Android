@@ -23,8 +23,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.IntSize
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
@@ -32,6 +34,8 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.database.StandaloneDatabaseProvider
@@ -41,9 +45,11 @@ import androidx.media3.datasource.HttpEngineDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ScrubbingModeParameters
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -56,6 +62,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.source.ForwardingTimeline
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.WrappingMediaSource
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
 import androidx.media3.exoplayer.upstream.ParsingLoadable
@@ -81,6 +88,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -188,6 +196,34 @@ class Playback(private val app: Remora) : Player.Listener {
             chosen = speed
         }
 
+    /** Holds for this video only, `null` follows the settings. It loads once the finger rests, so that passing one costs nothing. */
+    var quality by mutableStateOf<Int?>(null)
+    private var rested by mutableStateOf<Int?>(null)
+    private var tracks by mutableStateOf(Tracks.EMPTY)
+
+    /** Those the phone can play, from the lowest on. */
+    val qualities by derivedStateOf { tracks.streams().map { it.quality }.distinct().sorted() }
+    private var shown by mutableStateOf<Format?>(null)
+
+    /** What the chosen quality loads, or the one that plays, together with the sound. */
+    val bitsPerSecond by derivedStateOf {
+        val rates = video?.rates.orEmpty()
+        val chosen = tracks.streams().filter { it.quality == quality }
+        val picture = if (quality == null) shown else (chosen.find { it.group.isTrackSelected(it.index) } ?: chosen.firstOrNull())?.format
+        val sound = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.firstNotNullOfOrNull { group -> (0 until group.length).find(group::isTrackSelected)?.let(group::getTrackFormat) }
+        rates[picture?.id]?.plus(rates[sound?.id] ?: 0)
+    }
+
+    /** In pixels, of the window of the app or the small one over others. */
+    var window by mutableStateOf(IntSize.Zero)
+    private var mobile by mutableStateOf(false)
+    private var hardware by mutableStateOf(emptySet<String>())
+    private val miniSize = app.resources.displayMetrics.density.let { IntSize((MINI_WIDTH * it).toInt(), (MINI_HEIGHT * it).toInt()) }
+    private val limit by derivedStateOf {
+        val size = if (mini && !floating) miniSize else window
+        Limit(id, rested, app.settings[if (mobile) qualityOnMobile else qualityOnWifi].quality, size.width, size.height)
+    }
+
     /** Holds across videos, until it has stopped one. */
     var sleep by mutableStateOf<Sleep?>(null)
 
@@ -238,7 +274,7 @@ class Playback(private val app: Remora) : Player.Listener {
         }
 
     /** Whether it is in the small window over other apps. */
-    var floating = false
+    var floating by mutableStateOf(false)
 
     private val scope = MainScope()
     private val http = app.http
@@ -256,10 +292,12 @@ class Playback(private val app: Remora) : Player.Listener {
     private val cache = SimpleCache(File(app.cacheDir, "streams"), LeastRecentlyUsedCacheEvictor(CACHE_BYTES), StandaloneDatabaseProvider(app))
 
     val player = ExoPlayer.Builder(app, Renderers(app))
+        .setTrackSelector(DefaultTrackSelector(app, QualitySelection.Factory { limit }))
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .setHandleAudioBecomingNoisy(true)
         .setWakeMode(C.WAKE_MODE_NETWORK)
-        .setLoadControl(DefaultLoadControl.Builder().setBackBuffer(BACK_BUFFER_MS, true).build())
+        // Media3 takes a manifest without an address for a local file and would load only once 1 s is left.
+        .setLoadControl(DefaultLoadControl.Builder().setBackBuffer(BACK_BUFFER_MS, true).setBufferDurationsMsForLocalPlayback(LEAST_BUFFER_MS, 50_000, 1_000, 1_000).build())
         // While a finger drags, key frames are enough and arrive several times faster.
         .setScrubbingModeParameters(ScrubbingModeParameters.Builder().setFractionalSeekTolerance(1.0, 1.0).build())
         .build()
@@ -290,6 +328,33 @@ class Playback(private val app: Remora) : Player.Listener {
     init {
         player.addListener(this)
         scope.launch { snapshotFlow { held ?: speed }.collect(player::setPlaybackSpeed) }
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onVideoInputFormatChanged(time: AnalyticsListener.EventTime, format: Format, reuse: DecoderReuseEvaluation?) {
+                shown = format
+            }
+        })
+        scope.launch {
+            snapshotFlow { quality }.collectLatest {
+                if (it != null) delay(REST_MS)
+                rested = it
+            }
+        }
+        scope.launch {
+            snapshotFlow { limit }.drop(1).collect {
+                it.chosen?.let(::offerPlayer)
+                // The player loads no more of this video once the next one stands behind it.
+                if (upcoming != null && player.currentMediaItemIndex == 0) {
+                    upcoming = null
+                    player.removeMediaItem(1)
+                    prepareNext()
+                }
+            }
+        }
+        scope.launch {
+            snapshotFlow { app.settings[codec].mime?.takeIf { it in hardware } }.collect {
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredVideoMimeType(it).build()
+            }
+        }
         scope.launch { snapshotFlow { passed to offered }.collect { watch() } }
         scope.launch {
             snapshotFlow { sleep }.collectLatest {
@@ -318,6 +383,7 @@ class Playback(private val app: Remora) : Player.Listener {
                 val now = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 if (now && !online && visible && error != null && offline) retry()
                 online = now
+                mobile = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
             }
 
             override fun onLost(network: Network) {
@@ -329,6 +395,7 @@ class Playback(private val app: Remora) : Player.Listener {
             // Choosing the formats of the first video would otherwise wait for these lists.
             listOf(MimeTypes.VIDEO_VP9, MimeTypes.VIDEO_AV1, MimeTypes.VIDEO_H264, MimeTypes.AUDIO_OPUS, MimeTypes.AUDIO_AAC)
                 .forEach { MediaCodecUtil.warmDecoderInfoCache(it, false, false) }
+            hardware = Codec.entries.mapNotNull { it.mime }.filter { mime -> MediaCodecUtil.getDecoderInfos(mime, false, false).any { it.hardwareAccelerated } }.toSet()
         }
         scope.launch(Dispatchers.IO) {
             try {
@@ -498,6 +565,9 @@ class Playback(private val app: Remora) : Player.Listener {
         from = null
         standing = false
         chosen = null
+        quality = null
+        rested = null
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
         choose(null)
         video = null
         about = null
@@ -651,7 +721,7 @@ class Playback(private val app: Remora) : Player.Listener {
             .setArtworkUri(loaded.thumbnail?.let(Uri::parse))
             .build()
         val item = MediaItem.Builder().setMediaId(id).setMediaMetadata(metadata).setUri(loaded.hls.takeIf { loaded.overHls }).build()
-        return loaded to if (manifest == null) HlsMediaSource.Factory(streams).setPlaylistParserFactory(Playlists).createMediaSource(item) else source(id, loaded).createMediaSource(manifest, item)
+        return loaded to if (manifest == null) HlsMediaSource.Factory(streams).setPlaylistParserFactory(Playlists(id)).createMediaSource(item) else source(id, loaded).createMediaSource(manifest, item)
     }
 
     private fun show(id: String, loaded: Video) {
@@ -1004,6 +1074,21 @@ class Playback(private val app: Remora) : Player.Listener {
             player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !visible).build()
     }
 
+    override fun onTracksChanged(tracks: Tracks) {
+        this.tracks = tracks
+        rested?.let(::offerPlayer)
+    }
+
+    /** At first the player only takes the streams of 1 codec that fit the display. This loads the video anew, so only a quality that is missing there does it. */
+    private fun offerPlayer(quality: Int) {
+        if (!visible) return
+        val streams = player.currentTracks.streams().filter { it.quality == quality }
+        if (streams.any { it.group.isTrackSelected(it.index) }) return
+        val group = streams.map { it.group }.maxWithOrNull(compareBy({ it.getTrackFormat(0).sampleMimeType in hardware }, { it.isSelected })) ?: return
+        val override = TrackSelectionOverride(group.mediaTrackGroup, (0 until group.length).filter(group::isTrackSupported))
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setOverrideForType(override).build()
+    }
+
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         playing = isPlaying
         loadVideoWhileVisible()
@@ -1062,18 +1147,30 @@ class Playback(private val app: Remora) : Player.Listener {
             if (info.exception is Refused) C.TIME_UNSET else super.getRetryDelayMsFor(info)
     }
 
-    private object Playlists : HlsPlaylistParserFactory {
+    /** Names the pictures by their [video], so that a chosen quality finds them. */
+    private class Playlists(private val video: String) : HlsPlaylistParserFactory {
         override fun createPlaylistParser() = ParsingLoadable.Parser<HlsPlaylist> { uri, input ->
-            HlsPlaylistParser().parse(uri, withoutHdrAndDubs(input.readBytes().decodeToString()).byteInputStream())
+            val playlist = HlsPlaylistParser().parse(uri, withoutHdrAndDubs(input.readBytes().decodeToString()).byteInputStream())
+            if (playlist is HlsMultivariantPlaylist) named(playlist) else playlist
         }
 
         override fun createPlaylistParser(playlist: HlsMultivariantPlaylist, previous: HlsMediaPlaylist?) = HlsPlaylistParser(playlist, previous)
+
+        private fun named(playlist: HlsMultivariantPlaylist) = playlist.run {
+            HlsMultivariantPlaylist(
+                baseUri, tags, variants.map { it.copyWithFormat(it.format.buildUpon().setId("$video ${it.format.id}").build()) },
+                videos, audios, subtitles, closedCaptions, muxedAudioFormat, muxedCaptionFormats,
+                hasIndependentSegments, variableDefinitions, sessionKeyDrmInitData, contentSteeringInfo,
+            )
+        }
     }
 
     private companion object {
         const val CONNECT_TIMEOUT_MS = 3_000
         const val ADDRESS_TIMEOUT_MS = 3_000L
         const val BACK_BUFFER_MS = 30_000
+        const val LEAST_BUFFER_MS = 15_000
+        const val REST_MS = 300L
         const val PREPARE_MS = 20_000
         const val FOLLOW_MS = 5_000
         const val RECORD_MS = 10_000L
