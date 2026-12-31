@@ -271,6 +271,14 @@ class YouTube(
     /** Those of a video, or the replies to one of them. */
     fun comments(token: String) = commentsIn(post("next", null, COMMENTS_FIELDS, WEB) { put("continuation", token) })
 
+    /** About 50 messages before and after [millis], or those that follow a page. */
+    fun chat(token: String, millis: Long? = null) = chatIn(
+        post("live_chat/get_live_chat_replay", null, CHAT_FIELDS, WEB) {
+            put("continuation", token)
+            if (millis != null) putJsonObject("currentPlayerState") { put("playerOffsetMs", millis.toString()) }
+        },
+    )
+
     /** YouTube keeps this number to itself, so Return YouTube Dislike estimates it. */
     fun dislikes(id: String) = dislikesIn(answer("https://returnyoutubedislikeapi.com/votes?videoId=$id"))
 

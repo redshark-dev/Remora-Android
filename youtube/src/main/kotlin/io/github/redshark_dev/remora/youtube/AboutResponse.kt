@@ -25,12 +25,14 @@ data class About(
     /** The id of what YouTube would play next. It is one of [related]. */
     val suggested: String? = null,
     @Transient val comments: Comments? = null,
+    /** The token of the chat of a past stream. */
+    @Transient val replay: String? = null,
 )
 
 @Serializable
 class Chapter(val second: Int, val title: String)
 
-/** A piece of a description or a comment. It leads to a web page, a channel, another video, a second of this one, or nowhere. A [logo] stands for the site it leads to. */
+/** A piece of a description, a comment or a chat message. It leads to a web page, a channel, another video, a second of this one, or nowhere. A [logo] stands for the site it leads to, or in place of a text that leads nowhere. */
 @Serializable
 class Passage(val text: String, val url: String? = null, val video: String? = null, val second: Int? = null, val channel: String? = null, val logo: String? = null)
 
@@ -58,7 +60,7 @@ internal const val ABOUT_FIELDS =
         ",onTap.innertubeCommand(urlEndpoint.url,watchEndpoint.videoId,browseEndpoint.browseId))" +
         ",attachmentRuns(startIndex,element.type.imageType.image.sources.url)))" +
         ",contents.twoColumnWatchNextResults.autoplay.autoplay.sets.autoplayVideo.watchEndpoint.videoId" +
-        ",$RELATED($RELATED_VIDEO,$NEXT),$COMMENTS"
+        ",$RELATED($RELATED_VIDEO,$NEXT),$COMMENTS,$REPLAY"
 
 internal fun aboutIn(response: String): About {
     val contents = json.parseToJsonElement(response)
@@ -78,6 +80,7 @@ internal fun aboutIn(response: String): About {
         relatedIn(contents),
         contents.find("autoplayVideo")?.find("watchEndpoint")?.text("videoId"),
         commentsOf(contents),
+        replayOf(contents),
     )
 }
 
