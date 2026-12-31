@@ -242,6 +242,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             if (!landscape && playing) (activity as MainActivity).repeatOnLifecycle(Lifecycle.State.STARTED) { mini.rehearse() }
         }
         LaunchedEffect(playback.mini) { if (landscape && !playback.mini && !fullscreen.on) fullscreen.enter() }
+        LaunchedEffect(playback.mini, fullscreen.moving) { if (playback.mini && fullscreen.on && !fullscreen.moving) fullscreen.leave() }
         LaunchedEffect(ratio, window, playback.mini) { fullscreen.orient(playback.mini) }
         val full = fit(Size(window.width.toFloat(), window.height.toFloat()), ratio)
         val inline = remember(upright, ratio, top, bottom) {
