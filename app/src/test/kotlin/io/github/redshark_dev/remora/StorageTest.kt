@@ -86,7 +86,7 @@ class StorageTest {
 
     @Test
     fun `an update keeps every row of 0_1_0`() {
-        val now = schema(19)
+        val now = schema(20)
         BundledSQLiteDriver().open(":memory:").use { old ->
             val tables = old.create(schema(12))
             for (table in tables) {
@@ -101,6 +101,7 @@ class StorageTest {
             Storage_AutoMigration_16_17_Impl().migrate(old)
             Storage_AutoMigration_17_18_Impl().migrate(old)
             Storage_AutoMigration_18_19_Impl().migrate(old)
+            Storage_AutoMigration_19_20_Impl().migrate(old)
             for (table in tables) {
                 val added = when (table) {
                     "kept", "queued" -> mapOf("channelId" to null)
@@ -111,7 +112,7 @@ class StorageTest {
                 assertEquals(before.getValue(table) + added, old.rows("SELECT * FROM $table").single(), table)
             }
             BundledSQLiteDriver().open(":memory:").use { new ->
-                assertEquals(new.create(now).associateWith { new.columns(it) }, (tables + "skipped" + "searched" + "word" + "download").associateWith { old.columns(it) })
+                assertEquals(new.create(now).associateWith { new.columns(it) }, (tables + "skipped" + "searched" + "word" + "download" + "reminder").associateWith { old.columns(it) })
             }
         }
     }
@@ -126,7 +127,7 @@ class StorageTest {
     @Test
     fun `only a video known by its ID takes the title that has loaded`() {
         BundledSQLiteDriver().open(":memory:").use { storage ->
-            storage.create(schema(19))
+            storage.create(schema(20))
             for ((list, title) in listOf("known" to "Mine", "new" to "")) {
                 storage.execSQL("INSERT INTO kept (video, list, title, channel, seconds, since, position, gone, short) VALUES ('a', '$list', '$title', '', 0, 7, 3, 0, 0)")
             }
@@ -144,7 +145,7 @@ class StorageTest {
     @Test
     fun `a bell starts once and comes back only right after the channel was left`() {
         BundledSQLiteDriver().open(":memory:").use { storage ->
-            storage.create(schema(19))
+            storage.create(schema(20))
             // Channel, when it was left and its bell.
             for ((channel, left, bell) in listOf(Triple("on", "NULL", "5"), Triple("off", "NULL", "NULL"), Triple("just left", "99000", "5"), Triple("long left", "1000", "5"))) {
                 storage.execSQL("INSERT INTO subscription (channel, name, since, left_at, bell) VALUES ('$channel', '', 0, $left, $bell)")
@@ -165,6 +166,24 @@ class StorageTest {
             run(RING_BELLS, ":now" to null, ":channel" to "on")
             for (channel in listOf("off", "just left", "long left")) run(REJOIN, ":now" to 100_001L, ":bell" to null, ":channel" to channel)
             assertEquals(mapOf("on" to null, "off" to "100000", "just left" to "100001", "long left" to null), bells())
+        }
+    }
+
+    @Test
+    fun `a reminder moves along with its video until it was told`() {
+        BundledSQLiteDriver().open(":memory:").use { storage ->
+            storage.create(schema(20))
+            // Video, its start in the feed and when its reminder asks next. All were planned for 5.
+            for ((video, start, at) in listOf(Triple("moved", "9", "5"), Triple("late", "5", "6"), Triple("told", "9", "NULL"), Triple("running", "NULL", "5"))) {
+                storage.execSQL("INSERT INTO new_video (video, channel, title, published, short, start) VALUES ('$video', '', '', 0, 0, $start)")
+                storage.execSQL("INSERT INTO reminder (video, title, channel, start, at) VALUES ('$video', '', '', 5, $at)")
+            }
+            storage.execSQL("INSERT INTO reminder (video, title, channel, start, at) VALUES ('not in the feed', '', '', 5, 5)")
+            storage.execSQL(MOVE_REMINDERS)
+            assertEquals(
+                mapOf("moved" to listOf("9", "9"), "late" to listOf("5", "6"), "told" to listOf("5", null), "running" to listOf("5", "5"), "not in the feed" to listOf("5", "5")),
+                storage.rows("SELECT * FROM reminder").associate { it["video"]!! to listOf(it["start"], it["at"]) },
+            )
         }
     }
 

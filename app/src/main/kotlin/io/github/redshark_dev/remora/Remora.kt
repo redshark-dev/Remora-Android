@@ -51,6 +51,7 @@ class Remora : Application(), SingletonImageLoader.Factory {
     val updates by lazy { Updates(this, settings, ::connect) { playback.message.value = it } }
     val downloads by lazy { Downloads(this, ::connect) }
     val bells by lazy { Bells(this) }
+    val reminders by lazy { Reminders(this) }
     /** A page waits for all of its sources, so one that hangs is given up early. */
     val suggestions by lazy { Suggestions(YouTube(5_000, settings::country, connect = ::connect), storage.preferences(), storage.history()) }
 
@@ -81,6 +82,7 @@ class Remora : Application(), SingletonImageLoader.Factory {
         shorts.load()
         home.load()
         bells.load()
+        reminders.load()
     }
 
     @OptIn(ExperimentalCoilApi::class)

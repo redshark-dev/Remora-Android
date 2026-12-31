@@ -13,6 +13,7 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
 import android.provider.Settings.EXTRA_APP_PACKAGE
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -106,44 +107,26 @@ class Bells(private val app: Remora) {
         val (channels, watched, shorts) = withContext(threads) {
             Triple(subscriptions.withBell(), app.storage.history().watched().toSet(), settings.on(Switch.TellShorts) && !settings.on(Switch.HideShorts))
         }
+        val reminded = withContext(threads) { app.storage.reminders().all().toSet() }
         channels.forEach { channel ->
             launch(threads) {
                 val waiting = subscriptions.newVideos(channel.channel).filterNot(NewVideo::watchable).map(NewVideo::video).toSet()
                 runInterruptible { subscriptions.load(channel.channel, app.youtube) }
                 val videos = subscriptions.newVideos(channel.channel)
-                videos.untold(channel.bell ?: return@launch, waiting, watched, shorts).forEach { tell(it, channel.name) }
+                videos.untold(channel.bell ?: return@launch, waiting, watched, reminded, shorts).forEach { tell(it, channel.name) }
                 videos.maxOfOrNull(NewVideo::published)?.let { subscriptions.told(channel.channel, it) }
             }
         }
     }
 
     private suspend fun tell(video: NewVideo, channel: String) {
-        val picture = SingletonImageLoader.get(app).execute(ImageRequest.Builder(app).data("https://i.ytimg.com/vi_webp/${video.video}/mqdefault.webp").allowHardware(false).build()).image
-        val link = "https://youtu.be/${video.video}".toUri()
         fun action(name: String, label: Int) = Notification.Action.Builder(
             null,
             app.getString(label),
-            PendingIntent.getBroadcast(app, 0, Intent(name, link, app, BellReceiver::class.java), PendingIntent.FLAG_IMMUTABLE),
+            PendingIntent.getBroadcast(app, 0, Intent(name, link(video.video), app, BellReceiver::class.java), PendingIntent.FLAG_IMMUTABLE),
         ).build()
-        val manager = app.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(NEW_VIDEOS, app.getString(R.string.new_videos), NotificationManager.IMPORTANCE_DEFAULT))
-        manager.notify(
-            video.video,
-            NOTIFICATION,
-            Notification.Builder(app, NEW_VIDEOS)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setLargeIcon(picture?.toBitmap())
-                .setContentTitle(video.title)
-                .setContentText(channel)
-                .setWhen(video.published)
-                .setShowWhen(true)
-                .setContentIntent(PendingIntent.getActivity(app, 0, Intent(Intent.ACTION_VIEW, link, app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
-                .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
-                .addAction(action(NEXT, R.string.next))
-                .addAction(action(SAVE, R.string.save))
-                .build(),
-        )
+        val kind = NotificationChannel("new_videos", app.getString(R.string.new_videos), NotificationManager.IMPORTANCE_DEFAULT)
+        app.tell(kind, video.video, video.title, channel, video.published, app.picture(video.video), action(NEXT, R.string.next), action(SAVE, R.string.save))
     }
 
     /** Runs an action of the notification of a [video]. */
@@ -158,19 +141,46 @@ class Bells(private val app: Remora) {
 
     private companion object {
         const val JOB = 3
-        const val NOTIFICATION = 3
-        const val NEW_VIDEOS = "new_videos"
         const val NEXT = "next"
         const val SAVE = "save"
     }
 }
 
+private const val NOTIFICATION = 3
+
+private fun link(video: String) = "https://youtu.be/$video".toUri()
+
+suspend fun Remora.picture(video: String) =
+    SingletonImageLoader.get(this).execute(ImageRequest.Builder(this).data("https://i.ytimg.com/vi_webp/$video/mqdefault.webp").allowHardware(false).build()).image?.toBitmap()
+
+/** A tap opens the [video]. */
+fun Remora.tell(kind: NotificationChannel, video: String, title: String, text: String, since: Long, picture: Bitmap?, vararg actions: Notification.Action) {
+    val manager = getSystemService(NotificationManager::class.java)
+    manager.createNotificationChannel(kind)
+    manager.notify(
+        video,
+        NOTIFICATION,
+        Notification.Builder(this, kind.id)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(picture)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setWhen(since)
+            .setShowWhen(true)
+            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(Intent.ACTION_VIEW, link(video), this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setActions(*actions)
+            .build(),
+    )
+}
+
 /** One that YouTube tells neither a length nor views of has yet to start, or it did not say so yet. */
 private fun NewVideo.watchable() = short || if (length == null) views != null else length != UPCOMING
 
-/** Those published after the [bell] was last heard, and those that were [waiting] to start until now. */
-fun List<NewVideo>.untold(bell: Long, waiting: Set<String>, watched: Set<String>, shorts: Boolean) =
-    filter { it.watchable() && (it.published > bell || it.video in waiting) && it.video !in watched && (shorts || !it.short) }
+/** Those published after the [bell] was last heard, and those that were [waiting] to start until now. A reminder speaks for its video alone. */
+fun List<NewVideo>.untold(bell: Long, waiting: Set<String>, watched: Set<String>, reminded: Set<String>, shorts: Boolean) =
+    filter { it.watchable() && (it.published > bell || it.video in waiting) && it.video !in watched && it.video !in reminded && (shorts || !it.short) }
 
 class BellService : JobService() {
     private val scope = MainScope()
@@ -197,38 +207,47 @@ class BellService : JobService() {
 class BellReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val video = videoId(intent.dataString ?: return) ?: return
-        val scope = MainScope()
-        // Without a window nobody else tells the flows of the app that its state has changed.
-        val writes = Snapshot.registerGlobalWriteObserver { scope.launch { Snapshot.sendApplyNotifications() } }
-        val pending = goAsync()
-        scope.launch {
-            try {
-                withTimeoutOrNull(TIME_MS) { (context.applicationContext as Remora).bells.act(intent.action, video) }
-            } finally {
-                writes.dispose()
-                pending.finish()
-            }
-        }
-    }
-
-    private companion object {
-        /** Android waits 10 s. */
-        const val TIME_MS = 8_000L
+        finishLater { (context.applicationContext as Remora).bells.act(intent.action, video) }
     }
 }
 
-/** Rings the bell of a channel, or of all without one. Turning it on asks Android for the permission it needs. */
+fun BroadcastReceiver.finishLater(work: suspend () -> Unit) {
+    val scope = MainScope()
+    // Without a window nobody else tells the flows of the app that its state has changed.
+    val writes = Snapshot.registerGlobalWriteObserver { scope.launch { Snapshot.sendApplyNotifications() } }
+    val pending = goAsync()
+    scope.launch {
+        try {
+            // Android waits 10 s.
+            withTimeoutOrNull(8_000) { work() }
+        } finally {
+            writes.dispose()
+            pending.finish()
+        }
+    }
+}
+
+/** Rings the bell of a channel, or of all without one. */
 @Composable
 fun rememberRing(): (channel: String?, on: Boolean) -> Unit {
     val bells = LocalBells.current
+    val ask = rememberPermission()
+    return { channel, on ->
+        bells.ring(channel, on)
+        if (on) ask()
+    }
+}
+
+/** Asks Android for the permission to notify while it is missing. */
+@Composable
+fun rememberPermission(): () -> Unit {
     val message = LocalMessage.current
     val context = LocalContext.current
     val blocked = stringResource(R.string.notifications_blocked)
     val asks = rememberLauncherForActivityResult(RequestPermission()) { granted ->
         if (!granted) message.value = Message(blocked, settings = { context.startActivity(Intent(ACTION_APP_NOTIFICATION_SETTINGS).putExtra(EXTRA_APP_PACKAGE, context.packageName)) })
     }
-    return { channel, on ->
-        bells.ring(channel, on)
-        if (on && !context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) asks.launch(Manifest.permission.POST_NOTIFICATIONS)
+    return {
+        if (!context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) asks.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }

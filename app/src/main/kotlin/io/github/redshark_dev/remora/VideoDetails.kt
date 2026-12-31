@@ -342,14 +342,14 @@ fun SubscribeButton(on: Boolean, label: String, colours: Colours, pill: (() -> C
     }
 }
 
-/** Swings when it is turned on. Round, on a [pill]. */
+/** Swings when it is turned on. On a [pill], round without a [text]. */
 @Composable
-fun BellButton(on: Boolean, label: String, colours: Colours, pill: () -> Color, modifier: Modifier = Modifier, tap: () -> Unit) {
+fun BellButton(on: Boolean, label: String, colours: Colours, pill: () -> Color, modifier: Modifier = Modifier, text: String? = null, tap: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val hop = remember { Animatable(0f) }
     val filled by animateFloatAsState(if (on) 1f else 0f)
-    Box(
+    Row(
         modifier
             .toggleable(on, role = Role.Switch) {
                 haptics.performHapticFeedback(if (on) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
@@ -357,15 +357,21 @@ fun BellButton(on: Boolean, label: String, colours: Colours, pill: () -> Color, 
                 if (!on) scope.launch { hop.hop() }
             }
             .semantics { contentDescription = label }
-            .size(36.dp, 48.dp)
             .pill(pill)
-            .graphicsLayer {
-                transformOrigin = TransformOrigin(0.5f, 0.35f)
+            .then(if (text == null) Modifier.width(36.dp) else Modifier.padding(horizontal = 16.dp))
+            .height(48.dp),
+        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.graphicsLayer {
+                transformOrigin = TransformOrigin(0.5f, 0.14f)
                 rotationZ = 24 * hop.value
             },
-        Alignment.Center,
-    ) {
-        Icon(R.drawable.ic_bell, null, colours.secondary, Modifier.graphicsLayer { alpha = 1 - filled })
-        Icon(R.drawable.ic_bell_on, null, colours.text, Modifier.graphicsLayer { alpha = filled })
+        ) {
+            Icon(R.drawable.ic_bell, null, colours.secondary, Modifier.graphicsLayer { alpha = 1 - filled })
+            Icon(R.drawable.ic_bell_on, null, colours.text, Modifier.graphicsLayer { alpha = filled })
+        }
+        if (text != null) BasicText(text, style = buttonType.copy(colours.text), maxLines = 1)
     }
 }

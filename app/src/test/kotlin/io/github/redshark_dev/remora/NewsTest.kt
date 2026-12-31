@@ -203,14 +203,14 @@ class NewsTest {
 
     @Test
     fun `tells only what came after the bell and nobody has watched`() {
-        val videos = listOf("before" to 10L, "video" to 11L, "watched" to 12L, "short" to 13L).map { (id, published) -> NewVideo(id, "a", "", published, id == "short", "1:00") }
-        for ((shorts, told) in listOf(false to listOf("video"), true to listOf("video", "short"))) assertEquals(told, videos.untold(10, emptySet(), setOf("watched"), shorts).map { it.video })
-        assertEquals(emptyList(), videos.untold(13, emptySet(), emptySet(), true))
+        val videos = listOf("before" to 10L, "video" to 11L, "watched" to 12L, "short" to 13L, "reminded" to 14L).map { (id, published) -> NewVideo(id, "a", "", published, id == "short", "1:00") }
+        for ((shorts, told) in listOf(false to listOf("video"), true to listOf("video", "short"))) assertEquals(told, videos.untold(10, emptySet(), setOf("watched"), setOf("reminded"), shorts).map { it.video })
+        assertEquals(emptyList(), videos.untold(14, emptySet(), emptySet(), emptySet(), true))
     }
 
     @Test
     fun `tells a video that starts later once it can be watched`() {
-        fun told(length: String?, views: String?, bell: Long, vararg waiting: String) = listOf(NewVideo("a", "a", "", 11, false, length, views)).untold(bell, waiting.toSet(), emptySet(), false).size
+        fun told(length: String?, views: String?, bell: Long, vararg waiting: String) = listOf(NewVideo("a", "a", "", 11, false, length, views)).untold(bell, waiting.toSet(), emptySet(), emptySet(), false).size
         assertEquals(listOf(0, 0), listOf(told(UPCOMING, null, 10), told(UPCOMING, null, 11, "a")))
         // Nobody could tell yet that it starts later.
         assertEquals(listOf(0, 1), listOf(told(null, null, 10), told(null, "5 views", 10)))
@@ -241,6 +241,7 @@ class NewsTest {
         override fun newVideos(channel: String) = replaced.value[channel].orEmpty()
         override fun forget(channel: String) = Unit
         override fun add(videos: List<NewVideo>) = error("")
+        override fun moveReminders() = error("")
 
         @Synchronized
         override fun replace(channel: String, videos: List<NewVideo>, now: Long, picture: String?) {
