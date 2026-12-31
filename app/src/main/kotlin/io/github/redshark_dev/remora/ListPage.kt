@@ -183,7 +183,7 @@ fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp)
                 selection.end()
             }
             val removes = list.feed == null && list.id != Shelf.Liked.name && list.id != Shelf.Disliked.name
-            Selecting(selection, selection.actions { it } + listOfNotNull(remove.takeIf { removes }), colours) {
+            Selecting(selection, selection.actions(loads = list.id != DOWNLOADS) { it } + listOfNotNull(remove.takeIf { removes }), colours) {
                 Crossfade(if (editing) Pill.Edit else if (list.searching) Pill.Search else Pill.Play, animationSpec = tween(150)) {
                     when (it) {
                         Pill.Edit -> PillButton(R.drawable.ic_check, R.string.done, colours, white = true, press = ::endEditing)
@@ -222,11 +222,14 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
     val own = mine.own.collectAsState().value ?: return
     val all = list.stored ?: return
     val shelf = Shelf.entries.find { it.name == list.id }
-    val name = if (shelf != null) stringResource(shelf.label) else list.renamed ?: own.find { it.id == list.id }?.name.orEmpty()
+    val downloads = LocalDownloads.current.takeIf { list.id == DOWNLOADS }
+    val rows = downloads?.rows?.collectAsState()?.value.orEmpty()
+    val waits = stringResource(R.string.waits_for_wifi).takeIf { downloads?.wifi?.collectAsState()?.value == false }
+    val name = if (downloads != null) stringResource(R.string.downloads) else if (shelf != null) stringResource(shelf.label) else list.renamed ?: own.find { it.id == list.id }?.name.orEmpty()
     LoadTitles(list.state, remember(all) { all.filter { it.title.isEmpty() }.associate { it.video to it.video } })
     list.editing?.let { return Edited(list, it, colours, top, end) }
     val order by remember(list) { mine.order(list.id) }.collectAsState(null)
-    val orders = if (shelf == null) ListOrder.entries else ListOrder.entries - ListOrder.Mine
+    val orders = if (shelf == null && downloads == null) ListOrder.entries else ListOrder.entries - ListOrder.Mine
     val there = remember(all) { all.filterNot { it.gone } }
     val shown = list.shownStored.orEmpty()
     val titles = LocalTitles.current
@@ -242,7 +245,7 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
             Head(
                 name,
                 1,
-                facts(there.size, there.length(Kept::length)),
+                facts(there.size, there.length(Kept::length)) + listOfNotNull(there.size(rows).takeIf { it > 0 }?.let(::bytes).takeIf { downloads != null }),
                 colours,
                 {
                     // Its touch area is taller than the line.
@@ -255,7 +258,7 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
         },
         {
             Floated(list.state, name, 1, colours, top) {
-                if (shelf == null) Box(
+                if (shelf == null && downloads == null) Box(
                     Modifier.clickable(role = Role.Button) {
                         endSearch()
                         list.edit(name)
@@ -264,13 +267,24 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
                 ) { Icon(R.drawable.ic_pencil, stringResource(R.string.edit), colours.text) }
             }
         },
-        { if (shown.isEmpty()) if (all.isEmpty()) Empty(shelf?.icon ?: R.drawable.ic_new, R.string.no_videos, colours, it) else Empty(R.drawable.ic_search, R.string.no_results, colours, it) },
+        { if (shown.isEmpty()) if (all.isEmpty()) Empty(if (downloads != null) R.drawable.ic_download else shelf?.icon ?: R.drawable.ic_new, R.string.no_videos, colours, it) else Empty(R.drawable.ic_search, R.string.no_results, colours, it) },
     ) { video ->
         // In Saved the button takes a video out, so it stays there to be brought back.
         fun back() = mine.write { mark(list.id, listOf(video.video), false) }
         val swipes = swipesOf(video.video, shelf == Shelf.Saved) { video }
-        val sides = if (video.gone && shelf == null) Swipes(swipes.right, listOf(SwipeAction(R.string.bring_back, { R.drawable.ic_undo }, ::back))) else swipes
-        SmallVideo(titles.shown(video), video.channel, list.selection, colours, sides, video.gone) {
+        val sides = if (video.gone && shelf == null) Swipes(swipes.right, listOf(SwipeAction(R.string.bring_back, { R.drawable.ic_undo }, ::back))) else if (downloads != null) Swipes(swipes.right, listOf(SwipeAction(R.string.delete, { R.drawable.ic_trash }) { mine.write { mark(list.id, listOf(video.video), true) } }))
+        else swipes
+        val result = titles.shown(video)
+        val row = rows[video.video] ?: Download(video.video)
+        SmallVideo(
+            if (downloads == null) result else downloads.shown(result, row, waits),
+            video.channel,
+            list.selection,
+            colours,
+            sides,
+            video.gone,
+            { if (downloads != null && row.stage != Stage.Done && !video.gone) Progress(downloads, row, !list.selection.active) },
+        ) {
             if (video.gone && shelf == null) back() else play(shown.dropWhile { it !== video }.filter { it === video || !it.gone })
         }
     }

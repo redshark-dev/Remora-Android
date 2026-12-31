@@ -3,6 +3,7 @@ package io.github.redshark_dev.remora.youtube
 import kotlinx.serialization.Serializable
 
 /** The captions of a video in 1 [language], a code like `de-AT`. The [address] ends after some hours. */
+@Serializable
 class Track(val id: String, val name: String, val language: String, val automatic: Boolean, internal val address: String)
 
 /** Both ends in ms. */

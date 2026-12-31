@@ -1,15 +1,19 @@
 package io.github.redshark_dev.remora
 
+import android.Manifest
 import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.Box
@@ -37,6 +41,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.redshark_dev.remora.youtube.videoId
+import kotlinx.coroutines.flow.filterNotNull
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as Remora
@@ -83,6 +88,15 @@ class MainActivity : ComponentActivity() {
                     app.crashes.look()
                     app.backup.plan()
                     app.updates.look()
+                    app.downloads.look()
+                }
+            }
+            val asks = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+            LaunchedEffect(Unit) {
+                var before = Int.MAX_VALUE
+                app.downloads.wanted.filterNotNull().collect {
+                    if (it.size > before && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) asks.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    before = it.size
                 }
             }
             val free = !playing && !app.home.asking
@@ -97,7 +111,7 @@ class MainActivity : ComponentActivity() {
             }
             val phone = LocalHapticFeedback.current
             val haptics = remember(phone) { Haptics(phone, app.settings) }
-            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalTitles provides app.titles, LocalHome provides app.home, LocalPlayback provides playback, LocalWatched provides app.watched, LocalSearches provides app.searches, LocalUpdates provides app.updates, LocalCrashes provides app.crashes, LocalBackup provides app.backup, LocalSunk provides sunk::floatValue) {
+            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalTitles provides app.titles, LocalHome provides app.home, LocalPlayback provides playback, LocalWatched provides app.watched, LocalSearches provides app.searches, LocalUpdates provides app.updates, LocalCrashes provides app.crashes, LocalBackup provides app.backup, LocalDownloads provides app.downloads, LocalSunk provides sunk::floatValue) {
                 Box(Modifier.showWhile { !playing || !mini.large && !inPictureInPicture }) {
                     CompositionLocalProvider(LocalJoined provides (playing || crashed || update != null), LocalSeen provides { playback.id == null || !mini.large }) {
                         SearchScreen(search, { news }, { history }, playback::open)

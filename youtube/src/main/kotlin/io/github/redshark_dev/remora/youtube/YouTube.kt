@@ -34,7 +34,7 @@ class Unplayable(reason: String, val passing: Boolean = false) : Exception(reaso
 /** Reached, but without the answer asked for. */
 class Refused(reason: String, val code: Int) : IOException(reason)
 
-class Video(
+class Video internal constructor(
     val title: String,
     val author: String,
     val channel: String,
@@ -51,10 +51,11 @@ class Video(
     val overHls: Boolean,
     internal val visitor: String,
     private val servers: List<String>,
-    private val streams: List<String>,
+    internal val formats: List<Format>,
     private val youtube: YouTube,
-    private val id: String,
+    internal val id: String,
 ) {
+    private val streams = formats.map { it.url!! }
     private val fastest = AtomicReference<String>()
     private val turn = ReentrantLock()
 
@@ -63,11 +64,11 @@ class Video(
     private var successor: Video? = null
     private var hopeless: Refused? = null
 
-    /** Finds out in advance whether YouTube serves the end, unless its visitor is known to be good. Blocks. */
+    /** Finds out in advance whether YouTube serves the end, unless its visitor is known to be good. A copy has no streams to serve. Blocks. */
     fun check() = renewing {
         if (overHls) return@renewing
         val now = successor ?: this
-        if (seconds >= PROOF_S && !youtube.trusts(now.visitor) && !youtube.serves(now)) renew(now)
+        if (streams.isNotEmpty() && seconds >= PROOF_S && !youtube.trusts(now.visitor) && !youtube.serves(now)) renew(now)
     }
 
     /**
@@ -206,6 +207,10 @@ class YouTube(
         if (visitor != this.visitor) return
         this.visitor = null
         memory.visitor = null
+    }
+
+    fun video(copy: Copy) = copy.run {
+        Video(title, author, channel, seconds, short, thumbnail, storyboard, captions, language, dash, emptyMap(), null, false, "", emptyList(), emptyList(), this@YouTube, id)
     }
 
     fun video(id: String): Video {

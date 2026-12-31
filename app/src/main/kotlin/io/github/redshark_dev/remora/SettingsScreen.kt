@@ -415,7 +415,7 @@ fun ImportAction(@StringRes text: Int, colours: Colours) {
 @Composable
 fun ImportButton(found: Backup.Found, colours: Colours) {
     val backup = LocalBackup.current
-    PillButton(R.drawable.ic_import, R.string.import_file, colours, white = true) { backup.take(found) }
+    PillButton(R.drawable.ic_download, R.string.import_file, colours, white = true) { backup.take(found) }
 }
 
 /** The page that [opens] once a file was read, and what was found in it. */

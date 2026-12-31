@@ -134,7 +134,7 @@ fun Set<Shelf>.tapped(shelf: Shelf) = when (shelf) {
 @Entity(tableName = "kept", primaryKeys = ["video", "list"])
 data class Kept(
     val video: String,
-    /** The name of a [Shelf] or the id of an [OwnList]. */
+    /** The name of a [Shelf], [DOWNLOADS] or the id of an [OwnList]. */
     val list: String,
     val title: String,
     val channel: String,
@@ -222,11 +222,12 @@ interface Library {
     @Query("UPDATE own_list SET used = :now WHERE id IN (:lists)")
     fun use(lists: Set<String>, now: Long)
 
-    /** Puts the videos on the lists [on] and takes them from the lists [off]. The first of them counts as the latest. */
+    /** Puts the videos on the lists [on] and takes them from the lists [off]. The first of them counts as the latest. A download only counts as gone, so its files are still there if it comes back. */
     @Transaction
     fun change(videos: List<Kept>, on: Set<String>, off: Set<String>, now: Long) {
         videos.forEachIndexed { index, video ->
-            remove(video.video, off)
+            remove(video.video, off - DOWNLOADS)
+            if (DOWNLOADS in off) mark(DOWNLOADS, listOf(video.video), true)
             add(on.filterNot { contains(video.video, it) }.map { video.copy(list = it, since = now - index, position = now + index) })
         }
         use(on, now)
@@ -361,8 +362,8 @@ val tellsShorts = object : Migration(11, 12) {
 }
 
 @Database(
-    [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class, Opening::class, Setting::class, Preference::class, Suggestion::class, Skipped::class, Searched::class, Word::class],
-    version = 16,
+    [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class, Opening::class, Setting::class, Preference::class, Suggestion::class, Skipped::class, Searched::class, Word::class, Download::class],
+    version = 17,
     autoMigrations = [
         AutoMigration(1, 2),
         AutoMigration(2, 3),
@@ -378,6 +379,7 @@ val tellsShorts = object : Migration(11, 12) {
         AutoMigration(13, 14),
         AutoMigration(14, 15),
         AutoMigration(15, 16),
+        AutoMigration(16, 17),
     ],
 )
 abstract class Storage : RoomDatabase() {
@@ -393,4 +395,5 @@ abstract class Storage : RoomDatabase() {
     abstract fun preferences(): Preferences
     abstract fun feed(): StoredFeed
     abstract fun stocks(): Stocks
+    abstract fun downloads(): StoredDownloads
 }

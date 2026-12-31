@@ -36,7 +36,7 @@ class MyLists(private val shorts: Shorts, open: () -> Library) {
     val contents by lazy { snapshotFlow { shorts.on }.flatMapLatest(library::contents).map { all -> all.associateBy(Content::list) }.shared() }
 
     /** The last used first. */
-    val own by lazy { library.own().map { all -> all.filter { it.id != Shelf.Saved.name } }.shared() }
+    val own by lazy { library.own().map { all -> all.filter { it.id != Shelf.Saved.name && it.id != DOWNLOADS } }.shared() }
 
     val playlists by lazy { library.playlists().shared() }
 

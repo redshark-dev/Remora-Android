@@ -85,7 +85,8 @@ fun VideoDetails(playback: Playback, video: Video?, list: LazyGridState, selecti
         Alignment.Center,
     ) {
         if (error != null) {
-            ShowAtTop(error)
+            // A download played without a network misses nothing it was opened for.
+            if (playback.about == null) ShowAtTop(error)
             Retry(bodyType.copy(dark.text), playback::loadAbout)
         } else if (playback.about == null) Late(light, dark, playback::loadAbout)
         else Rest(related, light, Missing.Videos, dark, Modifier)

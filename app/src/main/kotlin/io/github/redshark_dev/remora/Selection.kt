@@ -88,12 +88,14 @@ fun swipesOf(id: String, stay: Boolean = false, video: () -> Kept): Swipes {
     val (next, last) = playback.queueing(videos)
     val (saved, list) = LocalMyLists.current.actions(id, stay, video)
     val watched = LocalWatched.current.marking(videos)
+    val download = LocalDownloads.current.loading(videos)
     val places = LocalSettings.current.swiping.map {
         when (it) {
             Swiping.Next -> next
             Swiping.Last -> last
             Swiping.Saved -> saved
             Swiping.List -> list
+            Swiping.Download -> download
             Swiping.Watched -> watched
             Swiping.Share -> SwipeAction(R.string.share, { R.drawable.ic_share }) { context.share(id) }
             Swiping.Channel -> openChannel?.let { open -> SwipeAction(R.string.channel, { R.drawable.ic_people }) { playback.visit(video(), open) } }
@@ -133,14 +135,15 @@ fun Playback.queueing(videos: () -> List<Kept>) = listOf(
 
 /** What a bar offers for the selected videos. */
 @Composable
-fun <T> Selection<T>.actions(kept: (T) -> Kept): List<SwipeAction> {
+fun <T> Selection<T>.actions(loads: Boolean = true, kept: (T) -> Kept): List<SwipeAction> {
     val videos = { chosen.map(kept).distinctBy(Kept::video) }
     val mine = LocalMyLists.current
     val list = SwipeAction(R.string.list, { R.drawable.ic_folder }) {
         val chosen = videos()
         mine.ask(chosen.map(Kept::video)) { chosen }
     }
-    return LocalPlayback.current.queueing(videos) + list + LocalWatched.current.marking(videos)
+    val download = LocalDownloads.current.loading(videos).takeIf { loads }
+    return LocalPlayback.current.queueing(videos) + listOfNotNull(list, download) + LocalWatched.current.marking(videos)
 }
 
 fun Modifier.marked(marked: Boolean?) = if (marked == null) this else drawWithContent {

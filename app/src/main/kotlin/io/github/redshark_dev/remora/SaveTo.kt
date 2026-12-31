@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import coil3.compose.AsyncImage
+import io.github.redshark_dev.remora.youtube.sizeOfCopy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -132,6 +133,7 @@ fun BoxScope.SaveTo(mine: MyLists, asked: Listed, colours: Colours, bottom: Dp, 
         BasicText(stringResource(R.string.save_to), Modifier.padding(16.dp, 12.dp), titleType.copy(colours.text))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = edge + underBar())) {
             item { Choice(asked, Shelf.Saved.name, stringResource(R.string.saved), contents?.get(Shelf.Saved.name), colours, R.drawable.ic_save) }
+            item { Choice(asked, DOWNLOADS, stringResource(R.string.downloads), null, colours, R.drawable.ic_download, sizeOf(asked)) }
             items(lists, { it.id }) { Choice(asked, it.id, it.name, contents?.get(it.id), colours) }
         }
     }
@@ -149,8 +151,23 @@ fun PillButton(@DrawableRes icon: Int, @StringRes text: Int, colours: Colours, w
     BasicText(stringResource(text), style = bodyType.copy(ink, fontWeight = titleType.fontWeight))
 }
 
+/** What downloading them takes. It is only reckoned from the length while YouTube has not told it. */
 @Composable
-private fun Choice(asked: Listed, id: String, name: String, content: Content?, colours: Colours, icon: Int? = null) {
+private fun sizeOf(asked: Listed): String {
+    val rows by LocalDownloads.current.rows.collectAsState()
+    val playback = LocalPlayback.current
+    val single = asked.ids.singleOrNull()
+    val known = rows[single]?.takeIf { it.size > 0 }?.let { it.size to it.quality } ?: playback.video?.takeIf { playback.id == single }?.sizeOfCopy(QUALITY)
+    if (known != null) return stringResource(R.string.size_in_quality, bytes(known.first), known.second)
+    val seconds = remember(asked) { asked.videos().sumOf(Kept::seconds) }
+    return if (seconds > 0) stringResource(R.string.about_size_in_quality, bytes(seconds * USUAL_RATE), QUALITY) else "${QUALITY}p"
+}
+
+/** Bytes a second of a usual video in [QUALITY]. */
+private const val USUAL_RATE = 120_000L
+
+@Composable
+private fun Choice(asked: Listed, id: String, name: String, content: Content?, colours: Colours, icon: Int? = null, size: String? = null) {
     val on = id in asked.lists.orEmpty()
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -173,7 +190,7 @@ private fun Choice(asked: Listed, id: String, name: String, content: Content?, c
         Column(Modifier.weight(1f)) {
             BasicText(name, style = bodyType.copy(colours.text, fontWeight = titleType.fontWeight), overflow = TextOverflow.Ellipsis, maxLines = 1)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BasicText(pluralStringResource(R.plurals.count, count, count), style = metaType.copy(colours.secondary), maxLines = 1)
+                BasicText(size ?: pluralStringResource(R.plurals.count, count, count), style = metaType.copy(colours.secondary), maxLines = 1)
                 duration(content?.seconds)?.let { BasicText(it, style = metaType.copy(colours.secondary), maxLines = 1) }
             }
         }

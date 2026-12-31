@@ -110,18 +110,19 @@ fun SmallVideo(
     colours: Colours,
     swipes: Swipes? = null,
     gone: Boolean = false,
+    over: @Composable () -> Unit = {},
     open: () -> Unit,
 ) = SwipeableVideo(video.id, selection, colours, open, swipes, video = { video.kept(author) }) {
-    SmallRow(video, colours, gone, if (gone) Modifier else it)
+    SmallRow(video, colours, gone, if (gone) Modifier else it, over = over)
 }
 
 /** The picture loses [cut] of its width and keeps its height, so that what stands before it moves nothing. */
 @Composable
 @Suppress("ModifierParameter")
-fun SmallRow(video: SearchResult, colours: Colours, gone: Boolean, picture: Modifier, cut: Dp = 0.dp, share: () -> Float = LocalWatched.current.shareOf(video.id), handle: @Composable () -> Unit = {}) =
+fun SmallRow(video: SearchResult, colours: Colours, gone: Boolean, picture: Modifier, cut: Dp = 0.dp, share: () -> Float = LocalWatched.current.shareOf(video.id), over: @Composable () -> Unit = {}, handle: @Composable () -> Unit = {}) =
     Small(
         Modifier.graphicsLayer { alpha = if (gone) FADED else 1f },
-        { Thumbnail(video, 4.dp, colours, picture.width(SMALL - cut), PICTURE * ((SMALL - cut) / SMALL), share) },
+        { Thumbnail(video, 4.dp, colours, picture.width(SMALL - cut), PICTURE * ((SMALL - cut) / SMALL), share, over) },
         { BasicText(video.title, style = smallTitleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 2) },
         { below ->
             video.channel?.let { BasicText(it, below, metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1) }
@@ -160,10 +161,11 @@ fun Facts(facts: List<String>, colours: Colours, modifier: Modifier) {
 }
 
 @Composable
-fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifier, shape: Float = PICTURE, share: () -> Float = LocalWatched.current.shareOf(video.id)) =
+fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifier, shape: Float = PICTURE, share: () -> Float = LocalWatched.current.shareOf(video.id), over: @Composable () -> Unit = {}) =
     Box(modifier.aspectRatio(shape).reached(share)) {
         RoundedImage(video.thumbnail, 12.dp, { colours.fill }, Modifier.fillMaxSize())
         video.length?.let { Badge(it, edge) }
+        over()
     }
 
 /** Comes in by itself once it is loaded, but stands at once if it was stored. Another [link] takes over once it is there. */

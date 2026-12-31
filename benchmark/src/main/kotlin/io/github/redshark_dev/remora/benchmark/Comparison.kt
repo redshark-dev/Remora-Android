@@ -194,7 +194,7 @@ class Comparison {
         // Sooner it would be the second tap of 2.
         SystemClock.sleep(500)
         find(By.textStartsWith("Big Buck Bunny")).click()
-        find(By.text("Share"))
+        find(By.desc("Share"))
         SystemClock.sleep(1_000)
         device.pressBack()
         SystemClock.sleep(1_000)

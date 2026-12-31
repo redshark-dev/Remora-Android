@@ -88,10 +88,10 @@ interface Stocks {
     @Query("SELECT * FROM word")
     fun words(): List<Word>
 
-    @Query("SELECT * FROM own_list WHERE NOT gone")
+    @Query("SELECT * FROM own_list WHERE NOT gone AND id != '$DOWNLOADS'")
     fun lists(): List<OwnList>
 
-    @Query("SELECT * FROM kept WHERE NOT gone AND list NOT IN (SELECT id FROM own_list WHERE gone)")
+    @Query("SELECT * FROM kept WHERE NOT gone AND list != '$DOWNLOADS' AND list NOT IN (SELECT id FROM own_list WHERE gone)")
     fun kept(): List<Kept>
 
     @Query("SELECT * FROM kept_playlist WHERE NOT gone")

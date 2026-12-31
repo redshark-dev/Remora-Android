@@ -49,7 +49,7 @@ class PlayerResponseTest {
 
         val mpd = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(video.dash.byteInputStream())
         val sets = mpd.elements("AdaptationSet").map { set -> set.elements("Representation").map { it.getAttribute("id") } }
-        assertEquals(listOf(listOf("aqz-KE-bpKQ 303 1080", "aqz-KE-bpKQ 302"), listOf("aqz-KE-bpKQ 299"), listOf("aqz-KE-bpKQ 251"), listOf("aqz-KE-bpKQ 140")), sets)
+        assertEquals(listOf(listOf("aqz-KE-bpKQ 303 1080", "aqz-KE-bpKQ 302 720"), listOf("aqz-KE-bpKQ 299 1080"), listOf("aqz-KE-bpKQ 251"), listOf("aqz-KE-bpKQ 140")), sets)
         assertEquals(listOf(700, 1000, 1000, 1000, 1000), sets.flatten().map(video.rates::get))
 
         val first = mpd.elements("Representation").first()
@@ -62,6 +62,29 @@ class PlayerResponseTest {
             ),
             first.elements("BaseURL").map { it.textContent },
         )
+    }
+
+    @Test
+    fun `a copy holds one picture and one sound, in the quality or the next lower one`() {
+        fun picture(itag: Int, codec: String, label: String, size: Int) =
+            """{"itag":$itag,"mimeType":"video/mp4; codecs=\"$codec\"","width":1280,"height":536,"fps":30,"qualityLabel":"$label",${stream(itag, size)}}"""
+        val answer = response(
+            picture(248, "vp9", "1080p", 9),
+            picture(398, "av01.0.05M.08", "720p", 5),
+            picture(302, "vp9", "720p60", 7),
+            picture(136, "avc1.4D401F", "720p", 8),
+            picture(244, "vp9", "480p", 4),
+            """{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"","audioSampleRate":"48000",${stream(251, 2)}}""",
+            """{"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"",${stream(140, 3)}}""",
+        )
+        fun copy(quality: Int) = videoIn(answer).copy(quality, ABOUT)
+        assertEquals(listOf(1080, 720, 480, 480), listOf(2160, 720, 719, 144).map { copy(it).quality })
+
+        val copy = Copy.read(copy(720).written())
+        assertEquals(mapOf("picture" to Copy.Stream("itag=302 lmt=1 xtags=null", 7), "sound" to Copy.Stream("itag=251 lmt=1 xtags=null", 2)), copy.files)
+        assertEquals(listOf("Intro"), copy.about.chapters.map { it.title })
+        val mpd = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(YouTube().video(copy).dash.byteInputStream())
+        assertEquals(listOf("aqz-KE-bpKQ 302 720" to "picture", "aqz-KE-bpKQ 251" to "sound"), mpd.elements("Representation").map { it.getAttribute("id") to it.elements("BaseURL").single().textContent })
     }
 
     @Test
@@ -152,7 +175,11 @@ class PlayerResponseTest {
         return List(nodes.length) { nodes.item(it) as Element }
     }
 
+    private fun stream(itag: Int, size: Int) = """"bitrate":1000,"initRange":{"start":"0","end":"228"},"indexRange":{"start":"229","end":"1334"},
+        "url":"https://rr2---sn-a.googlevideo.com/videoplayback?itag=$itag&lmt=1&clen=$size&mn=sn-a%2Csn-b&fvip=5""""
+
     private companion object {
+        val ABOUT = About(null, null, null, null, null, listOf(Passage("Hello", second = 3)), listOf(Chapter(0, "Intro")))
         const val STREAM = """"bitrate":1000,"initRange":{"start":"0","end":"228"},"indexRange":{"start":"229","end":"1334"},
             "url":"https://rr2---sn-a.googlevideo.com/videoplayback?mn=sn-a%2Csn-b&fvip=5""""
         const val HDR = """"colorInfo":{"transferCharacteristics":"COLOR_TRANSFER_CHARACTERISTICS_SMPTEST2084"}"""
