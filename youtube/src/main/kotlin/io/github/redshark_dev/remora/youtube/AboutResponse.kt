@@ -99,6 +99,7 @@ private fun relatedVideoIn(video: JsonObject): SearchResult? {
     val id = video.text("contentId") ?: return null
     val metadata = video.find("contentMetadataViewModel")
     val facts = metadata?.get("metadataRows")?.jsonArray?.flatMap { it.jsonObject["metadataParts"]?.jsonArray.orEmpty() }.orEmpty()
+    val length = video.find("thumbnailBadgeViewModel")?.text("text")?.let(::lengthOf)
     return SearchResult(
         id,
         video.find("title")?.text("content") ?: return null,
@@ -109,10 +110,11 @@ private fun relatedVideoIn(video: JsonObject): SearchResult? {
             fact.find("text")?.text("content")?.let { if (countsViews(it)) it else "$it ${spoken.substringAfterLast(' ')}" }
         },
         facts.mapNotNull { it.text("accessibilityLabel") }.lastOrNull { it.endsWith(" ago") }?.let(::ageOf),
-        video.find("thumbnailBadgeViewModel")?.text("text")?.let(::lengthOf),
+        length,
         "https://i.ytimg.com/vi_webp/$id/sddefault.webp",
         video.find("lockupMetadataViewModel")?.image,
         video.find("decoratedAvatarViewModel")?.find("browseEndpoint")?.text("browseId"),
+        start = if (length == UPCOMING) facts.firstNotNullOfOrNull { it.find("text")?.text("content")?.let(::startOf) } else null,
     )
 }
 

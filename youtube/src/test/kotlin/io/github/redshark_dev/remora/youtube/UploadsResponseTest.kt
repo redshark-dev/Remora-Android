@@ -28,14 +28,15 @@ class UploadsResponseTest {
         fun video(id: String, overlays: String, views: String = "83K views") =
             """{"richItemRenderer":{"content":{"lockupViewModel":{"contentImage":{"thumbnailViewModel":{"overlays":[$overlays{}]}},"contentId":"$id","metadata":{"parts":[{"text":{"content":"8 days ago"}},{"text":{"content":"$views"}}]}}}}}"""
         fun badge(text: String) = """{"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"$text"}}]}},"""
-        val videos = listOf(video("a", badge("17:18")), video("b", badge("Upcoming")), video("c", ""), video("d", badge("LIVE"), "5.7K watching")).joinToString()
+        val videos = listOf(video("a", badge("17:18")), video("b", badge("Upcoming")), video("c", ""), video("d", badge("LIVE"), "5.7K watching"), video("e", badge("Upcoming"), "Premieres 12/31/26, 8:00\u202fPM")).joinToString()
         val channel = channelIn(
             """{"metadata":{"channelMetadataRenderer":{"avatar":{"thumbnails":[{"url":"https://yt3/x=s900-c-k-no-rj","width":900}]}}},
                 "contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{}},
                 {"tabRenderer":{"content":{"richGridRenderer":{"contents":[$videos,{}]}}}}]}}}""",
         )
         assertEquals("https://yt3/x=s176-c-k-no-rj", channel.picture)
-        assertEquals(mapOf("a" to "17:18", "b" to "Upcoming", "d" to "Live"), channel.lengths)
+        assertEquals(mapOf("a" to "17:18", "b" to "Upcoming", "d" to "Live", "e" to "Upcoming"), channel.lengths)
         assertEquals(mapOf("a" to "83K views", "b" to "83K views", "c" to "83K views", "d" to "5.7K watching"), channel.views)
+        assertEquals(mapOf("e" to 1_798_747_200_000), channel.starts)
     }
 }

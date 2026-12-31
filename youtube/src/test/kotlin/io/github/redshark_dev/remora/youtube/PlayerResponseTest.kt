@@ -124,6 +124,18 @@ class PlayerResponseTest {
     }
 
     @Test
+    fun `tells when a video starts that does not play yet`() {
+        fun answer(slate: String) = """{"playabilityStatus":{"status":"LIVE_STREAM_OFFLINE","reason":"Premieres in 4 hours","liveStreamability":{"liveStreamabilityRenderer":{"videoId":"JFRYeMg5rEY",
+            "offlineSlate":{"liveStreamOfflineSlateRenderer":{$slate"mainText":{"runs":[{"text":"Premieres in 4 hours"}]}}}}}},
+            "videoDetails":{"title":"Premiere","author":"Channel","channelId":"UCa","lengthSeconds":"0","isUpcoming":true,"thumbnail":{"thumbnails":[{"url":"large","width":1280}]}}}"""
+        fun refusal(slate: String) = assertFailsWith<NotStarted> { videoIn(answer(slate)) }
+        val start = """"scheduledStartTime":"1798747200","""
+        assertEquals(listOf("Premiere", "Channel", "UCa", "large", 1_798_747_200_000), refusal(start).run { listOf(video.title, video.author, video.channel, video.thumbnail, this.start) })
+        assertEquals(null, refusal("").start)
+        assertEquals(1_798_747_200_000, factsIn(answer(start))?.start)
+    }
+
+    @Test
     fun `a Short is upright or square and at most 3 min long`() {
         val cases = mapOf(
             Triple(1080, 1920, 180) to true,

@@ -97,6 +97,7 @@ class AboutResponseTest {
             """{"reelShelfRenderer":{}}""",
             card("c", "VIDEO", "$channel,${row(few)}", image = """{"avatarStackViewModel":{"avatars":[${avatar("first")},${avatar("second")}]}}"""),
             card("d", "VIDEO", "$channel,${row(watching)}", "LIVE"),
+            card("u", "VIDEO", "$channel,${row("""{"text":{"content":"Premieres 12/31/26, 8:00\u202fPM"}}""")}", "Upcoming"),
             more("2"),
         )
         val about = aboutIn(answer("", "", cards.joinToString(), """"autoplay":{"autoplay":{"sets":[{"autoplayVideo":{"watchEndpoint":{"videoId":"c"}}}]}}"""))
@@ -106,9 +107,11 @@ class AboutResponseTest {
                 listOf("a", "Title", "Channel", "36M views", "7 months", "10:35", "one", "UCa"),
                 listOf("c", "Title", "Channel", "195 views", null, "10:35", "first", null),
                 listOf("d", "Title", "Channel", "6.1K watching", null, "Live", null, null),
+                listOf("u", "Title", "Channel", null, null, "Upcoming", null, null),
             ),
             about.related.items.map { listOf(it.id, it.title, it.channel, it.views, it.age, it.length, it.picture, it.channelId) },
         )
+        assertEquals(1_798_747_200_000, about.related.items.last().start)
         assertEquals("2", about.related.next)
 
         fun page(vararg items: String) = moreRelatedIn("""{"onResponseReceivedEndpoints":[{"appendContinuationItemsAction":{"continuationItems":[${items.joinToString()}]}}]}""")
