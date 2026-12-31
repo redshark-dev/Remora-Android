@@ -137,13 +137,13 @@ class ChannelResponseTest {
                 {"innertubeCommand":{"continuationCommand":{"token":"next"}}}}}]}"""
         val page = playlistVideosIn(answer)
         assertEquals(listOf("a", "Name", "UC1", "3K views", "2 years", "next"), page.items.single().let { listOf(it.id, it.channel, it.channelId, it.views, it.age, page.next) })
-        fun ownerIn(by: String) = playlistPageIn("""{"sidebar":{"playlistSidebarRenderer":{"items":[{},{"playlistSidebarSecondaryInfoRenderer":{"videoOwner":{"videoOwnerRenderer":$by}}}]}},${answer.drop(1)}""")
+        fun ownerIn(by: String) = playlistPageIn("""{"sidebar":{"playlistSidebarRenderer":{"items":[{"playlistSidebarPrimaryInfoRenderer":{"title":{"runs":[{"text":"A list"}]},"stats":[{"runs":[{"text":"182"},{"text":" videos"}]},{"simpleText":"5 views"}]}},{"playlistSidebarSecondaryInfoRenderer":{"videoOwner":{"videoOwnerRenderer":$by}}}]}},${answer.drop(1)}""")
         val owned = ownerIn(
             """{"thumbnail":{"thumbnails":[{"url":"https://yt3/x=s48-c","width":48},{"url":"https://yt3/x=s176-c","width":176}]},
                 "title":{"runs":[{"text":"Name","navigationEndpoint":{"browseEndpoint":{"browseId":"UC1"}}}]}}""",
         )
         assertEquals(listOf("UC1", "Name", "https://yt3/x=s176-c"), owned.owner?.run { listOf(id, name, picture) })
-        assertEquals("a", owned.videos.items.single().id)
+        assertEquals(listOf("A list", "182 videos", "a"), listOf(owned.title, owned.count, owned.videos.items.single().id))
         assertEquals(null, ownerIn("""{"title":{"runs":[{"text":"Several"}]}}""").owner)
         val course = playlistVideosIn(video("a", "1:00", "3K views", "2 years ago"))
         assertEquals(listOf(null, null), listOf(channelVideosIn(answer), course).map { it.items.single().channel })
@@ -176,6 +176,20 @@ class ChannelResponseTest {
         assertEquals(listOf("one", "two"), images.images)
         assertEquals(listOf("No" to false, "Yes" to true), quiz.choices.map { it.text to it.right })
         assertEquals(listOf("6.8K answered", "It is", "A video", "next"), listOf(quiz.votes, quiz.explanation.joinToString("") { it.text }, video.video?.title, page.next))
+    }
+
+    @Test
+    fun `reads the page of a post with who wrote it`() {
+        fun page(more: String) = postPageIn(
+            """{"contents":[{"backstagePostThreadRenderer":{"post":{"backstagePostRenderer":{"postId":"a","contentText":{"runs":[{"text":"Hi"}]},"authorText":{"runs":[{"text":"Name"}]},
+                "authorEndpoint":{"browseEndpoint":{"browseId":"UC1"}},"authorThumbnail":{"thumbnails":[{"url":"//yt3/x=s32","width":32},{"url":"//yt3/x=s76","width":76}]}}}}}$more]}""",
+            "page",
+        )!!
+        val open = page(",${more("token")}")
+        assertEquals(listOf("UC1", "Name", "https://yt3/x=s76"), open.owner.run { listOf(id, name, picture) })
+        assertEquals(listOf("a", "", "page"), open.post.run { listOf(id, comments?.count, comments?.page) })
+        assertEquals(null, page("").post.comments)
+        assertEquals(null, postPageIn("{}", "page"))
     }
 
     private fun info(content: String) = channelInfoIn(
