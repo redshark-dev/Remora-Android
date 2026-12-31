@@ -174,6 +174,9 @@ class Playback(private val app: Remora) : Player.Listener {
 
     /** Whether a tap on the video asks for it again. */
     val stopped get() = error != null || notStarted != null
+
+    /** Whether the player holds nothing of the video: it waits to be played, or it has yet to start. */
+    val unloaded get() = standing || notStarted != null
     private var offline = false
     val message = mutableStateOf<Message?>(null)
 
