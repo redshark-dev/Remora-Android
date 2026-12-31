@@ -9,7 +9,7 @@ The team picked these values and layouts from drafts in #8.
 
 - **Text:** cut every sentence nobody would miss. Labels are nouns, buttons are verbs.
 - **Grouping:** by space and alignment, not by cards, boxes or divider lines. Only settings stand in grey cards.
-- **Colour:** black, white and neutral greys. The accent is the text colour itself and marks 1 thing at a time, such as the progress or the text cursor. Red only for errors.
+- **Colour:** black, white and neutral greys. The accent is the text colour itself and marks 1 thing at a time, such as the progress or the text cursor. Red only for errors. The 1 exception are the pictures of the people on the TV (#243): from the sofa a colour is recognised before a name is read.
 - **Type:** the system font, few sizes with clear steps, 2 weights. Digits of equal width only where numbers run, never in a list of videos: Android measures such text without its cache, and scrolling stutters.
 - **Shape:** grey fills without borders, small radii. Only the floating bar and the grey buttons in the player are fully round. Inner radius = outer radius minus padding.
 - **Icons:** 1 set in 1 stroke style, drawn by the rules under [Icons](#icons). Never unicode symbols as icons, and no dot between 2 texts: a gap separates them.
