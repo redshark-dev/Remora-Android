@@ -288,7 +288,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                 Rect(insets.getLeft(this, direction) + edge, end - BAR.toPx(), window.width - insets.getRight(this, direction) - edge, end)
             }
         }
-        val thumb = { at: Offset -> with(density) { fit(Size(86.dp.toPx(), 48.dp.toPx()), slot.value).let { Rect(at + Offset(4.dp.toPx(), 4.dp.toPx() + it.top), it.size) } } }
+        val thumb = { at: Offset -> with(density) { fit(Size(MINI_WIDTH.dp.toPx(), MINI_HEIGHT.dp.toPx()), slot.value).let { Rect(at + Offset(4.dp.toPx(), 4.dp.toPx() + it.top), it.size) } } }
         val small = { thumb(bar().topLeft) }
         val pinned = with(density) {
             val edge = 16.dp.toPx()
