@@ -112,44 +112,16 @@ import kotlinx.coroutines.launch
 @Composable
 fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     val player = playback.player
-    var size by remember(playback.id) { mutableStateOf(player.videoSize) }
     val playing = playback.playing
-    var state by remember { mutableIntStateOf(player.playbackState) }
-    var wanted by remember { mutableStateOf(player.playWhenReady) }
-    var visibleId by remember { mutableStateOf<String?>(null) }
-    DisposableEffect(player, playback.id) {
-        // The next video follows without a gap, and its first frame may come before its id.
-        if (player.currentMediaItem?.mediaId == playback.id) visibleId = playback.id
-        val listener = object : Player.Listener {
-            override fun onEvents(player: Player, events: Player.Events) {
-                // Unknown for a moment when a refused stream is loaded again.
-                if (player.videoSize != VideoSize.UNKNOWN) size = player.videoSize
-                state = player.playbackState
-                wanted = player.playWhenReady
-            }
-
-            override fun onRenderedFirstFrame() {
-                visibleId = playback.id
-            }
-        }
-        player.addListener(listener)
-        onDispose { player.removeListener(listener) }
-    }
-
-    val ratio = if (size == VideoSize.UNKNOWN) 16f / 9 else size.width * size.pixelWidthHeightRatio / size.height
+    val stage = shown(playback)
+    val size = stage.size
+    val ratio = stage.ratio ?: (16f / 9)
     // Unknown until the next video has loaded, so the picture keeps its shape until then.
     val slot = remember { Animatable(ratio.coerceAtLeast(1f)) }
     LaunchedEffect(size) { if (size != VideoSize.UNKNOWN) slot.animateTo(ratio.coerceAtLeast(1f), spring(stiffness = 400f)) }
     var bounds by remember { mutableStateOf(WindowRect()) }
     val activity = LocalActivity.current!!
-    val leaving = playing && LocalSettings.current[Switch.SmallWindow]
-    DisposableEffect(activity, leaving, ratio, bounds) {
-        // Android refuses windows that are narrower or wider than this.
-        val window = Rational((ratio.coerceIn(0.42f, 2.39f) * 1000).toInt(), 1000)
-        val params = PictureInPictureParams.Builder().setAspectRatio(window).setSourceRectHint(bounds)
-        activity.setPictureInPictureParams(params.setAutoEnterEnabled(leaving).build())
-        onDispose { activity.setPictureInPictureParams(params.setAutoEnterEnabled(false).build()) }
-    }
+    SmallWindow(playing, ratio, bounds)
 
     val corners = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
     var loaded by remember(playback.id) { mutableStateOf(emptyList<LongRange>()) }
@@ -160,21 +132,17 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         }
     }
     val thumbnail = remember(playback.id) { playback.queue.current?.thumbnail?.takeIf { playback.standing || playback.mini } }
-    val hidden = visibleId != playback.id || playback.soundOnly
+    val hidden = !stage.visible || playback.soundOnly
     val still = if (playback.soundOnly) player.mediaMetadata.artworkUri else thumbnail
     val poster = if (still != null && hidden) rememberAsyncImagePainter(still) else null
     val following = playback.following
     val coming = following?.let { rememberAsyncImagePainter(it.video.thumbnail) }
     LaunchedEffect(following) { following?.run { runDown(time.last - time.first, time.first) { left = it } } }
-    val ended = state == Player.STATE_ENDED
-    val running = wanted && !ended
-    val controls = remember { Controls(shown = !wanted) }
-    val waiting = playback.video == null && !playback.standing || wanted && state == Player.STATE_BUFFERING && !controls.scrubbing
-    var loading by remember { mutableStateOf(false) }
-    LaunchedEffect(waiting) {
-        if (waiting) delay(1_000)
-        loading = waiting
-    }
+    val ended = stage.state == Player.STATE_ENDED
+    val running = stage.wanted && !ended
+    val controls = remember { Controls(shown = !stage.wanted) }
+    val waiting = playback.video == null && !playback.standing || stage.wanted && stage.state == Player.STATE_BUFFERING && !controls.scrubbing
+    val loading = lasts(waiting)
     val dim by animateFloatAsState(if (controls.shown || playback.error != null || playback.asks) 1f else 0f, blink)
     val symbol by animateFloatAsState(if (controls.shown && !controls.scrubbing && playback.error == null) 1f else 0f, blink)
     val pause = painterResource(R.drawable.ic_pause)
@@ -207,8 +175,6 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     LaunchedEffect(playback.mini) { if (playback.mini) list.requestScrollToItem(0) }
     val lists = LocalMyLists.current
     val asking by animateFloatAsState(if (lists.asked == null) 0f else 1f, spring(stiffness = 400f))
-    val downloads = LocalDownloads.current
-    val behindCard = animateFloatAsState(if (downloads.asked == null) 1f else 0.4f, spring(stiffness = 400f))
     val openChannel = { id: String, name: String ->
         playback.openChannel(id, name)
         channelSheet.show()
@@ -231,7 +197,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     val focus = LocalFocusManager.current
     LaunchedEffect(playback.id, playback.mini) {
         mini.follow()
-        controls.shown = !playback.mini && !wanted
+        controls.shown = !playback.mini && !stage.wanted
         if (playback.mini) {
             sheets.forEach(Sheet::close)
         } else focus.clearFocus()
@@ -534,14 +500,14 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
 
         if (inPictureInPicture) return@BoxWithConstraints
         val reach = with(density) { if (fullscreen.on) fullscreen.room else inline.top.coerceAtLeast(24.dp.toPx()) }
-        val stage = if (fullscreen.on) Modifier.fillMaxSize().layout { measurable, constraints ->
+        val room = if (fullscreen.on) Modifier.fillMaxSize().layout { measurable, constraints ->
             val width = constraints.maxWidth - panel().roundToInt()
             val placed = measurable.measure(Constraints.fixed(width, constraints.maxHeight))
             layout(constraints.maxWidth, constraints.maxHeight) { placed.place(0, 0) }
         }
         else with(density) { Modifier.offset { inline.topLeft.round() }.size(inline.width.toDp(), inline.height.toDp()) }
         Box(
-            Modifier.showWhile { !mini.small && shrunk() < 0.2f }.then(stage).notes(controls).draggable(
+            Modifier.showWhile { !mini.small && shrunk() < 0.2f }.then(room).notes(controls).draggable(
                 rememberDraggableState {
                     val shrinks = !fullscreen.on && !fullscreen.moving && (!mini.large || it > 0 && fullscreen.pull == 0f)
                     if (shrinks) mini.drag(it) else fullscreen.drag(it / reach)
@@ -622,7 +588,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         val height = with(density) { (upright.height - minOf(inline.bottom + 5.dp.toPx(), upright.height * 0.4f)).toDp() }
         val lowest = Modifier.align(Alignment.BottomCenter).then(if (showsBelow) below else Modifier)
         val low = lowest.height(height)
-        val side = with(density) { Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(panelWidth.toDp()).graphicsLayer { alpha = behindCard.value } }
+        val side = with(density) { Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(panelWidth.toDp()).behindCard() }
         if (sheet.visible) when {
             sheet.page == Page.Description -> playback.video?.let {
                 if (sheet.beside) DescriptionSheet(playback, it, sheet, { id, name -> visit(Owner(id, name, null)) }, 0.dp, side)
@@ -654,6 +620,64 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     }
 }
 
+/** What the player shows of a video. */
+class Shown(player: Player) {
+    var size by mutableStateOf(player.videoSize)
+    var state by mutableIntStateOf(player.playbackState)
+    var wanted by mutableStateOf(player.playWhenReady)
+    var visible by mutableStateOf(false)
+    val ratio get() = size.run { if (this == VideoSize.UNKNOWN) null else width * pixelWidthHeightRatio / height }
+}
+
+@Composable
+fun shown(playback: Playback): Shown {
+    val player = playback.player
+    val stage = remember(playback.id) { Shown(player) }
+    DisposableEffect(stage) {
+        // The next video follows without a gap, and its first frame may come before its id.
+        if (player.currentMediaItem?.mediaId == playback.id) stage.visible = true
+        val listener = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                // Unknown for a moment when a refused stream is loaded again.
+                if (player.videoSize != VideoSize.UNKNOWN) stage.size = player.videoSize
+                stage.state = player.playbackState
+                stage.wanted = player.playWhenReady
+            }
+
+            override fun onRenderedFirstFrame() {
+                stage.visible = true
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    return stage
+}
+
+@Composable
+fun SmallWindow(playing: Boolean, ratio: Float, bounds: WindowRect) {
+    val activity = LocalActivity.current!!
+    val leaving = playing && LocalSettings.current[Switch.SmallWindow]
+    DisposableEffect(activity, leaving, ratio, bounds) {
+        // Android refuses windows that are narrower or wider than this.
+        val window = Rational((ratio.coerceIn(0.42f, 2.39f) * 1000).toInt(), 1000)
+        val params = PictureInPictureParams.Builder().setAspectRatio(window).setSourceRectHint(bounds)
+        activity.setPictureInPictureParams(params.setAutoEnterEnabled(leaving).build())
+        onDispose { activity.setPictureInPictureParams(params.setAutoEnterEnabled(false).build()) }
+    }
+}
+
+/** Whether [waiting] has gone on for so long that the screen says so. */
+@Composable
+fun lasts(waiting: Boolean): Boolean {
+    var long by remember { mutableStateOf(false) }
+    LaunchedEffect(waiting) {
+        if (waiting) delay(1_000)
+        long = waiting
+    }
+    return long
+}
+
 /** From the start of the title below the video to the buttons under it. */
 private val TITLE = 56.dp
 
@@ -675,4 +699,11 @@ fun cover(seen: Rect, ratio: Float): Rect {
     val width = maxOf(seen.width, seen.height * ratio)
     val size = Size(width, width / ratio)
     return Rect(seen.center - Offset(size.width / 2, size.height / 2), size)
+}
+
+/** Where a Short lies: it fills the window as long as at most a tenth is lost on each side, otherwise it shows whole. */
+fun fill(window: Size, ratio: Float): Rect {
+    val width = minOf(window.height * ratio, window.width / 0.8f)
+    if (width / ratio < 0.9f * window.height) return fit(window, ratio)
+    return Rect(Offset((window.width - width) / 2, (window.height - width / ratio) / 2), Size(width, width / ratio))
 }

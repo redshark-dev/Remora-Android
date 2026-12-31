@@ -163,14 +163,18 @@ fun Context.shareText(text: String) {
 }
 
 @Composable
-private fun Actions(playback: Playback) = Row {
+fun Share(id: String?, modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val hop = remember { Animatable(0f) }
-    Action(R.string.share, Modifier.clickable(role = Role.Button) {
-        scope.launch { hop.hop() }
-        playback.id?.let(context::share)
-    }) {
+    val label = stringResource(R.string.share)
+    Box(
+        Modifier.clickable(role = Role.Button) {
+            scope.launch { hop.hop() }
+            id?.let(context::share)
+        }.semantics { contentDescription = label }.then(modifier),
+        Alignment.Center,
+    ) {
         Image(
             painterResource(R.drawable.ic_share),
             null,
@@ -182,6 +186,11 @@ private fun Actions(playback: Playback) = Row {
             },
         )
     }
+}
+
+@Composable
+private fun Actions(playback: Playback) = Row {
+    Share(playback.id, Modifier.weight(1f).fillMaxHeight())
     Action(R.string.save, Modifier.saves(playback)) { SaveIcon(playback) }
     val lists = playback.listed?.lists
     val downloads = LocalDownloads.current

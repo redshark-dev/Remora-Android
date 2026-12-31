@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.redshark_dev.remora.youtube.Video
@@ -228,14 +229,14 @@ fun Modifier.saves(playback: Playback): Modifier {
 @Composable
 fun Thumbs(chosen: Set<Shelf>?, likes: String?, dislikes: String?, colours: Colours, fill: () -> Color, awaitsLikes: Boolean = false, awaitsDislikes: Boolean = false, tap: (Shelf) -> Unit) =
     Row(Modifier.pill(fill), verticalAlignment = Alignment.CenterVertically) {
-        Thumb(Shelf.Liked, chosen, tap, R.string.like, likes, awaitsLikes, colours, 12.dp, 8.dp)
+        Thumb(Shelf.Liked, chosen, tap, likes, awaitsLikes, colours, PaddingValues(start = 12.dp, end = 8.dp))
         Divider { colours.chosen }
-        Thumb(Shelf.Disliked, chosen, tap, R.string.dislike, dislikes, awaitsDislikes, colours, 8.dp, 12.dp)
+        Thumb(Shelf.Disliked, chosen, tap, dislikes, awaitsDislikes, colours, PaddingValues(start = 8.dp, end = 12.dp))
     }
 
-/** The chosen thumb hops and fills, the other one steps back. Taken back, it sinks and drains. */
+/** The chosen thumb hops and fills, the other one steps back. Taken back, it sinks and drains. Without [edges] the number stands below it. */
 @Composable
-private fun Thumb(shelf: Shelf, chosen: Set<Shelf>?, tap: (Shelf) -> Unit, name: Int, count: String?, waiting: Boolean, colours: Colours, start: Dp, end: Dp) {
+fun Thumb(shelf: Shelf, chosen: Set<Shelf>?, tap: (Shelf) -> Unit, count: String?, waiting: Boolean, colours: Colours, edges: PaddingValues? = null) {
     val on = shelf in chosen.orEmpty()
     val down = shelf == Shelf.Disliked
     val behind = (if (down) Shelf.Liked else Shelf.Disliked) in chosen.orEmpty()
@@ -245,25 +246,19 @@ private fun Thumb(shelf: Shelf, chosen: Set<Shelf>?, tap: (Shelf) -> Unit, name:
     val motion = remember(chosen == null) { ThumbMotion(on, scope) }
     LaunchedEffect(on) { motion.turn(on) }
     val strength by key(chosen == null) { animateFloatAsState(if (behind) 0.4f else 1f, if (behind) spring() else tween(180, easing = LinearEasing)) }
-    Row(
-        Modifier
-            .selectable(on, enabled = chosen != null, role = Role.Button) {
-                haptics.performHapticFeedback(if (on) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
-                tap(shelf)
-                motion.turn()
-            }
-            .animateContentSize()
-            .height(48.dp)
-            .padding(start = start, end = end)
-            .graphicsLayer { alpha = strength },
-        Arrangement.spacedBy(8.dp),
-        Alignment.CenterVertically,
-    ) {
+    val button = Modifier
+        .selectable(on, enabled = chosen != null, role = Role.Button) {
+            haptics.performHapticFeedback(if (on) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
+            tap(shelf)
+            motion.turn()
+        }
+        .graphicsLayer { alpha = strength }
+    val icon = @Composable {
         val hand = painterResource(R.drawable.ic_hand)
         val tint = ColorFilter.tint(colours.text)
         Image(
             painterResource(R.drawable.ic_like),
-            stringResource(name),
+            stringResource(if (down) R.string.dislike else R.string.like),
             Modifier
                 .graphicsLayer {
                     val hop = motion.hop.value
@@ -280,6 +275,12 @@ private fun Thumb(shelf: Shelf, chosen: Set<Shelf>?, tap: (Shelf) -> Unit, name:
                 },
             colorFilter = tint,
         )
+    }
+    if (edges == null) Column(button.size(48.dp, 56.dp), Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        icon()
+        if (count != null || waiting) Part(count != null) { BasicText(count.orEmpty(), style = labelType.copy(colours.text, fontWeight = FontWeight.SemiBold), maxLines = 1) }
+    } else Row(button.animateContentSize().height(48.dp).padding(edges), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        icon()
         val held = remember { waiting }
         if (count != null || waiting) Box(Modifier.widthIn(min = if (held) 36.dp else 0.dp)) {
             Part(count != null) { BasicText(count.orEmpty(), style = buttonType.copy(colours.text), maxLines = 1) }

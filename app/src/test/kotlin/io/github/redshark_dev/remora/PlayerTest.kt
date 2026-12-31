@@ -15,6 +15,16 @@ class PlayerTest {
     }
 
     @Test
+    fun `a Short fills the window and loses at most a tenth on each side`() {
+        val upright = 9f / 16
+        assertEquals(Rect(-112.5f, 0f, 1012.5f, 2000f), fill(Size(900f, 2000f), upright))
+        assertEquals(Rect(0f, 0f, 900f, 1600f), fill(Size(900f, 1600f), upright))
+        assertEquals(Rect(-112.5f, 50f, 1012.5f, 2050f), fill(Size(900f, 2100f), upright))
+        assertEquals(Rect(0f, 550f, 900f, 1450f), fill(Size(900f, 2000f), 1f))
+        assertEquals(Rect(350f, 0f, 1250f, 1600f), fill(Size(1600f, 1600f), upright))
+    }
+
+    @Test
     fun `black bars inside the video leave the window before the picture stops growing`() {
         assertEquals(Rect(0f, -100f, 2000f, 1100f), fit(Size(2000f, 1000f), 2000f / 1200, bars = 0.125f))
         assertEquals(Rect(0f, 0f, 1600f, 900f), fit(Size(1600f, 900f), 16f / 9, bars = 0.125f))

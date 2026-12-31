@@ -31,7 +31,7 @@ class PlaybackService : MediaSessionService() {
         setMediaNotificationProvider(notifications)
         val app = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val player = QueuePlayer(playback)
-        scope.launch { snapshotFlow { Triple(playback.loading, playback.queue.next == null, playback.queue.before == null) }.collect { player.refresh() } }
+        scope.launch { snapshotFlow { Triple(playback.loading, playback.around.next == null, playback.around.before == null) }.collect { player.refresh() } }
         session = MediaSession.Builder(this, player).setSessionActivity(app).build()
         addSession(session)
     }
@@ -49,6 +49,9 @@ class PlaybackService : MediaSessionService() {
     }
 }
 
+/** Nothing comes before or after a Short. */
+private val Playback.around get() = if (short == null) queue else Queue()
+
 /** Lets the notification, headphones and the lock screen go through the queue, of which the player holds only a part. */
 @OptIn(UnstableApi::class)
 private class QueuePlayer(private val playback: Playback) : ForwardingSimpleBasePlayer(playback.player) {
@@ -58,8 +61,8 @@ private class QueuePlayer(private val playback: Playback) : ForwardingSimpleBase
         val state = super.getState()
         val commands = state.availableCommands.buildUpon()
             .removeAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-            .addIf(COMMAND_SEEK_TO_PREVIOUS, playback.queue.before != null)
-            .addIf(COMMAND_SEEK_TO_NEXT, playback.queue.next != null)
+            .addIf(COMMAND_SEEK_TO_PREVIOUS, playback.around.before != null)
+            .addIf(COMMAND_SEEK_TO_NEXT, playback.around.next != null)
         val shown = state.buildUpon().setAvailableCommands(commands.build())
         if (playback.loading) {
             shown.setPlaybackState(STATE_BUFFERING).setPlayerError(null)
@@ -70,7 +73,7 @@ private class QueuePlayer(private val playback: Playback) : ForwardingSimpleBase
 
     /** Stands in for the video the player does not have yet. */
     private fun requested(): MediaItemData {
-        val video = playback.queue.current
+        val video = playback.current
         val metadata = MediaMetadata.Builder().setTitle(video?.title).setArtist(video?.channel).setArtworkUri(video?.thumbnail?.let(Uri::parse)).build()
         return MediaItemData.Builder("requested").setMediaItem(MediaItem.Builder().setMediaMetadata(metadata).build()).setIsPlaceholder(true).build()
     }

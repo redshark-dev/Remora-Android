@@ -1,6 +1,8 @@
 package io.github.redshark_dev.remora
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -40,6 +42,13 @@ import io.github.redshark_dev.remora.youtube.copyQualities
 import io.github.redshark_dev.remora.youtube.sizeOfCopy
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
+
+@Composable
+fun Modifier.behindCard(): Modifier {
+    val downloads = LocalDownloads.current
+    val shown = animateFloatAsState(if (downloads.asked == null) 1f else 0.4f, spring(stiffness = 400f))
+    return graphicsLayer { alpha = shown.value }
+}
 
 /** Asks for the quality of 1 video: a sheet upright, a card at the lower right in landscape. */
 @Composable

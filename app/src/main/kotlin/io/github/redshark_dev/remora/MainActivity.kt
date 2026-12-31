@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
             return finish()
         }
         // Every later rotation applies the style of the first call again, so that one has to know the player.
-        val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { playback.id != null && !playback.mini || it.configuration.isNightModeActive }
+        val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { playback.large || it.configuration.isNightModeActive }
         enableEdgeToEdge(bars, bars)
         super.onCreate(savedInstanceState)
         orientation = resources.configuration.orientation
@@ -77,7 +77,8 @@ class MainActivity : ComponentActivity() {
                 if (!app.settings[Switch.SmallWindow] || !enterPictureInPictureMode(PictureInPictureParams.Builder().build())) moveTaskToBack(true)
             }
             val playing = playback.id != null
-            val large = playing && !playback.mini
+            val large = playback.large
+            val short = playback.short != null
             LaunchedEffect(large) {
                 enableEdgeToEdge(bars, bars)
                 app.lists.forgetAsked()
@@ -106,21 +107,22 @@ class MainActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
             val sunk = remember { mutableFloatStateOf(1f) }
             // Stays down after a video, so the card does not come up again behind it.
-            val mini = remember(playing) {
+            val mini = remember(playing, short) {
                 if (playing) sunk.floatValue = 0f
                 Mini(playback, scope, sunk)
             }
             val phone = LocalHapticFeedback.current
             val haptics = remember(phone) { Haptics(phone, app.settings) }
             CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalTitles provides app.titles, LocalHome provides app.home, LocalPlayback provides playback, LocalWatched provides app.watched, LocalSearches provides app.searches, LocalUpdates provides app.updates, LocalCrashes provides app.crashes, LocalBackup provides app.backup, LocalDownloads provides app.downloads, LocalSunk provides sunk::floatValue) {
-                Box(Modifier.showWhile { !playing || !mini.large && !inPictureInPicture }) {
-                    CompositionLocalProvider(LocalJoined provides (playing || crashed || update != null), LocalSeen provides { playback.id == null || !mini.large }) {
+                Box(Modifier.showWhile { !playing || !short && !mini.large && !inPictureInPicture }) {
+                    CompositionLocalProvider(LocalJoined provides (playing || crashed || update != null), LocalSeen provides { playback.id == null || !short && !mini.large }) {
                         SearchScreen(search, { news }, { history }, playback::open)
                     }
                 }
                 if (crashed) Box(Modifier.fillMaxSize()) { CrashNotice(app.crashes, sunk) }
                 if (update != null) Box(Modifier.fillMaxSize()) { UpdateNotice(update, app.updates, sunk) }
-                if (playing) CompositionLocalProvider(LocalSeen provides { !mini.small }) { PlayerScreen(playback, mini, inPictureInPicture) }
+                if (short) ShortScreen(playback, inPictureInPicture)
+                else if (playing) CompositionLocalProvider(LocalSeen provides { !mini.small }) { PlayerScreen(playback, mini, inPictureInPicture) }
                 if (!large) app.lists.asked?.let {
                     val bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
                     Box(Modifier.fillMaxSize()) { SaveTo(app.lists, it, systemColours(), bottom, true, Modifier.align(Alignment.BottomCenter).fillMaxHeight(0.66f)) }

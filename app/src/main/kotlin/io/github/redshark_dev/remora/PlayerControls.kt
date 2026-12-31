@@ -85,8 +85,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -114,6 +116,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import io.github.redshark_dev.remora.youtube.Chapter
 import io.github.redshark_dev.remora.youtube.Storyboard
 import io.github.redshark_dev.remora.youtube.Video
@@ -126,9 +129,9 @@ import kotlinx.coroutines.launch
 
 private const val OFFER_MS = 5_000L
 private val shade = Color(0x80000000)
-private val noteStyle = bodyType.copy(Color.White, fontWeight = FontWeight.SemiBold, fontFeatureSettings = DIGITS, shadow = Shadow(shade, blurRadius = 12f))
-private val onVideoStyle = titleType.copy(noteStyle.color, shadow = noteStyle.shadow)
-private val timeStyle = timeType.copy(noteStyle.color, fontFeatureSettings = DIGITS, shadow = noteStyle.shadow)
+val videoNoteStyle = bodyType.copy(Color.White, fontWeight = FontWeight.SemiBold, fontFeatureSettings = DIGITS, shadow = Shadow(shade, blurRadius = 12f))
+val onVideoStyle = titleType.copy(videoNoteStyle.color, shadow = videoNoteStyle.shadow)
+private val timeStyle = timeType.copy(videoNoteStyle.color, fontFeatureSettings = DIGITS, shadow = videoNoteStyle.shadow)
 private const val MAGNIFIED = 8
 
 /** Shows and hides the controls. */
@@ -253,23 +256,9 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                 }
             }
             .pointerInput(player) {
-                detectTapGestures(
-                    onPress = {
-                        try {
-                            tryAwaitRelease()
-                        } finally {
-                            playback.held = null
-                        }
-                    },
-                    onLongPress = {
-                        if (player.isPlaying) {
-                            controls.shown = false
-                            playback.held = settings[holding].speed
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        }
-                    },
-                    onTap = { tap(if (it.x < size.width / 3) -1 else if (it.x > size.width * 2 / 3) 1 else 0) },
-                )
+                tapsAndHolds(playback, settings, haptics, { controls.shown = false }) {
+                    tap(if (it.x < size.width / 3) -1 else if (it.x > size.width * 2 / 3) 1 else 0)
+                }
             },
     )
 
@@ -355,24 +344,11 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                     scaleX = 1 + 0.2f * (1 - 4 * run.value).coerceAtLeast(0f)
                     scaleY = scaleX
                 },
-                noteStyle,
+                videoNoteStyle,
             )
         }
     }
-    AnimatedVisibility(playback.held != null, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
-        val time by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = LinearEasing)))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color(0x4D000000), Color.Transparent)))
-                .padding(top = 12.dp, bottom = 24.dp + 16.dp),
-            Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            Alignment.CenterVertically,
-        ) {
-            BasicText(stringResource(settings[holding].label), style = noteStyle)
-            Chevrons(2, back = false) { 0.5f + 0.5f * cos(2 * PI.toFloat() * (time - it / 3f)) }
-        }
-    }
+    Faster(playback.held != null)
 
     // Above the buttons, or in their place.
     val raised by animateFloatAsState(if (controls.shown) 1f else 0f, blink)
@@ -409,7 +385,42 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
     AnimatedContent(failed, Modifier.align(Alignment.Center), { fadeIn() togetherWith fadeOut() using null }, Alignment.Center) {
         if (it == null) return@AnimatedContent
         ShowAtTop(it)
-        Retry(noteStyle, playback::retry)
+        Retry(videoNoteStyle, playback::retry)
+    }
+}
+
+/** Holding plays faster until the finger lets go. */
+suspend fun PointerInputScope.tapsAndHolds(playback: Playback, settings: LiveSettings, haptics: HapticFeedback, onHold: () -> Unit, onTap: (Offset) -> Unit) = detectTapGestures(
+    onPress = {
+        try {
+            tryAwaitRelease()
+        } finally {
+            playback.held = null
+        }
+    },
+    onLongPress = {
+        if (playback.player.isPlaying) {
+            onHold()
+            playback.held = settings[holding].speed
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    },
+    onTap = onTap,
+)
+
+@Composable
+fun BoxScope.Faster(held: Boolean, top: Dp = 0.dp) = AnimatedVisibility(held, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
+    val time by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = LinearEasing)))
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color(0x4D000000), Color.Transparent)))
+            .padding(top = top + 12.dp, bottom = 24.dp + 16.dp),
+        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        Alignment.CenterVertically,
+    ) {
+        BasicText(stringResource(LocalSettings.current[holding].label), style = videoNoteStyle)
+        Chevrons(2, back = false) { 0.5f + 0.5f * cos(2 * PI.toFloat() * (time - it / 3f)) }
     }
 }
 
@@ -430,12 +441,12 @@ private fun Offered(offer: Playback.Offer, playback: Playback) {
         Box(Modifier.size(64.dp).drawBehind { countdown(Color.White, left) }, Alignment.Center) {
             Image(painterResource(if (offer.place == 0L) R.drawable.ic_previous else R.drawable.ic_next), null)
         }
-        BasicText(if (offer.place == 0L) stringResource(R.string.from_start) else stringResource(R.string.go_on_at, clock(playback.running(offer.place))), style = noteStyle)
+        BasicText(if (offer.place == 0L) stringResource(R.string.from_start) else stringResource(R.string.go_on_at, clock(playback.running(offer.place))), style = videoNoteStyle)
     }
 }
 
 @Composable
-private fun Skipped(skip: Playback.Skip, playback: Playback) {
+fun Skipped(skip: Playback.Skip, playback: Playback) {
     val accessibility = LocalAccessibilityManager.current
     var left by remember { mutableFloatStateOf(1f) }
     LaunchedEffect(Unit) {
@@ -447,7 +458,7 @@ private fun Skipped(skip: Playback.Skip, playback: Playback) {
 }
 
 @Composable
-private fun Skippable(part: Segment, playback: Playback) {
+fun Skippable(part: Segment, playback: Playback) {
     val player = playback.player
     fun left() = ((part.until - player.currentPosition).toFloat() / (part.until - part.from)).coerceIn(0f, 1f)
     var left by remember { mutableFloatStateOf(left()) }
@@ -472,7 +483,7 @@ private fun Pill(@StringRes text: Int, part: Segment, @DrawableRes icon: Int, @S
     Arrangement.spacedBy(12.dp),
     Alignment.CenterVertically,
 ) {
-    BasicText(stringResource(text, stringResource(part.kind.part)).replaceFirstChar(Char::uppercase), style = noteStyle, maxLines = 1)
+    BasicText(stringResource(text, stringResource(part.kind.part)).replaceFirstChar(Char::uppercase), style = videoNoteStyle, maxLines = 1)
     Box(Modifier.size(48.dp).drawBehind { countdown(Color.White, left()) }, Alignment.Center) { Image(painterResource(icon), null) }
 }
 
@@ -484,19 +495,19 @@ private fun Following(following: Playback.Following, playback: Playback) = Colum
         Arrangement.Bottom,
         Alignment.CenterHorizontally,
     ) {
-        BasicText(stringResource(R.string.next), style = metaType.copy(noteStyle.color, shadow = noteStyle.shadow))
-        BasicText(following.video.title, style = noteStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
+        BasicText(stringResource(R.string.next), style = metaType.copy(videoNoteStyle.color, shadow = videoNoteStyle.shadow))
+        BasicText(following.video.title, style = videoNoteStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
     }
     Box(Modifier.clickable(role = Role.Button, onClick = playback::follow).size(64.dp).drawBehind { countdown(Color.White, following.left) }, Alignment.Center) {
         Image(painterResource(R.drawable.ic_next), stringResource(R.string.next_video))
     }
     Box(Modifier.heightIn(min = 56.dp)) {
-        BasicText(stringResource(R.string.cancel), Modifier.clickable(role = Role.Button, onClick = playback::decline).padding(horizontal = 24.dp, vertical = 12.dp), noteStyle)
+        BasicText(stringResource(R.string.cancel), Modifier.clickable(role = Role.Button, onClick = playback::decline).padding(horizontal = 24.dp, vertical = 12.dp), videoNoteStyle)
     }
 }
 
 @Composable
-private fun Corner(@DrawableRes icon: Int, @StringRes label: Int, press: () -> Unit) =
+fun Corner(@DrawableRes icon: Int, @StringRes label: Int, press: () -> Unit) =
     Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = press), Alignment.Center) { Image(painterResource(icon), stringResource(label)) }
 
 /** [lit] is how bright each one is, from 0 to 1, read while drawing. */
@@ -520,7 +531,44 @@ private fun Chevrons(count: Int, back: Boolean, lit: (Int) -> Float) = Spacer(
         },
 )
 
+/** The line as TalkBack knows it. */
+@Composable
+fun Modifier.spoken(playback: Playback, position: Long, duration: Long, seek: (Long) -> Unit): Modifier {
+    val label = stringResource(R.string.position)
+    val spoken = stringResource(R.string.time, clock(playback.running(position)), clock(playback.running(duration)))
+    return semantics {
+        contentDescription = label
+        stateDescription = spoken
+        progressBarRangeInfo = ProgressBarRangeInfo(if (duration > 0) position.toFloat() / duration else 0f, 0f..1f)
+        setProgress { seek((it * duration).toLong()); true }
+    }
+}
+
+/** The video follows the finger to the [place] below it. A drag that is cancelled goes back to where it was. */
 @OptIn(UnstableApi::class)
+suspend fun PointerInputScope.seeks(player: ExoPlayer, ready: () -> Boolean, place: (Offset) -> Long, seek: (Long) -> Unit, scrubbing: (Boolean) -> Unit) = awaitEachGesture {
+    val down = awaitFirstDown()
+    down.consume()
+    if (!ready()) return@awaitEachGesture
+    val before = player.currentPosition
+    var to = place(down.position)
+    var finished = false
+    player.isScrubbingModeEnabled = true
+    player.seekTo(to)
+    scrubbing(true)
+    try {
+        finished = drag(down.id) {
+            to = place(it.position)
+            player.seekTo(to)
+            it.consume()
+        }
+    } finally {
+        player.isScrubbingModeEnabled = false
+        seek(if (finished) to else before)
+        scrubbing(false)
+    }
+}
+
 @Composable
 private fun BoxScope.Progress(
     playback: Playback,
@@ -573,8 +621,6 @@ private fun BoxScope.Progress(
     val haptics = LocalHapticFeedback.current
     fun x(at: Float, width: Float) = lerp(at * width, finger + (at - dragged) * width * MAGNIFIED, lens)
     val inset = if (fullscreen) Modifier.safeDrawingPadding().padding(horizontal = 16.dp) else Modifier
-    val label = stringResource(R.string.position)
-    val spoken = stringResource(R.string.time, clock(playback.running(announced)), clock(playback.running(duration)))
     Box(Modifier.matchParentSize().then(inset)) {
         val time by remember { derivedStateOf { clock(playback.running(position)) to clock(playback.running(duration)) } }
         val chapter = chapters.getOrNull(current)
@@ -605,41 +651,18 @@ private fun BoxScope.Progress(
                 .fillMaxWidth()
                 .height(if (fullscreen) 48.dp else 36.dp)
                 .then(
-                    if (!shown) Modifier else Modifier.semantics {
-                        contentDescription = label
-                        stateDescription = spoken
-                        progressBarRangeInfo = ProgressBarRangeInfo(if (duration > 0) announced.toFloat() / duration else 0f, 0f..1f)
-                        setProgress { seek((it * duration).toLong()); true }
-                    }.pointerInput(player) {
-                        awaitEachGesture {
-                            fun follow(x: Float) {
-                                dragged = (if (magnified) dragged + (x - finger) / size.width / MAGNIFIED else x / size.width).coerceIn(0f, 1f)
-                                finger = x
-                                player.seekTo((dragged * duration).toLong())
+                    if (!shown) Modifier else Modifier.spoken(playback, announced, duration, ::seek).pointerInput(player) {
+                        seeks(player, { duration > 0 }, {
+                            dragged = (if (magnified) dragged + (it.x - finger) / size.width / MAGNIFIED else it.x / size.width).coerceIn(0f, 1f)
+                            finger = it.x
+                            if (!magnified && duration >= MAGNIFIABLE && it.y < -32.dp.toPx()) {
+                                magnified = true
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
-                            val down = awaitFirstDown()
-                            down.consume()
-                            if (duration == 0L) return@awaitEachGesture
-                            val before = player.currentPosition
-                            var finished = false
-                            player.isScrubbingModeEnabled = true
-                            follow(down.position.x)
-                            controls.scrubbing = true
-                            try {
-                                finished = drag(down.id) {
-                                    follow(it.position.x)
-                                    if (!magnified && duration >= MAGNIFIABLE && it.position.y < -32.dp.toPx()) {
-                                        magnified = true
-                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    }
-                                    it.consume()
-                                }
-                            } finally {
-                                player.isScrubbingModeEnabled = false
-                                seek(if (finished) (dragged * duration).toLong() else before)
-                                controls.scrubbing = false
-                                magnified = false
-                            }
+                            (dragged * duration).toLong()
+                        }, ::seek) {
+                            controls.scrubbing = it
+                            if (!it) magnified = false
                         }
                     },
                 )

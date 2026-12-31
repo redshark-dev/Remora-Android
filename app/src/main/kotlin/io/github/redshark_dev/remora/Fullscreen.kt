@@ -51,6 +51,13 @@ fun fit(window: Size, ratio: Float, bars: Float = 0f): Rect {
     return Rect(Offset((window.width - size.width) / 2, (window.height - size.height) / 2), size)
 }
 
+fun Activity.hideBars() = window.insetsController?.run {
+    systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    hide(WindowInsets.Type.systemBars())
+}
+
+fun Activity.showBars() = window.insetsController?.show(WindowInsets.Type.systemBars())
+
 /** Black rows at the top and again at the bottom, null when the picture is too dark to tell. `rows` holds the brightest value of each row, 0 to 255. */
 fun blackBars(rows: List<Int>): Int? {
     val top = rows.indexOfFirst { it > BLACK }
@@ -131,7 +138,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
     fun stop() {
         sensor.disable()
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        activity.window.insetsController?.show(WindowInsets.Type.systemBars())
+        activity.showBars()
     }
 
     fun orient(small: Boolean = false) {
@@ -153,10 +160,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
 
     private fun begin() {
         side = if (held == 0) 1 else held
-        activity.window.insetsController?.run {
-            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(WindowInsets.Type.systemBars())
-        }
+        activity.hideBars()
     }
 
     private suspend fun rotate(to: Boolean) {
@@ -245,7 +249,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
             on = to
             spin()
         }
-        if (!to) activity.window.insetsController?.show(WindowInsets.Type.systemBars())
+        if (!to) activity.showBars()
     }
 
     private suspend fun frame(): ImageBitmap? {

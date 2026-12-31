@@ -233,6 +233,7 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
     val there = remember(all) { all.filterNot { it.gone } }
     val shown = list.shownStored.orEmpty()
     val titles = LocalTitles.current
+    val playback = LocalPlayback.current
     Entries(
         list,
         shown,
@@ -285,7 +286,7 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
             video.gone,
             { if (downloads != null && row.stage != Stage.Done && !video.gone) Progress(downloads, row, !list.selection.active) },
         ) {
-            if (video.gone && shelf == null) back() else play(shown.dropWhile { it !== video }.filter { it === video || !it.gone })
+            if (video.gone && shelf == null) back() else if (video.short) playback.open(result) else play(shown.dropWhile { it !== video }.filter { it === video || !it.gone })
         }
     }
 }
@@ -352,6 +353,7 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
     // Searching and selecting everything go through all of it, so they load the rest.
     LoadAhead(feed, list.state) { if (list.query.text.isBlank() && !list.selection.whole) feed.items.size else 0 }
     val shown = list.shownLoaded
+    val playback = LocalPlayback.current
     val owner = list.owner
     val channel = owner?.name ?: playlist.channel
     val visit: (() -> Unit)? = LocalOpenChannel.current?.let { open -> { owner?.let(open) } }
@@ -396,8 +398,9 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
         light,
         feed.request != null,
     ) { video ->
-        SmallVideo(video.copy(channel = video.channel ?: playlist.channel), playlist.channel.orEmpty(), list.selection, colours) {
-            play(shown.dropWhile { it !== video }.map { it.kept(playlist.channel) })
+        val named = video.copy(channel = video.channel ?: playlist.channel)
+        SmallVideo(named, playlist.channel.orEmpty(), list.selection, colours) {
+            if (video.short) playback.open(named) else play(shown.dropWhile { it !== video }.map { it.kept(playlist.channel) })
         }
     }
 }
