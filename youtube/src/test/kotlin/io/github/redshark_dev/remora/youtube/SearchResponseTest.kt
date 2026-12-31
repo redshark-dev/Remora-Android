@@ -17,7 +17,10 @@ class SearchResponseTest {
             {"compactChannelRenderer":{"channelId":"c"}},
             {"compactVideoRenderer":{"videoId":"rFZHOHl-L8A","title":{"runs":[{"text":"lofi"}]},"shortViewCountText":{"runs":[{"text":"5.7K"},{"text":" watching"}]},
               "thumbnailOverlays":[{"thumbnailOverlayNowPlayingRenderer":{}},
-                {"thumbnailOverlayTimeStatusRenderer":{"text":{"runs":[{"text":"Live now"}]},"style":"LIVE"}}]}}],
+                {"thumbnailOverlayTimeStatusRenderer":{"text":{"runs":[{"text":"Live now"}]},"style":"LIVE"}}]}},
+            {"compactVideoRenderer":{"videoId":"JFRYeMg5rEY","title":{"runs":[{"text":"Premiere"}]},"shortViewCountText":{"runs":[{"text":"1"},{"text":" waiting"}]},
+              "upcomingEventData":{"startTime":"1798747200","isReminderSet":false},
+              "thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"text":{"runs":[{"text":"Upcoming"}]},"style":"UPCOMING"}}]}}],
             "continuations":[{"nextContinuationData":{"continuation":"token"}}]}}],
             "continuations":[{"reloadContinuationData":{"continuation":"reload"}}]}}}""",
         )
@@ -26,9 +29,11 @@ class SearchResponseTest {
             listOf(
                 listOf("aqz-KE-bpKQ", "Big Buck Bunny", "Blender", "24M views", "12 years", "10:35", "https://i.ytimg.com/large.jpg", "https://yt3.ggpht.com/a=s68", "UC1"),
                 listOf("rFZHOHl-L8A", "lofi", null, "5.7K watching", null, "Live", null, null, null),
+                listOf("JFRYeMg5rEY", "Premiere", null, "1 waiting", null, "Upcoming", null, null, null),
             ),
             page.items.map { listOf(it.id, it.title, it.channel, it.views, it.age, it.length, it.thumbnail, it.picture, it.channelId) },
         )
+        assertEquals(listOf(null, null, 1_798_747_200_000), page.items.map { it.start })
     }
 
     @Test

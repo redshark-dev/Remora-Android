@@ -53,9 +53,11 @@ class NewVideo(
     /** A word instead of a time while the video is live or has yet to start. */
     val length: String?,
     val views: String? = null,
+    /** Known of a video that has yet to start, in milliseconds since 1970. */
+    val start: Long? = null,
 )
 
-data class NewVideoOfChannel(val video: String, val channel: String, val name: String, val title: String, val published: Long, val short: Boolean, val length: String?, val views: String?, val picture: String?)
+data class NewVideoOfChannel(val video: String, val channel: String, val name: String, val title: String, val published: Long, val short: Boolean, val length: String?, val views: String?, val picture: String?, val start: Long? = null)
 
 @Dao
 interface Subscriptions {
@@ -95,7 +97,7 @@ interface Subscriptions {
     @Query("UPDATE subscription SET loaded = :now, picture = coalesce(:picture, picture) WHERE channel = :channel")
     fun loaded(channel: String, now: Long, picture: String?): Int
 
-    @Query("SELECT video, channel, name, title, published, short, length, views, picture FROM new_video JOIN subscription USING (channel) WHERE left_at IS NULL ORDER BY published DESC LIMIT 1000")
+    @Query("SELECT video, channel, name, title, published, short, length, views, picture, start FROM new_video JOIN subscription USING (channel) WHERE left_at IS NULL ORDER BY published DESC LIMIT 1000")
     fun newVideos(): Flow<List<NewVideoOfChannel>>
 
     @Query("SELECT * FROM new_video WHERE channel = :channel")
@@ -366,7 +368,7 @@ val tellsShorts = object : Migration(11, 12) {
 
 @Database(
     [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class, Opening::class, Setting::class, Preference::class, Suggestion::class, Skipped::class, Searched::class, Word::class, Download::class],
-    version = 17,
+    version = 18,
     autoMigrations = [
         AutoMigration(1, 2),
         AutoMigration(2, 3),
@@ -383,6 +385,7 @@ val tellsShorts = object : Migration(11, 12) {
         AutoMigration(14, 15),
         AutoMigration(15, 16),
         AutoMigration(16, 17),
+        AutoMigration(17, 18),
     ],
 )
 abstract class Storage : RoomDatabase() {

@@ -29,7 +29,10 @@ private const val PARTIAL = 206
 private const val PROOF_S = 120
 
 /** [passing] if it says nothing about the video, so another one would fare no better. */
-class Unplayable(reason: String, val passing: Boolean = false) : Exception(reason)
+open class Unplayable(reason: String, val passing: Boolean = false) : Exception(reason)
+
+/** [video] has no streams yet. They come at [start], in milliseconds since 1970, if YouTube tells it. */
+class NotStarted(val video: Video, val start: Long?, reason: String) : Unplayable(reason)
 
 /** Reached, but without the answer asked for. */
 class Refused(reason: String, val code: Int) : IOException(reason)
@@ -448,6 +451,6 @@ class YouTube(
             "1.02",
             mapOf("osName" to "visionOS", "osVersion" to "26.5.23O471", "deviceMake" to "Apple", "deviceModel" to "RealityDevice17,1"),
         )
-        private val WEB = Client("1", "WEB", "2.20261220.01.00")
+        private val WEB = Client("1", "WEB", "2.20261220.01.00", mapOf("utcOffsetMinutes" to "0"))
     }
 }

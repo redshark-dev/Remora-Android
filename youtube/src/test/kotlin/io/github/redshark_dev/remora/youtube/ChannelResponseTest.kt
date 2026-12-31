@@ -43,6 +43,14 @@ class ChannelResponseTest {
     }
 
     @Test
+    fun `tells when a video starts instead of its age`() {
+        fun read(vararg parts: String) = channelVideosIn("""{"items":[${video("a", "Upcoming", *parts)}]}""").items.single().let { listOf(it.views, it.age, it.start) }
+        assertEquals(listOf(null, null, 1_798_747_200_000), read("Premieres 12/31/26, 8:00\u202fPM"))
+        assertEquals(listOf("1 waiting", null, 1_798_977_600_000), read("1 waiting", "Scheduled for 1/3/27, 12:00\u202fPM"))
+        assertEquals(listOf(null, null, null), read("Coming soon"))
+    }
+
+    @Test
     fun `offers only the orders a channel has`() {
         fun ChannelPage.offered() = orders.map { it.sort to it.token }
         val chips = listOf("Latest", "Popular", "Oldest").joinToString(transform = ::chip)
@@ -87,8 +95,8 @@ class ChannelResponseTest {
 
     @Test
     fun `finds the videos in a search but no Shorts and none for members`() {
-        fun found(id: String, style: String = "DEFAULT", badge: String = "CC") =
-            """{"itemSectionRenderer":{"contents":[{"videoRenderer":{"videoId":"$id","title":{"runs":[{"text":"A "},{"text":"title"}]},
+        fun found(id: String, style: String = "DEFAULT", badge: String = "CC", more: String = "") =
+            """{"itemSectionRenderer":{"contents":[{"videoRenderer":{"videoId":"$id",$more"title":{"runs":[{"text":"A "},{"text":"title"}]},
                 "publishedTimeText":{"simpleText":"Streamed 2 years ago"},"shortViewCountText":{"simpleText":"8.1K views"},"thumbnail":{"thumbnails":[{"url":"small","width":168},{"url":"large","width":336}]},
                 "badges":[{"metadataBadgeRenderer":{"label":"$badge"}}],
                 "thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"style":"$style","text":{"simpleText":"9:06"}}},{}]}}]}}"""
@@ -98,6 +106,7 @@ class ChannelResponseTest {
         val page = page("${found("a")},${found("b", "SHORTS")},${found("c", badge = "Members only")},${more("next")}")
         assertEquals(listOf("a", "A title", "8.1K views", "2 years", "9:06", "large"), page.items.single().let { listOf(it.id, it.title, it.views, it.age, it.length, it.thumbnail) })
         assertEquals("next", page.next)
+        assertEquals(1_798_747_200_000, page(found("d", "UPCOMING", more = """"upcomingEventData":{"startTime":"1798747200"},""")).items.single().start)
         assertEquals(listOf(emptyList<Any>(), null), page("""{"itemSectionRenderer":{"contents":[{}]}}""").let { listOf(it.items, it.next) })
     }
 

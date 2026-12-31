@@ -1,5 +1,10 @@
 package io.github.redshark_dev.remora.youtube
 
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import java.util.Locale
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -41,6 +46,21 @@ internal fun ageOf(text: String) = text.replace(aroundAge, "")
 
 /** YouTube writes "LIVE" and "Live now". */
 internal fun lengthOf(badge: String) = if (badge.startsWith("live", ignoreCase = true)) "Live" else badge
+
+/** Stands instead of the length of a video that has yet to start. */
+const val UPCOMING = "Upcoming"
+
+private val announced = DateTimeFormatter.ofPattern("['Premieres ']['Scheduled for ']M/d/yy, h:mm a", Locale.US)
+
+/** In milliseconds since 1970, from "Premieres 12/31/26, 8:00 PM" as the web client in UTC gets it. */
+internal fun startOf(text: String) = try {
+    LocalDateTime.parse(text.replace('\u202f', ' '), announced).toInstant(ZoneOffset.UTC).toEpochMilli()
+} catch (_: DateTimeParseException) {
+    null
+}
+
+/** When a video that does not play yet will, in milliseconds since 1970. */
+internal val JsonElement.scheduled get() = find("liveStreamOfflineSlateRenderer")?.text("scheduledStartTime")?.toLong()?.times(1_000)
 
 private val viewers = Regex(".*\\b(views?|watching|waiting)", RegexOption.IGNORE_CASE)
 

@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.redshark_dev.remora.youtube.UPCOMING
 import io.github.redshark_dev.remora.youtube.Video
 import kotlin.math.pow
 import kotlinx.coroutines.CoroutineScope
@@ -119,8 +120,9 @@ private fun Details(playback: Playback, video: Video?, light: Light, standing: (
                     Part(name.isNotEmpty() || !waits, waits, { Bar(light, titleType, dark, Modifier.fillMaxWidth(0.7f)) }) {
                         BasicText(name, style = titleStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
                     }
-                    val facts = listOfNotNull(about?.views ?: playback.views, about?.age ?: known?.age)
-                    Part(facts.size == 2 || !waits, waits, { Bar(light, metaType, dark, Modifier.padding(top = 3.dp).width(112.dp)) }) {
+                    val later = playback.notStarted
+                    val facts = if (later != null) listOf(announced(later.start)?.short ?: UPCOMING) else listOfNotNull(about?.views ?: playback.views, about?.age ?: known?.age)
+                    Part(later != null || facts.size == 2 || !waits, waits, { Bar(light, metaType, dark, Modifier.padding(top = 3.dp).width(112.dp)) }) {
                         // An empty text keeps the height of the line.
                         Facts(facts.ifEmpty { listOf("") }, dark, Modifier.padding(top = 3.dp))
                     }

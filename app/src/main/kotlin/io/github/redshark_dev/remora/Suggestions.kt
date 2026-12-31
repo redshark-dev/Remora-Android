@@ -1,6 +1,7 @@
 package io.github.redshark_dev.remora
 
 import io.github.redshark_dev.remora.youtube.SearchResult
+import io.github.redshark_dev.remora.youtube.UPCOMING
 import io.github.redshark_dev.remora.youtube.YouTube
 import java.io.IOException
 import java.util.Random
@@ -80,12 +81,13 @@ class Suggestions(private val youtube: YouTube, private val preferences: Prefere
 
     private fun newOf(channel: Preference): List<Candidate> {
         val uploads = youtube.uploads(channel.channel)
-        // The feed tells neither lengths nor what has yet to start.
         val page = orNull { youtube.channel(channel.channel) }
         return uploads.map {
-            val age = age(System.currentTimeMillis() - it.published)
+            val start = page?.let { page -> orNull { youtube.startOf(it, page) } }
+            val length = if (start == null) page?.lengths?.get(it.id) else UPCOMING
+            val age = if (length == UPCOMING) null else age(System.currentTimeMillis() - it.published)
             val views = page?.views?.get(it.id) ?: it.views?.let(::views)
-            Candidate(SearchResult(it.id, it.title, channel.name, views, age, page?.lengths?.get(it.id), thumbnail(it.id), page?.picture, channel.channel, it.short), null, it.published)
+            Candidate(SearchResult(it.id, it.title, channel.name, views, age, length, thumbnail(it.id), page?.picture, channel.channel, it.short, start), null, it.published)
         }
     }
 }
@@ -119,7 +121,7 @@ fun sources(preferences: List<Preference>, seen: List<Seen>, words: List<Word>, 
 fun rank(preferences: List<Preference>, seen: List<Seen>, candidates: List<Candidate>, shown: Set<String>, now: Long, random: Random): Suggested {
     val channels = preferences.associateBy { it.channel }
     val opened = seen.mapTo(mutableSetOf()) { it.video }
-    val open = candidates.filter { it.video.id !in opened && it.video.id !in shown && it.video.length != "Upcoming" }
+    val open = candidates.filter { it.video.id !in opened && it.video.id !in shown }
 
     val new = open.filter { it.source == null && now - it.published <= 14 * DAY }
         .sortedWith(compareByDescending<Candidate> { channels[it.video.channelId]?.good ?: 0.0 }.thenByDescending { it.published })

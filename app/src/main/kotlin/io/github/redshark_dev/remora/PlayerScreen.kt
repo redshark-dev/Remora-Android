@@ -118,7 +118,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     val ratio = stage.ratio ?: (16f / 9)
     // Unknown until the next video has loaded, so the picture keeps its shape until then.
     val slot = remember { Animatable(ratio.coerceAtLeast(1f)) }
-    LaunchedEffect(size) { if (size != VideoSize.UNKNOWN) slot.animateTo(ratio.coerceAtLeast(1f), spring(stiffness = 400f)) }
+    LaunchedEffect(size, playback.unloaded) { if (playback.unloaded || size != VideoSize.UNKNOWN) slot.animateTo(ratio.coerceAtLeast(1f), spring(stiffness = 400f)) }
     var bounds by remember { mutableStateOf(WindowRect()) }
     val activity = LocalActivity.current!!
     SmallWindow(playing, ratio, bounds)
@@ -133,7 +133,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     }
     val thumbnail = remember(playback.id) { playback.queue.current?.thumbnail?.takeIf { playback.standing || playback.mini } }
     val hidden = !stage.visible || playback.soundOnly
-    val still = if (playback.soundOnly) player.mediaMetadata.artworkUri else thumbnail
+    val still = playback.notStarted?.video?.thumbnail ?: if (playback.soundOnly) player.mediaMetadata.artworkUri else thumbnail
     val poster = if (still != null && hidden) rememberAsyncImagePainter(still) else null
     val following = playback.following
     val coming = following?.let { rememberAsyncImagePainter(it.video.thumbnail) }
@@ -143,8 +143,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     val controls = remember { Controls(shown = !stage.wanted) }
     val waiting = playback.video == null && !playback.standing || stage.wanted && stage.state == Player.STATE_BUFFERING && !controls.scrubbing
     val loading = lasts(waiting)
-    val dim by animateFloatAsState(if (controls.shown || playback.error != null || playback.asks) 1f else 0f, blink)
-    val symbol by animateFloatAsState(if (controls.shown && !controls.scrubbing && playback.error == null) 1f else 0f, blink)
+    val dim by animateFloatAsState(if (controls.shown || playback.stopped || playback.asks) 1f else 0f, blink)
+    val symbol by animateFloatAsState(if (controls.shown && !controls.scrubbing && !playback.stopped) 1f else 0f, blink)
     val pause = painterResource(R.drawable.ic_pause)
     val play = painterResource(R.drawable.ic_play)
     val toPause by animateFloatAsState(if (running) 1f else 0f, Press.spring)
@@ -633,6 +633,8 @@ class Shown(player: Player) {
 fun shown(playback: Playback): Shown {
     val player = playback.player
     val stage = remember(playback.id) { Shown(player) }
+    // The player still has the size of the video before.
+    LaunchedEffect(stage, playback.unloaded) { if (playback.unloaded) stage.size = VideoSize.UNKNOWN }
     DisposableEffect(stage) {
         // The next video follows without a gap, and its first frame may come before its id.
         if (player.currentMediaItem?.mediaId == playback.id) stage.visible = true

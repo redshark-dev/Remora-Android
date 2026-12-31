@@ -4,6 +4,7 @@ import java.net.URI
 import java.net.URLDecoder
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 internal val json = Json { ignoreUnknownKeys = true }
 
@@ -22,6 +23,10 @@ internal fun videoIn(response: String, id: String, visitor: String, youtube: You
     val details = player.videoDetails
     if (player.playabilityStatus.status != "OK" || details == null) {
         val reason = player.playabilityStatus.reason ?: "This video is unavailable"
+        if (details?.isUpcoming == true) {
+            val video = Video(details.title, details.author, details.channelId, 0, false, details.thumbnail.largest, null, emptyList(), null, "", emptyMap(), null, false, visitor, emptyList(), emptyList(), youtube, id)
+            throw NotStarted(video, player.playabilityStatus.liveStreamability?.scheduled, reason)
+        }
         throw Unplayable(reason, passing = "not a bot" in reason)
     }
     if (details.isLive) throw Unplayable("Live streams do not play yet")
@@ -122,7 +127,7 @@ private class PlayerResponse(
     val captions: Captions? = null,
 ) {
     @Serializable
-    class Status(val status: String, val reason: String? = null)
+    class Status(val status: String, val reason: String? = null, val liveStreamability: JsonObject? = null)
 
     @Serializable
     class Details(
@@ -131,6 +136,7 @@ private class PlayerResponse(
         val channelId: String,
         val lengthSeconds: Long,
         val isLive: Boolean = false,
+        val isUpcoming: Boolean = false,
         val thumbnail: Thumbnails = Thumbnails(),
     )
 
@@ -148,7 +154,7 @@ private class PlayerResponse(
 internal class Format(
     val itag: Int,
     val mimeType: String,
-    val bitrate: Int,
+    val bitrate: Int = 0,
     val averageBitrate: Int? = null,
     val url: String? = null,
     val initRange: Range? = null,

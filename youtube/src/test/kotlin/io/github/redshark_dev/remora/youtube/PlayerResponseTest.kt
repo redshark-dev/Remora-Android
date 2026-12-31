@@ -121,6 +121,20 @@ class PlayerResponseTest {
         assertEquals("This video is private", refusal("This video is private").message)
         assertEquals(listOf(false, true), listOf("This video is private", "Sign in to confirm you’re not a bot").map { refusal(it).passing })
         assertFailsWith<Unplayable> { videoIn(response()) }
+        val live = response("""{"itag":386,"mimeType":"text/mp4; codecs=\"unknown\"","url":"https://a"}""").replace("\"title", "\"isLive\":true,\"title")
+        assertEquals("Live streams do not play yet", assertFailsWith<Unplayable> { videoIn(live) }.message)
+    }
+
+    @Test
+    fun `tells when a video starts that does not play yet`() {
+        fun answer(slate: String) = """{"playabilityStatus":{"status":"LIVE_STREAM_OFFLINE","reason":"Premieres in 4 hours","liveStreamability":{"liveStreamabilityRenderer":{"videoId":"JFRYeMg5rEY",
+            "offlineSlate":{"liveStreamOfflineSlateRenderer":{$slate"mainText":{"runs":[{"text":"Premieres in 4 hours"}]}}}}}},
+            "videoDetails":{"title":"Premiere","author":"Channel","channelId":"UCa","lengthSeconds":"0","isUpcoming":true,"thumbnail":{"thumbnails":[{"url":"large","width":1280}]}}}"""
+        fun refusal(slate: String) = assertFailsWith<NotStarted> { videoIn(answer(slate)) }
+        val start = """"scheduledStartTime":"1798747200","""
+        assertEquals(listOf("Premiere", "Channel", "UCa", "large", 1_798_747_200_000), refusal(start).run { listOf(video.title, video.author, video.channel, video.thumbnail, this.start) })
+        assertEquals(null, refusal("").start)
+        assertEquals(1_798_747_200_000, factsIn(answer(start))?.start)
     }
 
     @Test

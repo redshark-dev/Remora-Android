@@ -38,7 +38,7 @@ private const val VIDEO =
         "thumbnailViewModel.thumbnailViewModel.image.sources),$LOCKUP)"
 
 internal const val FOUND =
-    "videoRenderer(videoId,title.runs.text,shortViewCountText(simpleText,runs.text),publishedTimeText.simpleText,thumbnail.thumbnails," +
+    "videoRenderer(videoId,title.runs.text,shortViewCountText(simpleText,runs.text),publishedTimeText.simpleText,thumbnail.thumbnails,upcomingEventData.startTime," +
         "badges.metadataBadgeRenderer.label,thumbnailOverlays.thumbnailOverlayTimeStatusRenderer(style,text))"
 
 /** Without it the answer is about 15 times as large. */
@@ -146,15 +146,17 @@ private fun videosIn(answer: JsonElement, named: Boolean = false): Batch<SearchR
         val rows = (video.find("contentMetadataViewModel")?.get("metadataRows") as? JsonArray).orEmpty()
             .map { row -> row.all("text").mapNotNull { it.text("content") }.toList() }.filter { it.isNotEmpty() }
         val (views, times) = rows.lastOrNull().orEmpty().partition(::countsViews)
+        val length = video.find("thumbnailBadgeViewModel")?.text("text")?.let(::lengthOf)
         SearchResult(
             video.text("contentId") ?: return@mapNotNull null,
             video.find("title")?.text("content") ?: return@mapNotNull null,
             if (named) rows.takeIf { it.size > 1 }?.first()?.first() else null,
             views.firstOrNull(),
-            times.lastOrNull()?.let(::ageOf),
-            video.find("thumbnailBadgeViewModel")?.text("text")?.let(::lengthOf),
+            times.lastOrNull()?.takeIf { length != UPCOMING }?.let(::ageOf),
+            length,
             video.image,
             channelId = video.find("contentMetadataViewModel")?.find("browseEndpoint")?.text("browseId"),
+            start = if (length == UPCOMING) times.firstNotNullOfOrNull(::startOf) else null,
         )
     }
     val shorts = list.all("shortsLockupViewModel").mapNotNull { short ->
@@ -185,5 +187,6 @@ internal fun videoIn(video: JsonObject): SearchResult? {
         video.words("publishedTimeText")?.let(::ageOf),
         time?.words("text")?.let(::lengthOf),
         video["thumbnail"]?.let { json.decodeFromJsonElement<Thumbnails>(it) }?.largest,
+        start = video.find("upcomingEventData")?.text("startTime")?.toLong()?.times(1_000),
     )
 }

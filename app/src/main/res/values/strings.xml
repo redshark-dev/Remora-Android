@@ -292,6 +292,8 @@
     <string name="video_gone">Video unavailable</string>
     <string name="loading_failed">Loading failed</string>
     <string name="passed_over">Skipped a video: %s</string>
+    <string name="starts">Starts %1$s at %2$s</string>
+    <string name="not_started">Has not started yet</string>
     <string name="back">Back</string>
     <string name="next">Next</string>
     <string name="last">Last</string>
