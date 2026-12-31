@@ -167,6 +167,8 @@ fun ChannelOver(news: News, channels: Channels?, sheet: Sheet, share: Float, col
     BackHandler(sheet.open, sheet::close)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val height = maxHeight * share
+        val beside = maxWidth > maxHeight
+        val comments = maxHeight * minOf(share, 0.7f)
         Scrim(sheet)
         val stored = remember(channels, channel) { channels?.all?.find { it.channel == channel.id } }
         ChannelPage(
@@ -180,6 +182,18 @@ fun ChannelOver(news: News, channels: Channels?, sheet: Sheet, share: Float, col
             maxHeight - height,
             status = safe.calculateTopPadding(),
             open = open,
+        )
+        PostCommentSheet(
+            channel,
+            sheet,
+            beside,
+            colours,
+            { id, name -> news.open(Owner(id, name, null)) },
+            safe.calculateBottomPadding(),
+            if (beside) Modifier.align(Alignment.CenterEnd).padding(top = safe.calculateTopPadding()).fillMaxHeight().width(360.dp)
+            else Modifier.align(Alignment.BottomCenter).height(comments),
+            maxHeight - comments,
+            safe.calculateTopPadding(),
         )
     }
 }

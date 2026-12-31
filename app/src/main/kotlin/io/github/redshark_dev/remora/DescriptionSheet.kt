@@ -78,7 +78,6 @@ private val descriptionStyle = noteStyle.copy(
     dark.text.copy(alpha = 0.85f),
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.None),
 )
-private val linkStyles = TextLinkStyles(SpanStyle(dark.text, fontWeight = FontWeight.SemiBold))
 
 @Composable
 fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, openChannel: (id: String, name: String) -> Unit, bottom: Dp, modifier: Modifier) =
@@ -87,7 +86,7 @@ fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, openChannel
         val about = playback.about
         val request = playback.asking
         val light = light(request)
-        val link = links(playback, openChannel)
+        val link = links(playback, onSheet, openChannel)
         val lines = remember(about) { about?.let { lines(it, link) }.orEmpty() }
         val logos = remember(about) { about?.description.orEmpty().mapNotNull { it.logo }.distinct().associateWith(::logo) }
         LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, end)) {
@@ -230,19 +229,20 @@ private fun Line(text: AnnotatedString, logos: Map<String, InlineTextContent>) {
 
 /** Where a passage leads when it is tapped. */
 @Composable
-fun links(playback: Playback, openChannel: (id: String, name: String) -> Unit): (Passage) -> LinkAnnotation? {
+fun links(playback: Playback, colours: Colours, openChannel: (id: String, name: String) -> Unit): (Passage) -> LinkAnnotation? {
     val scope = rememberCoroutineScope()
     val browser = LocalUriHandler.current
+    val styles = TextLinkStyles(SpanStyle(colours.text, fontWeight = FontWeight.SemiBold))
     return { passage ->
         val name = passage.text.substringAfterLast('/').trim().removePrefix("@")
         val open = { address: String ->
             scope.launch { playback.channelAt(address)?.let { openChannel(it, name) } ?: browser.openUri(address) }
             Unit
         }
-        passage.url?.let { address -> LinkAnnotation.Url(address, linkStyles, if (mayLeadToChannel(address)) { _ -> open(address) } else null) }
-            ?: passage.video?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> playback.open(linked(it)) } }
-            ?: passage.channel?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> openChannel(it, name) } }
-            ?: passage.second?.takeIf { it < (playback.video?.seconds ?: 0) }?.let { LinkAnnotation.Clickable(passage.text, linkStyles) { _ -> playback.player.seekTo(it * 1_000L) } }
+        passage.url?.let { address -> LinkAnnotation.Url(address, styles, if (mayLeadToChannel(address)) { _ -> open(address) } else null) }
+            ?: passage.video?.let { LinkAnnotation.Clickable(it, styles) { _ -> playback.open(linked(it)) } }
+            ?: passage.channel?.let { LinkAnnotation.Clickable(it, styles) { _ -> openChannel(it, name) } }
+            ?: passage.second?.takeIf { it < (playback.video?.seconds ?: 0) }?.let { LinkAnnotation.Clickable(passage.text, styles) { _ -> playback.player.seekTo(it * 1_000L) } }
     }
 }
 
