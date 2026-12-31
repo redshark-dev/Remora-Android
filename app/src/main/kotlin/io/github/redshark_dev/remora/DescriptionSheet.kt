@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.em
 import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.About
+import io.github.redshark_dev.remora.youtube.Passage
 import io.github.redshark_dev.remora.youtube.Video
 import io.github.redshark_dev.remora.youtube.mayLeadToChannel
 import java.util.Locale
@@ -87,13 +88,8 @@ fun DescriptionSheet(playback: Playback, video: Video, sheet: Sheet, openChannel
         val about = playback.about
         val request = playback.asking
         val light = light(request)
-        val scope = rememberCoroutineScope()
-        val browser = LocalUriHandler.current
-        val openAddress = { address: String, name: String ->
-            scope.launch { playback.channelAt(address)?.let { openChannel(it, name) } ?: browser.openUri(address) }
-            Unit
-        }
-        val lines = remember(about) { about?.let { lines(playback, video, it, openChannel, openAddress) }.orEmpty() }
+        val link = links(playback, openChannel)
+        val lines = remember(about) { about?.let { lines(it, link) }.orEmpty() }
         val logos = remember(about) { about?.description.orEmpty().mapNotNull { it.logo }.distinct().associateWith(::logo) }
         LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, end)) {
             item { Numbers(playback, light) }
@@ -225,23 +221,31 @@ private fun Line(text: AnnotatedString, logos: Map<String, InlineTextContent>) {
     BasicText(text, ground, descriptionStyle, onTextLayout = { layout = it }, inlineContent = logos)
 }
 
+/** Where a passage leads when it is tapped. */
+@Composable
+fun links(playback: Playback, openChannel: (id: String, name: String) -> Unit): (Passage) -> LinkAnnotation? {
+    val scope = rememberCoroutineScope()
+    val browser = LocalUriHandler.current
+    return { passage ->
+        val name = passage.text.substringAfterLast('/').trim().removePrefix("@")
+        val open = { address: String ->
+            scope.launch { playback.channelAt(address)?.let { openChannel(it, name) } ?: browser.openUri(address) }
+            Unit
+        }
+        passage.url?.let { address -> LinkAnnotation.Url(address, linkStyles, if (mayLeadToChannel(address)) { _ -> open(address) } else null) }
+            ?: passage.video?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> playback.open(linked(it)) } }
+            ?: passage.channel?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> openChannel(it, name) } }
+            ?: passage.second?.takeIf { it < (playback.video?.seconds ?: 0) }?.let { LinkAnnotation.Clickable(passage.text, linkStyles) { _ -> playback.player.seekTo(it * 1_000L) } }
+    }
+}
+
 /** 1 text per line, so a long description only builds what is on the screen. */
-private fun lines(
-    playback: Playback,
-    video: Video,
-    about: About,
-    openChannel: (id: String, name: String) -> Unit,
-    openAddress: (address: String, name: String) -> Unit,
-): List<AnnotatedString> {
+private fun lines(about: About, link: (Passage) -> LinkAnnotation?): List<AnnotatedString> {
     val text = buildAnnotatedString {
         for (passage in about.description) {
-            val name = passage.text.substringAfterLast('/').removePrefix("@")
-            val link = passage.url?.let { address -> LinkAnnotation.Url(address, linkStyles, if (mayLeadToChannel(address)) { _ -> openAddress(address, name) } else null) }
-                ?: passage.video?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> playback.open(linked(it)) } }
-                ?: passage.channel?.let { LinkAnnotation.Clickable(it, linkStyles) { _ -> openChannel(it, name) } }
-                ?: passage.second?.takeIf { it < video.seconds }?.let { LinkAnnotation.Clickable(passage.text, linkStyles) { _ -> playback.player.seekTo(it * 1_000L) } }
-            if (link == null) append(passage.text)
-            else withLink(link) {
+            val target = link(passage)
+            if (target == null) append(passage.text)
+            else withLink(target) {
                 val logo = passage.logo ?: return@withLink append(passage.text)
                 withAnnotation(CHIP, "") {
                     append(SPACE)

@@ -187,13 +187,15 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         onDispose(fullscreen::stop)
     }
     val sheet = remember(playback.id) { Sheet(scope) }
+    val commentSheet = remember(playback.id) { Sheet(scope) }
     val channelSheet = remember(playback.id) { Sheet(scope) }
     val queueSheet = remember { Sheet(scope) }
+    val sheets = listOf(sheet, commentSheet, channelSheet, queueSheet)
     val related = remember(playback.id) { selection { playback.related.items.map { it.kept(null) } } }
     val list = remember(playback.id) { LazyGridState() }
     LaunchedEffect(list, following) {
         if (following == null) return@LaunchedEffect
-        snapshotFlow { sheet.open || channelSheet.open || related.active || list.isScrollInProgress }.first { it }
+        snapshotFlow { sheet.open || commentSheet.open || channelSheet.open || related.active || list.isScrollInProgress }.first { it }
         playback.decline()
     }
     val head = remember { VideoHead() }
@@ -217,7 +219,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         BackHandler(!playback.mini) { mini.settle(true) }
         BackHandler(fullscreen.on, fullscreen::toggle)
         BackHandler(related.active && !playback.mini && !fullscreen.on, related::end)
-        BackHandler(sheet.open && (!fullscreen.on || sheet.page != Page.Description), sheet::close)
+        BackHandler(sheet.open && (!fullscreen.on || sheet.beside || sheet.page != Page.Description), sheet::close)
+        BackHandler(commentSheet.open, commentSheet::close)
         BackHandler(channelSheet.open && !fullscreen.on, channelSheet::close)
         BackHandler(queueSheet.open, queueSheet::close)
     }
@@ -226,9 +229,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         mini.follow()
         controls.shown = !playback.mini && !wanted
         if (playback.mini) {
-            sheet.close()
-            channelSheet.close()
-            queueSheet.close()
+            sheets.forEach(Sheet::close)
         } else focus.clearFocus()
     }
     var seconds by remember { mutableIntStateOf(0) }
@@ -241,7 +242,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     LaunchedEffect(sheet, fullscreen.moving) {
         if (!fullscreen.moving) return@LaunchedEffect
         queueSheet.close()
-        if (sheet.page != Page.Description) sheet.close()
+        commentSheet.close()
+        if (sheet.beside || sheet.page != Page.Description) sheet.close()
     }
     LaunchedEffect(playback.id) { fullscreen.bars.snapTo(0f) }
     LaunchedEffect(playback.id, playing, playback.mini) { if (playing && !playback.mini) fullscreen.watchBars() }
@@ -274,8 +276,12 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             val fitted = fit(room, ratio)
             Rect(Offset(fitted.left, top), fitted.size)
         }
-        val panelWidth = with(density) { minOf((if (queueSheet.beside && queueSheet.visible) 360.dp else if (sheet.page == Page.Video) 280.dp else 312.dp).toPx(), window.width * 0.45f) } + WindowInsets.displayCutout.getRight(density, LocalLayoutDirection.current)
-        val panel = { listOf(sheet, queueSheet).maxOf { if (it.beside) 1 - it.hidden else 0f } * panelWidth }
+        val panelWidth = with(density) { minOf((if (listOf(commentSheet, queueSheet).any { it.beside && it.visible }) 360.dp else when (sheet.page) {
+            Page.Description -> 300.dp
+            Page.Chapters -> 312.dp
+            Page.Video -> 280.dp
+        }).toPx(), window.width * 0.45f) } + WindowInsets.displayCutout.getRight(density, LocalLayoutDirection.current)
+        val panel = { sheets.maxOf { if (it.beside) 1 - it.hidden else 0f } * panelWidth }
         val colours = systemColours()
         val insets = WindowInsets.safeDrawing
         val direction = LocalLayoutDirection.current
@@ -288,7 +294,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                 Rect(insets.getLeft(this, direction) + edge, end - BAR.toPx(), window.width - insets.getRight(this, direction) - edge, end)
             }
         }
-        val thumb = { at: Offset -> with(density) { fit(Size(86.dp.toPx(), 48.dp.toPx()), slot.value).let { Rect(at + Offset(4.dp.toPx(), 4.dp.toPx() + it.top), it.size) } } }
+        val thumb = { at: Offset -> with(density) { fit(Size(MINI_WIDTH.dp.toPx(), MINI_HEIGHT.dp.toPx()), slot.value).let { Rect(at + Offset(4.dp.toPx(), 4.dp.toPx() + it.top), it.size) } } }
         val small = { thumb(bar().topLeft) }
         val pinned = with(density) {
             val edge = 16.dp.toPx()
@@ -296,7 +302,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         }
         val run = inline.bottom - pinned.bottom + with(density) { TITLE.toPx() }
         // Sheets end below the large video. The one with its settings leaves room above it, where the list goes on.
-        val covered = { maxOf(asking, 1 - listOf(sheet, channelSheet, queueSheet).minOf { if (it.beside || it.page == Page.Video) 1f else it.hidden.coerceIn(0f, 1f) }) }
+        val covered = { maxOf(asking, 1 - sheets.minOf { if (it.beside || it.page == Page.Video) 1f else it.hidden.coerceIn(0f, 1f) }) }
         val shrunk = {
             maxOf(shrunk(list.layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 }?.offset?.y, run), grown.value) * (1 - covered()) * (1 - fullscreen.turn)
         }
@@ -362,7 +368,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             }
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(below)) {
                 if (related.active) Bar(dark, R.drawable.ic_close, R.string.close, related::end, Modifier.padding(bottom = edge)) { Selecting(related, related.actions { it }, dark) {} }
-                else QueueButton(playback.queue.coming.size, queueSheet, Modifier.align(Alignment.BottomCenter).padding(bottom = edge + 8.dp))
+                else SheetButton(playback.comments, commentSheet, playback.queue.coming.size, queueSheet, Modifier.align(Alignment.BottomCenter).padding(16.dp, 0.dp, 16.dp, edge + 8.dp))
             }
             Box(
                 Modifier
@@ -556,14 +562,29 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                 },
             ) {
                 val beside = fullscreen.on && window.width > window.height
-                PlayerControls(playback, running, loading, ended, controls, fullscreen, mini, { loaded }, { 1 - listOf(sheet, channelSheet, queueSheet).minOf { if (it.beside) 1f else it.hidden }.coerceAtLeast(0f) }, beside, {
+                PlayerControls(playback, running, loading, ended, controls, fullscreen, mini, { loaded }, { 1 - sheets.minOf { if (it.beside) 1f else it.hidden }.coerceAtLeast(0f) }, beside, if (!beside || sheet.open && sheet.beside && sheet.page == Page.Description) null else {
+                    {
+                        queueSheet.close()
+                        commentSheet.close()
+                        sheet.show(Page.Description, beside = true)
+                    }
+                }, if (playback.comments == null) null else {
+                    {
+                        sheet.close()
+                        queueSheet.close()
+                        if (commentSheet.open) commentSheet.close() else commentSheet.show(beside = beside)
+                    }
+                }, {
                     sheet.close()
+                    commentSheet.close()
                     if (queueSheet.open) queueSheet.close() else queueSheet.show(beside = beside)
                 }, {
                     queueSheet.close()
+                    commentSheet.close()
                     sheet.show(Page.Chapters, beside)
                 }) {
                     queueSheet.close()
+                    commentSheet.close()
                     if (sheet.open && sheet.page == Page.Video) sheet.close() else sheet.show(Page.Video, beside)
                 }
             }
@@ -592,15 +613,16 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         )
 
         val asked = lists.asked
-        if (!sheet.visible && !channelSheet.visible && !queueSheet.visible && asked == null) return@BoxWithConstraints
+        if (sheets.none(Sheet::visible) && asked == null) return@BoxWithConstraints
         // A tall video leaves too little room to read, so the sheet covers a part of it.
         val height = with(density) { (upright.height - minOf(inline.bottom + 5.dp.toPx(), upright.height * 0.4f)).toDp() }
         val lowest = Modifier.align(Alignment.BottomCenter).then(if (showsBelow) below else Modifier)
         val low = lowest.height(height)
         val side = with(density) { Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(panelWidth.toDp()) }
         if (sheet.visible) when {
-            sheet.page == Page.Description -> if (showsBelow) playback.video?.let {
-                Box(standing) { DescriptionSheet(playback, it, sheet, openChannel, edge, low) }
+            sheet.page == Page.Description -> playback.video?.let {
+                if (sheet.beside) DescriptionSheet(playback, it, sheet, { id, name -> visit(Owner(id, name, null)) }, 0.dp, side)
+                else if (showsBelow) Box(standing) { DescriptionSheet(playback, it, sheet, openChannel, edge, low) }
             }
             sheet.page == Page.Video -> if (sheet.beside) VideoSheet(playback, sheet, 0.dp, side) else Box(standing) { VideoSheet(playback, sheet, edge, lowest.heightIn(max = height)) }
             sheet.beside -> ChapterSheet(playback, sheet, 0.dp, side)
@@ -608,6 +630,11 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         }
         val above = with(density) { upright.height.toDp() } - height
         val status = with(density) { top.toDp() }
+        if (commentSheet.visible) playback.comments?.let {
+            val open = { id: String, name: String -> visit(Owner(id, name, null)) }
+            if (commentSheet.beside) CommentSheet(playback, it, commentSheet, onSheet, open, 0.dp, side)
+            else Box(standing) { CommentSheet(playback, it, commentSheet, remember { Between(onSheet, dark, commentSheet::full) }, open, edge, low, above, status) }
+        }
         if (channelSheet.visible && showsBelow) playback.channel?.let {
             val subscribe = { on: Boolean -> playback.subscribe(it.id, it.name, on) }
             Box(standing) { ChannelPage(it, playback.subscribed(it.id), subscribe, channelSheet, remember { Between(onSheet, dark, channelSheet::full) }, edge, low, above, status, playback::open) }
@@ -617,9 +644,9 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             else Box(standing) { QueueSheet(playback, queueSheet, remember { Between(onSheet, dark, queueSheet::full) }, edge, low, above, status) }
         }
         if (asked == null || playback.mini) return@BoxWithConstraints
-        if (showsBelow) Box(standing) { SaveTo(lists, asked, onSheet, edge, sheet.visible || channelSheet.visible || queueSheet.visible, low) }
-        else if (queueSheet.beside) SaveTo(lists, asked, onSheet, 0.dp, true, side)
-        else if (queueSheet.visible) SaveTo(lists, asked, onSheet, edge, true, low)
+        if (showsBelow) Box(standing) { SaveTo(lists, asked, onSheet, edge, sheets.any(Sheet::visible), low) }
+        else if (sheets.any { it.visible && it.beside }) SaveTo(lists, asked, onSheet, 0.dp, true, side)
+        else if (sheets.any(Sheet::visible)) SaveTo(lists, asked, onSheet, edge, true, low)
     }
 }
 

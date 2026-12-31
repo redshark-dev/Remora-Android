@@ -92,9 +92,10 @@
     <string name="after_an_hour">After 1 h</string>
     <string name="at_every_opening">At every opening</string>
     <string name="show_dislikes">Show dislikes</string>
+    <string name="show_comments">Show comments</string>
     <string name="suggest_while_typing">Suggestions while typing</string>
     <string name="playing">Playing</string>
-    <string name="about_playing">Start, small window, gestures</string>
+    <string name="about_playing">Start, quality, gestures</string>
     <string name="go_on">Continue where I stopped</string>
     <string name="offer_other">Offer the other way</string>
     <string name="autoplay">Autoplay</string>
@@ -108,6 +109,25 @@
     <string name="speed">Speed</string>
     <string name="normal_speed">Back to 1×</string>
     <string name="time_left">%s left</string>
+    <string name="quality">Quality</string>
+    <string name="auto">Auto</string>
+    <string name="quality_name">%dp</string>
+    <string name="back_to_auto">Back to Auto</string>
+    <string name="megabytes_per_minute">%s MB/min</string>
+    <string name="quality_on_wifi">Quality on WiFi</string>
+    <string name="quality_on_mobile">Quality on mobile data</string>
+    <string name="up_to_1440p">Up to 1440p</string>
+    <string name="up_to_1080p">Up to 1080p</string>
+    <string name="up_to_720p">Up to 720p</string>
+    <string name="up_to_480p">Up to 480p</string>
+    <string name="up_to_360p">Up to 360p</string>
+    <string name="up_to_240p">Up to 240p</string>
+    <string name="up_to_144p">Up to 144p</string>
+    <string name="codec">Codec</string>
+    <string name="about_codec">Auto where it is missing</string>
+    <string name="h264">H.264</string>
+    <string name="vp9">VP9</string>
+    <string name="av1" tools:ignore="Typos">AV1</string>
     <string name="captions">Captions</string>
     <string name="by_the_channel">by the channel</string>
     <string name="automatic">automatic</string>
@@ -277,6 +297,19 @@
     <string name="last">Last</string>
     <string name="shuffle">Shuffle</string>
     <string name="add">More ways to play</string>
+    <string name="comments">Comments</string>
+    <string name="top">Top</string>
+    <string name="newest">Newest</string>
+    <string name="no_comments">No comments</string>
+    <string name="pinned">Pinned</string>
+    <string name="loved">Loved by the channel</string>
+    <string name="copy">Copy</string>
+    <string name="one_reply">1 reply</string>
+    <string name="replies">%s replies</string>
+    <plurals name="more_replies">
+        <item quantity="one">%d more</item>
+        <item quantity="other">%d more</item>
+    </plurals>
     <string name="queue">Queue</string>
     <string name="queue_empty">Nothing comes next</string>
     <string name="earlier" tools:ignore="PluralsCandidate">%,d earlier</string>

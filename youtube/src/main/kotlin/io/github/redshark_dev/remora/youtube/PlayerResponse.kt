@@ -29,31 +29,33 @@ internal fun videoIn(response: String, id: String, visitor: String, youtube: You
         it.url != null && it.initRange != null && it.indexRange != null &&
             !it.isHdr && !it.isDrc && it.audioTrack?.audioIsDefault != false
     }
-    if (formats.isEmpty()) throw Unplayable("YouTube sent no stream this app can play")
-    val servers = servers(formats[0].url!!)
+    val hls = player.streamingData?.hlsManifestUrl
+    if (formats.isEmpty() && hls == null) throw Unplayable("YouTube sent no stream this app can play")
+    val overHls = hls != null && (formats.isEmpty() || youtube.refusing)
+    val servers = if (overHls) emptyList() else servers(formats[0].url!!)
     connectTo(servers)
     val thumbnail = details.thumbnail.largest
     val storyboard = player.storyboards?.playerStoryboardSpecRenderer?.spec?.let(::storyboardIn)
-    val picture = formats.find { it.width != null }
+    val picture = player.streamingData?.adaptiveFormats?.find { it.width != null }
     val captions = player.captions?.playerCaptionsTracklistRenderer
-    return Video(details.title, details.author, details.channelId, details.lengthSeconds, short(picture?.width, picture?.height, details.lengthSeconds), thumbnail, storyboard, captions?.tracks.orEmpty(), captions?.language, dash(formats, details.lengthSeconds) { format ->
+    return Video(details.title, details.author, details.channelId, details.lengthSeconds, short(picture?.width, picture?.height, details.lengthSeconds), thumbnail, storyboard, captions?.tracks.orEmpty(), captions?.language, dash(id, formats, details.lengthSeconds) { format ->
         servers(format.url!!).withIndex().joinToString("") { (i, host) ->
             val url = format.url.on(host).replace("&", "&amp;")
             """<BaseURL serviceLocation="$host" dvb:priority="${i + 1}">$url</BaseURL>"""
         }
-    }, visitor, servers, formats, youtube, id)
+    }, formats.associate { it.nameIn(id) to (it.averageBitrate ?: it.bitrate) }, hls, overHls, visitor, servers, formats, youtube, id)
 }
 
 /** YouTube marks none in its answer. */
 internal fun short(width: Int?, height: Int?, seconds: Long) = width != null && height != null && width <= height && seconds in 1..180
 
-internal fun dash(formats: List<Format>, seconds: Long, addresses: (Format) -> String) = buildString {
+internal fun dash(id: String, formats: List<Format>, seconds: Long, addresses: (Format) -> String) = buildString {
     append("""<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:dvb="urn:dvb:dash:dash-extensions:2014-1" """)
     append("""type="static" mediaPresentationDuration="PT${seconds}S" minBufferTime="PT1S"><Period>""")
     formats.groupBy { it.mimeType.substringBefore('.') }.values.forEach { set ->
         append("""<AdaptationSet mimeType="${set[0].mimeType.substringBefore(';')}">""")
         set.forEach { format ->
-            append("""<Representation id="${format.itag}" codecs="${format.codecs}" bandwidth="${format.bitrate}"""")
+            append("""<Representation id="${format.nameIn(id)}" codecs="${format.codecs}" bandwidth="${format.bitrate}"""")
             format.width?.let { append(""" width="$it" height="${format.height}" frameRate="${format.fps}"""") }
             format.audioSampleRate?.let { append(""" audioSamplingRate="$it"""") }
             append('>')
@@ -65,6 +67,19 @@ internal fun dash(formats: List<Format>, seconds: Long, addresses: (Format) -> S
     }
     append("</Period></MPD>")
 }
+
+/** What [videoIn] leaves out of the direct streams. Of a dubbed video no sound is the default, but the ID of the original ends in 4. */
+fun withoutHdrAndDubs(playlist: String): String {
+    val lines = playlist.lines()
+    val marked = lines.any(ORIGINAL::containsMatchIn)
+    return lines.filterIndexed { i, line ->
+        !HDR_PICTURE.containsMatchIn(line) && !HDR_PICTURE.containsMatchIn(lines.getOrElse(i - 1) { "" }) &&
+            !(marked && line.startsWith("#EXT-X-MEDIA:") && !ORIGINAL.containsMatchIn(line))
+    }.joinToString("\n")
+}
+
+private val HDR_PICTURE = Regex("^#EXT-X-STREAM-INF:.*VIDEO-RANGE=(PQ|HLG)")
+private val ORIGINAL = Regex("""YT-EXT-AUDIO-CONTENT-ID="[^"]*\.4"""")
 
 /**
  * The assigned server can be unreachable. `mn` lists the servers that hold the file, and every one
@@ -120,7 +135,7 @@ private class PlayerResponse(
     )
 
     @Serializable
-    class Streams(val adaptiveFormats: List<Format> = emptyList())
+    class Streams(val adaptiveFormats: List<Format> = emptyList(), val hlsManifestUrl: String? = null)
 
     @Serializable
     class Storyboards(val playerStoryboardSpecRenderer: Spec? = null)
@@ -134,6 +149,7 @@ internal class Format(
     val itag: Int,
     val mimeType: String,
     val bitrate: Int,
+    val averageBitrate: Int? = null,
     val url: String? = null,
     val initRange: Range? = null,
     val indexRange: Range? = null,
@@ -152,6 +168,10 @@ internal class Format(
     /** What YouTube calls it, which for a wide video is more than its height. */
     val quality get() = qualityLabel?.takeWhile(Char::isDigit)?.toIntOrNull() ?: minOf(width ?: 0, height ?: 0)
     val size get() = queryOf(url!!)["clen"]?.toLongOrNull()
+
+    /** The player knows a stream by nothing else. */
+    fun nameIn(video: String) = listOfNotNull(video, itag, width?.let { quality }).joinToString(" ")
+
     val isHdr get() = colorInfo?.transferCharacteristics in HDR
 
     @Serializable

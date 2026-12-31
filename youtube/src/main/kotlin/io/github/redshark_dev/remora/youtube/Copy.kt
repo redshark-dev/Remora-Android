@@ -44,7 +44,7 @@ fun Video.copy(quality: Int, about: About): Copy {
     val names = files.entries.associate { it.value to it.key }
     return Copy(
         id, title, author, channel, seconds, short, thumbnail, storyboard, captions, language, about, files.getValue(Copy.PICTURE).quality,
-        dash(files.values.toList(), seconds) { "<BaseURL>${names[it]}</BaseURL>" },
+        dash(id, files.values.toList(), seconds) { "<BaseURL>${names[it]}</BaseURL>" },
         files.mapValues { (_, it) -> Copy.Stream(streamOf(it.url!!), it.size!!, it.url) },
     )
 }

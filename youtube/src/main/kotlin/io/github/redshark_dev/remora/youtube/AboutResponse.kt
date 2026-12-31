@@ -24,12 +24,13 @@ data class About(
     @Transient val related: Batch<SearchResult> = Batch(emptyList(), null),
     /** The id of what YouTube would play next. It is one of [related]. */
     val suggested: String? = null,
+    @Transient val comments: Comments? = null,
 )
 
 @Serializable
 class Chapter(val second: Int, val title: String)
 
-/** A piece of a description. It leads to a web page, a channel, another video, a second of this one, or nowhere. A [logo] stands for the site it leads to. */
+/** A piece of a description or a comment. It leads to a web page, a channel, another video, a second of this one, or nowhere. A [logo] stands for the site it leads to. */
 @Serializable
 class Passage(val text: String, val url: String? = null, val video: String? = null, val second: Int? = null, val channel: String? = null, val logo: String? = null)
 
@@ -57,7 +58,7 @@ internal const val ABOUT_FIELDS =
         ",onTap.innertubeCommand(urlEndpoint.url,watchEndpoint.videoId,browseEndpoint.browseId))" +
         ",attachmentRuns(startIndex,element.type.imageType.image.sources.url)))" +
         ",contents.twoColumnWatchNextResults.autoplay.autoplay.sets.autoplayVideo.watchEndpoint.videoId" +
-        ",$RELATED($RELATED_VIDEO,$NEXT)"
+        ",$RELATED($RELATED_VIDEO,$NEXT),$COMMENTS"
 
 internal fun aboutIn(response: String): About {
     val contents = json.parseToJsonElement(response)
@@ -76,6 +77,7 @@ internal fun aboutIn(response: String): About {
         chaptersIn(description.joinToString("") { it.text }),
         relatedIn(contents),
         contents.find("autoplayVideo")?.find("watchEndpoint")?.text("videoId"),
+        commentsOf(contents),
     )
 }
 
@@ -114,7 +116,7 @@ private fun relatedVideoIn(video: JsonObject): SearchResult? {
     )
 }
 
-private fun passagesIn(description: Description) = buildList {
+internal fun passagesIn(description: Description, unlinked: (String) -> List<Passage> = ::withTimes) = buildList {
     val text = description.content
     var end = 0
     for (run in description.commandRuns.sortedBy { it.startIndex }) {
@@ -123,15 +125,16 @@ private fun passagesIn(description: Description) = buildList {
         val target = run.onTap.innertubeCommand
         val url = target.urlEndpoint?.url?.let(::withoutRedirect)
         val channel = target.browseEndpoint?.browseId?.takeIf { it.startsWith("UC") }
-        val video = target.watchEndpoint?.videoId
-        if (url == null && video == null && channel == null || time.matches(shown)) continue
+        val second = target.watchEndpoint?.startTimeSeconds?.takeIf { time.matches(shown) }
+        val video = target.watchEndpoint?.videoId?.takeUnless { time.matches(shown) }
+        if (url == null && video == null && channel == null && second == null) continue
         val logo = description.attachmentRuns.firstOrNull { it.startIndex in range }?.element?.find("image")?.let { json.decodeFromJsonElement<Logo>(it) }?.sources?.firstOrNull()?.url
-        addAll(withTimes(text.substring(end, range.first)))
+        if (range.first > end) addAll(unlinked(text.substring(end, range.first)))
         // YouTube leaves room for the logo and puts "/" or "•" behind it.
-        add(Passage(if (logo == null) shown else shown.trim { it.isWhitespace() || it in "/•" }, url, video, channel = channel, logo = logo))
+        add(Passage(if (logo == null) shown else shown.trim { it.isWhitespace() || it in "/•" }, url, video, second, channel, logo))
         end = range.last + 1
     }
-    addAll(withTimes(text.substring(end)))
+    if (end < text.length) addAll(unlinked(text.substring(end)))
 }
 
 /** YouTube leads to other sites through a page of its own. */
@@ -177,7 +180,7 @@ private fun withTimes(text: String) = buildList {
 }
 
 @Serializable
-private class Description(val content: String = "", val commandRuns: List<Link> = emptyList(), val attachmentRuns: List<Attachment> = emptyList()) {
+internal class Description(val content: String = "", val commandRuns: List<Link> = emptyList(), val attachmentRuns: List<Attachment> = emptyList()) {
     @Serializable
     class Link(val startIndex: Int = 0, val length: Int, val onTap: Tap = Tap())
 
@@ -191,7 +194,7 @@ private class Description(val content: String = "", val commandRuns: List<Link> 
     class Page(val url: String)
 
     @Serializable
-    class Watch(val videoId: String)
+    class Watch(val videoId: String, val startTimeSeconds: Int? = null)
 
     @Serializable
     class Browse(val browseId: String)

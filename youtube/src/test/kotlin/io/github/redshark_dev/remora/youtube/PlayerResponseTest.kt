@@ -34,7 +34,7 @@ class PlayerResponseTest {
     fun `offers one stream per codec and quality with its fallback server`() {
         val video = videoIn(
             response(
-                """{"itag":303,"mimeType":"video/webm; codecs=\"vp9\"","width":1920,"height":1080,"fps":60,$STREAM}""",
+                """{"itag":303,"mimeType":"video/webm; codecs=\"vp9\"","width":1920,"height":960,"fps":60,"qualityLabel":"1080p60","averageBitrate":700,$STREAM}""",
                 """{"itag":302,"mimeType":"video/webm; codecs=\"vp9\"","width":1280,"height":720,"fps":60,$STREAM}""",
                 """{"itag":335,"mimeType":"video/webm; codecs=\"vp9.2\"","width":1920,"height":1080,"fps":60,$HDR,$STREAM}""",
                 """{"itag":299,"mimeType":"video/mp4; codecs=\"avc1.64002A\"","width":1920,"height":1080,"fps":60,$STREAM}""",
@@ -49,7 +49,8 @@ class PlayerResponseTest {
 
         val mpd = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(video.dash.byteInputStream())
         val sets = mpd.elements("AdaptationSet").map { set -> set.elements("Representation").map { it.getAttribute("id") } }
-        assertEquals(listOf(listOf("303", "302"), listOf("299"), listOf("251"), listOf("140")), sets)
+        assertEquals(listOf(listOf("aqz-KE-bpKQ 303 1080", "aqz-KE-bpKQ 302 720"), listOf("aqz-KE-bpKQ 299 1080"), listOf("aqz-KE-bpKQ 251"), listOf("aqz-KE-bpKQ 140")), sets)
+        assertEquals(listOf(700, 1000, 1000, 1000, 1000), sets.flatten().map(video.rates::get))
 
         val first = mpd.elements("Representation").first()
         assertEquals("229-1334", first.elements("SegmentBase").single().getAttribute("indexRange"))
@@ -83,7 +84,7 @@ class PlayerResponseTest {
         assertEquals(mapOf("picture" to Copy.Stream("itag=302 lmt=1 xtags=null", 7), "sound" to Copy.Stream("itag=251 lmt=1 xtags=null", 2)), copy.files)
         assertEquals(listOf("Intro"), copy.about.chapters.map { it.title })
         val mpd = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(YouTube().video(copy).dash.byteInputStream())
-        assertEquals(listOf("302" to "picture", "251" to "sound"), mpd.elements("Representation").map { it.getAttribute("id") to it.elements("BaseURL").single().textContent })
+        assertEquals(listOf("aqz-KE-bpKQ 302 720" to "picture", "aqz-KE-bpKQ 251" to "sound"), mpd.elements("Representation").map { it.getAttribute("id") to it.elements("BaseURL").single().textContent })
     }
 
     @Test
@@ -136,6 +137,30 @@ class PlayerResponseTest {
             assertEquals(short, videoIn(answer).short, "$video")
         }
         assertEquals(false, videoIn(response("""{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"",$STREAM}""", seconds = 30)).short)
+    }
+
+    @Test
+    fun `plays over HLS if the answer has no direct stream`() {
+        val sabr = """{"itag":303,"mimeType":"video/webm; codecs=\"vp9\"","bitrate":1000,"width":1080,"height":1920,"fps":60}"""
+        assertFailsWith<Unplayable> { videoIn(response(sabr)) }
+        val video = videoIn(response(sabr, seconds = 30).replace("\"adaptiveFormats", "\"hlsManifestUrl\":\"https://manifest.googlevideo.com/a.m3u8\",\"adaptiveFormats"))
+        assertEquals(true, video.overHls)
+        assertEquals(true, video.short)
+    }
+
+    @Test
+    fun `HLS keeps neither HDR nor dubbed sound`() {
+        fun sound(id: String) = """#EXT-X-MEDIA:URI="$id",TYPE=AUDIO,GROUP-ID="234",YT-EXT-AUDIO-CONTENT-ID="$id",DEFAULT=NO"""
+        fun picture(range: String) = "#EXT-X-STREAM-INF:BANDWIDTH=1,VIDEO-RANGE=$range,AUDIO=\"234\"\nhttps://$range"
+        fun playlist(vararg parts: String) = (listOf("#EXTM3U") + parts).joinToString("\n")
+        assertEquals(
+            playlist(sound("en-US.4"), picture("SDR")),
+            withoutHdrAndDubs(playlist(sound("de.3"), sound("en-US.4"), sound("fr.10"), picture("PQ"), picture("SDR"), picture("HLG"))),
+        )
+        val plain = playlist("""#EXT-X-MEDIA:URI="a",TYPE=AUDIO,GROUP-ID="234",DEFAULT=YES""", picture("SDR"))
+        assertEquals(plain, withoutHdrAndDubs(plain))
+        val unmarked = playlist(sound("de.3"), sound("fr.3"), picture("SDR"))
+        assertEquals(unmarked, withoutHdrAndDubs(unmarked))
     }
 
     private fun videoIn(response: String) = videoIn(response, "aqz-KE-bpKQ", "v", YouTube()) {}

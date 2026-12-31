@@ -152,7 +152,7 @@ private fun Details(playback: Playback, video: Video?, light: Light, standing: (
     }
 
 @Composable
-private fun Divider(colour: () -> Color) = Box(Modifier.size(1.dp, 18.dp).ground(colour = colour))
+fun Divider(colour: () -> Color) = Box(Modifier.size(1.dp, 18.dp).ground(colour = colour))
 
 @Composable
 private fun Save(playback: Playback) {

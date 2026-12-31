@@ -35,6 +35,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
@@ -63,6 +64,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(bars, bars)
         super.onCreate(savedInstanceState)
         orientation = resources.configuration.orientation
+        measure()
         val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (playback.id == null || savedInstanceState == null && !fromRecents) open(intent)
         var composed = false
@@ -156,8 +158,13 @@ class MainActivity : ComponentActivity() {
         playback.visible = false
     }
 
+    private fun measure() {
+        playback.window = windowManager.currentWindowMetrics.bounds.let { IntSize(it.width(), it.height()) }
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        measure()
         if (newConfig.orientation == orientation) return
         orientation = newConfig.orientation
         Steps.add(if (orientation == Configuration.ORIENTATION_LANDSCAPE) Step.TurnedSideways else Step.TurnedUpright)

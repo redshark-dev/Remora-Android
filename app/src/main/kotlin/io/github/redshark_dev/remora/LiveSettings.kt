@@ -3,6 +3,7 @@ package io.github.redshark_dev.remora
 import android.app.UiModeManager
 import android.content.res.Resources
 import androidx.annotation.DrawableRes
+import androidx.annotation.OptIn
 import androidx.annotation.StringRes
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -11,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
@@ -108,6 +111,9 @@ val theme = Choice("Theme", Theme.entries)
 val startPage = Choice("StartPage", StartPage.entries)
 val doubleTap = Choice("DoubleTap", Jump.entries, Jump.Ten)
 val holding = Choice("Holding", Holding.entries, Holding.Double)
+val qualityOnWifi = Choice("QualityOnWifi", UpTo.entries)
+val qualityOnMobile = Choice("QualityOnMobile", UpTo.entries, UpTo.P720)
+val codec = Choice("Codec", Codec.entries)
 val vibration = Choice("Vibration", Vibration.entries)
 val renewal = Choice("Renewal", Renewal.entries)
 val forgetPlayed = Choice("ForgetPlayed", Forget.entries)
@@ -155,6 +161,26 @@ enum class Holding(override val label: Int, val speed: Float) : Option {
     OneAndAHalf(R.string.one_and_a_half_speed, 1.5f),
     Double(R.string.double_speed, 2f),
     Triple(R.string.triple_speed, 3f),
+}
+
+/** The best [quality] that loads by itself. */
+enum class UpTo(override val label: Int, val quality: Int?) : Option {
+    Auto(R.string.auto, null),
+    P1440(R.string.up_to_1440p, 1440),
+    P1080(R.string.up_to_1080p, 1080),
+    P720(R.string.up_to_720p, 720),
+    P480(R.string.up_to_480p, 480),
+    P360(R.string.up_to_360p, 360),
+    P240(R.string.up_to_240p, 240),
+    P144(R.string.up_to_144p, 144),
+}
+
+@OptIn(UnstableApi::class)
+enum class Codec(override val label: Int, val mime: String?) : Option {
+    Auto(R.string.auto, null),
+    H264(R.string.h264, MimeTypes.VIDEO_H264),
+    Vp9(R.string.vp9, MimeTypes.VIDEO_VP9),
+    Av1(R.string.av1, MimeTypes.VIDEO_AV1),
 }
 
 /** When coming to the app renews the suggestions. */
