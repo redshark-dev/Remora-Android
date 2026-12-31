@@ -360,6 +360,8 @@ class Playback(private val app: Remora) : Player.Listener {
 
     /** Where the video was left. It starts a little before that, and without this it would lose ground each time. */
     private var left = 0L
+    /** Done once the stored queue is back. */
+    private val restored = Job()
     private var recording: Job? = null
     private var counting: Job? = null
     private var watching: Job? = null
@@ -409,11 +411,8 @@ class Playback(private val app: Remora) : Player.Listener {
             val opened = queue.current
             change(if (opened == null) stored else stored.adding { playOne(opened.kept(), now()) })
             below = below?.copy(queue = stored, added = queue)
-            if (opened == null && short == null && stored.current != null) {
-                mini = true
-                standing = true
-                id = stored.current.video
-            }
+            if (opened == null && short == null) stand()
+            restored.complete()
             app.shorts.changes.collect { change(queue.copy(hidden = it)) }
         }
         val back = object : ConnectivityManager.NetworkCallback() {
@@ -513,6 +512,20 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     fun queueNext(videos: List<Kept>) = enqueue(videos) { next(it, now()) }
+
+    /** Starts nothing, because it is asked for from outside the app. */
+    suspend fun queueQuietly(video: Kept) {
+        restored.join()
+        change(queue.adding { next(listOf(video), now()) })
+        if (id == null) stand()
+    }
+
+    /** Shows what the queue is at, ready to be played. */
+    private fun stand() {
+        id = queue.current?.video ?: return
+        mini = true
+        standing = true
+    }
 
     fun queueLast(videos: List<Kept>) = enqueue(videos) { last(it, now()) }
 

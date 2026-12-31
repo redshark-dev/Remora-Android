@@ -56,7 +56,7 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     private val hidden = MutableStateFlow<Set<String>?>(null)
     val videos = combine(subscriptions.newVideos().slowly(), hidden.filterNotNull(), shorts.changes) { all, hidden, _ ->
         val now = System.currentTimeMillis()
-        all.filterNot { it.video in hidden || shorts.hides(it.video, it.short) }.map { SearchResult(it.video, it.title, it.name, it.views, if (it.length == UPCOMING) null else age(now - it.published), it.length, thumbnail(it.video), it.picture, it.channel, it.short, it.start) }
+        all.filterNot { it.video in hidden || shorts.hides(it.video, it.short) }.map { it.result(now) }
     }.flowOn(Dispatchers.Default)
     val channels = subscriptions.channels().slowly().map(::Channels).flowOn(Dispatchers.Default)
     /** Kept here so it is still open after a video. */
@@ -72,8 +72,6 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
 
     /** [name] is set when it is only 1 channel. */
     class Failure(val channels: Int, val name: String?, val offline: Boolean)
-
-    private enum class Outcome { Loaded, Refused, Unreachable }
 
     /** YouTube itself makes a feed only every 15 minutes. A channel that keeps failing is told once. */
     fun refresh() = load(failed) { subscriptions.loadedUntil(System.currentTimeMillis() - 15 * MINUTE) }
@@ -137,7 +135,7 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
         loading = Any()
         job = viewModelScope.launch {
             hidden.value = withContext(threads) { watched() }
-            val outcomes = withContext(threads) { channels() }.map { async { it to runInterruptible(threads) { load(it) } } }.awaitAll()
+            val outcomes = withContext(threads) { channels() }.map { async { it to runInterruptible(threads) { subscriptions.load(it, youtube) } } }.awaitAll()
             failed = outcomes.mapNotNullTo(mutableSetOf()) { (channel, outcome) -> channel.takeIf { outcome != Outcome.Loaded } }
             val untold = failed - told
             if (untold.isNotEmpty()) {
@@ -147,38 +145,41 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
             loading = null
         }
     }
+}
 
-    private fun load(channel: String): Outcome {
-        val uploads = try {
-            youtube.uploads(channel)
-        } catch (_: Refused) {
-            return Outcome.Refused
-        } catch (_: IOException) {
-            return Outcome.Unreachable
-        } catch (_: SAXException) {
-            return Outcome.Refused
-        }
-        val known = subscriptions.newVideos(channel).associateBy { it.video }
-        fun settled(id: String) = known[id]?.length?.first()?.isDigit() == true
-        val complete = uploads.all { it.short || settled(it.id) } && subscriptions.subscription(channel)?.picture != null
-        val page = if (complete) null else orElse(null) { youtube.channel(channel) }
-        val videos = uploads.map {
-            val old = known[it.id]
-            val start = if (page == null || settled(it.id)) old?.start else orElse(old?.start) { youtube.startOf(it, page) }
-            val length = page?.lengths?.get(it.id) ?: if (start != null) UPCOMING else old?.length?.takeIf { page == null || it != UPCOMING }
-            NewVideo(it.id, channel, it.title, it.published, it.short, length, page?.views?.get(it.id) ?: it.views?.let(::views), start)
-        }
-        subscriptions.replace(channel, videos, System.currentTimeMillis(), page?.picture)
-        return Outcome.Loaded
-    }
+enum class Outcome { Loaded, Refused, Unreachable }
 
-    private fun <T> orElse(other: T, ask: () -> T) = try {
-        ask()
+/** Loads the new videos of a [channel] into the storage. */
+fun Subscriptions.load(channel: String, youtube: YouTube): Outcome {
+    val uploads = try {
+        youtube.uploads(channel)
+    } catch (_: Refused) {
+        return Outcome.Refused
     } catch (_: IOException) {
-        other
-    } catch (_: IllegalArgumentException) {
-        other
+        return Outcome.Unreachable
+    } catch (_: SAXException) {
+        return Outcome.Refused
     }
+    val known = newVideos(channel).associateBy { it.video }
+    fun settled(id: String) = known[id]?.length?.first()?.isDigit() == true
+    val complete = uploads.all { it.short || settled(it.id) } && subscription(channel)?.picture != null
+    val page = if (complete) null else orElse(null) { youtube.channel(channel) }
+    val videos = uploads.map {
+        val old = known[it.id]
+        val start = if (page == null || settled(it.id)) old?.start else orElse(old?.start) { youtube.startOf(it, page) }
+        val length = page?.lengths?.get(it.id) ?: if (start != null) UPCOMING else old?.length?.takeIf { page == null || it != UPCOMING }
+        NewVideo(it.id, channel, it.title, it.published, it.short, length, page?.views?.get(it.id) ?: it.views?.let(::views), start)
+    }
+    replace(channel, videos, System.currentTimeMillis(), page?.picture)
+    return Outcome.Loaded
+}
+
+private fun <T> orElse(other: T, ask: () -> T) = try {
+    ask()
+} catch (_: IOException) {
+    other
+} catch (_: IllegalArgumentException) {
+    other
 }
 
 /** The page of a channel leaves out planned streams. Only that nobody has seen them yet gives them away. */
@@ -190,6 +191,8 @@ private fun <T> Flow<T>.slowly() = transform {
     emit(it)
     delay(500)
 }.distinctUntilChanged()
+
+fun NewVideoOfChannel.result(now: Long) = SearchResult(video, title, name, views, if (length == UPCOMING) null else age(now - published), length, thumbnail(video), picture, channel, short, start)
 
 /** Worded like the views YouTube tells elsewhere. What has yet to start has none. */
 fun views(count: Long) = if (count == 0L) null else "${compact(count)} ${if (count == 1L) "view" else "views"}"

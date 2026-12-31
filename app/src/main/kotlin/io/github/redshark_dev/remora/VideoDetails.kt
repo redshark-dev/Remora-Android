@@ -1,5 +1,6 @@
 package io.github.redshark_dev.remora
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +45,7 @@ import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
@@ -312,7 +315,7 @@ private fun Subscribe(playback: Playback, video: Video?) = Box(Modifier.size(48.
     }
 }
 
-/** A check while subscribed, otherwise a plus. Stands with its word on a [pill], if it has one. */
+/** A check while subscribed, otherwise a plus. On a [pill], if it has one, the plus stands with its word. */
 @Composable
 fun SubscribeButton(on: Boolean, label: String, colours: Colours, pill: (() -> Color)? = null, tap: () -> Unit) {
     val haptics = LocalHapticFeedback.current
@@ -326,17 +329,43 @@ fun SubscribeButton(on: Boolean, label: String, colours: Colours, pill: (() -> C
                 if (!on) scope.launch { hop.hop() }
             }
             .semantics { contentDescription = label }
-            .then(if (pill != null) Modifier.pill(pill).padding(start = 12.dp, end = 16.dp) else Modifier.width(48.dp))
+            .then(if (pill != null) Modifier.pill(pill).padding(horizontal = 8.dp) else Modifier.width(48.dp))
             .height(48.dp),
-        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        Arrangement.Center,
         Alignment.CenterVertically,
     ) {
+        if (pill != null) AnimatedVisibility(!on) { Spacer(Modifier.width(4.dp)) }
         Added(on, hop, colours)
-        // Both words are laid out, so the button keeps its size.
-        if (pill != null) Box(Modifier.clearAndSetSemantics {}) {
-            val done by animateFloatAsState(if (on) 1f else 0f)
-            BasicText(stringResource(R.string.subscribe), Modifier.graphicsLayer { alpha = 1 - done }, buttonType.copy(colours.text))
-            BasicText(stringResource(R.string.subscribed), Modifier.graphicsLayer { alpha = done }, buttonType.copy(colours.secondary))
+        if (pill != null) AnimatedVisibility(!on, Modifier.clearAndSetSemantics {}) {
+            BasicText(stringResource(R.string.subscribe), Modifier.padding(horizontal = 8.dp), buttonType.copy(colours.text), maxLines = 1)
         }
+    }
+}
+
+/** Swings when it is turned on. Round, on a [pill]. */
+@Composable
+fun BellButton(on: Boolean, label: String, colours: Colours, pill: () -> Color, modifier: Modifier = Modifier, tap: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val hop = remember { Animatable(0f) }
+    val filled by animateFloatAsState(if (on) 1f else 0f)
+    Box(
+        modifier
+            .toggleable(on, role = Role.Switch) {
+                haptics.performHapticFeedback(if (on) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
+                tap()
+                if (!on) scope.launch { hop.hop() }
+            }
+            .semantics { contentDescription = label }
+            .size(36.dp, 48.dp)
+            .pill(pill)
+            .graphicsLayer {
+                transformOrigin = TransformOrigin(0.5f, 0.35f)
+                rotationZ = 24 * hop.value
+            },
+        Alignment.Center,
+    ) {
+        Icon(R.drawable.ic_bell, null, colours.secondary, Modifier.graphicsLayer { alpha = 1 - filled })
+        Icon(R.drawable.ic_bell_on, null, colours.text, Modifier.graphicsLayer { alpha = filled })
     }
 }

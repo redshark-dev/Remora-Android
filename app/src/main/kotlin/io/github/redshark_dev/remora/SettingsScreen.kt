@@ -89,7 +89,7 @@ import kotlinx.coroutines.withContext
 class Entry(@param:StringRes val label: Int, val words: List<Int> = emptyList(), val row: @Composable (colours: Colours, open: (SettingsPage) -> Unit) -> Unit)
 
 /** The pages a row opens. */
-enum class SettingsPage { Countries, Licences }
+enum class SettingsPage { Countries, Channels, Licences }
 
 fun switch(@StringRes label: Int, switch: Switch, @StringRes about: Int? = null) = Entry(label) { colours, _ ->
     val settings = LocalSettings.current
@@ -170,6 +170,22 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
                 Icon(R.drawable.ic_forward, null, colours.secondary)
             }
         },
+    ),
+    Notifications(
+        R.string.notifications,
+        R.string.about_notifications,
+        switch(R.string.new_videos, Switch.TellVideos),
+        Entry(R.string.channels, listOf(R.string.all_channels)) { colours, open ->
+            Line(stringResource(R.string.channels), colours, Modifier.clickable(role = Role.Button) { open(SettingsPage.Channels) }) {
+                val count = LocalBells.current.ringing?.size ?: 0
+                Value(if (count == 0) stringResource(R.string.none) else stringResource(R.string.number, count), colours)
+                Icon(R.drawable.ic_forward, null, colours.secondary)
+            }
+        },
+        switch(R.string.shorts_too, Switch.TellShorts),
+        choice(R.string.look_for_them, lookForVideos),
+        cuts = listOf(1),
+        needs = Switch.TellVideos,
     ),
     Playing(
         R.string.playing,
@@ -323,6 +339,7 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
     val searching = typing || field.text.isNotEmpty()
     val inGroup = rememberPage()
     val inCountries = rememberPage()
+    val inChannels = rememberPage()
     val inLicences = rememberPage()
     val inText = rememberPage()
     var group by rememberSaveable { mutableStateOf(Group.Look) }
@@ -332,11 +349,12 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
         field.clearText()
     }
     val (inImport, imported) = rememberImport(::endSearch)
-    val front = listOf(inImport, inText, inLicences, inCountries, inGroup).find { it.open } ?: page
+    val front = listOf(inImport, inText, inLicences, inChannels, inCountries, inGroup).find { it.open } ?: page
     fun open(inner: SettingsPage) {
         endSearch()
         when (inner) {
             SettingsPage.Countries -> inCountries
+            SettingsPage.Channels -> inChannels
             SettingsPage.Licences -> inLicences
         }.show()
     }
@@ -352,7 +370,7 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
         },
     ) { edges ->
         val shade = edges.calculateTopPadding() + 8.dp
-        Named(stringResource(R.string.settings), colours, edges, Modifier.below(inGroup, inCountries, inLicences, inImport)) {
+        Named(stringResource(R.string.settings), colours, edges, Modifier.below(inGroup, inCountries, inChannels, inLicences, inImport)) {
             wide("card") {
                 GreyCard(colours) {
                     Group.entries.forEach {
@@ -367,7 +385,7 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
         InnerPage(inGroup, colours, shade) {
             val settings = LocalSettings.current
             val crashed = LocalCrashes.current.last != null
-            Named(stringResource(group.label), colours, edges, Modifier.below(inCountries, inLicences, inImport)) {
+            Named(stringResource(group.label), colours, edges, Modifier.below(inCountries, inChannels, inLicences, inImport)) {
                 group.cards(settings, crashed).forEach { wide("card") { GreyCard(colours) { it.forEach { it.row(colours, ::open) } } } }
             }
         }
@@ -379,16 +397,35 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
             Named(stringResource(R.string.country), colours, edges, list = list, between = 0.dp) {
                 itemsIndexed(named, { _, (code) -> code }, { _, _ -> GridItemSpan(maxLineSpan) }, { _, _ -> "country" }) { index, (code, name) ->
                     val chosen = code == settings.country
-                    val above = if (index == 0) 12.dp else 0.dp
-                    val below = if (index == named.lastIndex) 12.dp else 0.dp
                     Line(
                         name,
                         colours,
-                        Modifier.clip(RoundedCornerShape(above, above, below, below)).ground { colours.fill }.selectable(chosen, role = Role.RadioButton) {
+                        Modifier.inCard(index, named.lastIndex, colours).selectable(chosen, role = Role.RadioButton) {
                             settings.country = code
                             inCountries.close()
                         },
                     ) { if (chosen) Icon(R.drawable.ic_check, null, colours.text) }
+                }
+            }
+        }
+        InnerPage(inChannels, colours, shade) {
+            val bells = LocalBells.current
+            val ring = rememberRing()
+            val channels by remember { bells.channels }.collectAsState(emptyList())
+            Named(stringResource(R.string.channels), colours, edges, between = 0.dp) {
+                wide("card") {
+                    val all = LocalSettings.current[Switch.AllChannels]
+                    GreyCard(colours) { Line(stringResource(R.string.all_channels), colours, Modifier.toggleable(all, role = Role.Switch) { ring(null, it) }, stringResource(R.string.about_all_channels)) { Knob(all, colours) } }
+                    Spacer(Modifier.height(12.dp))
+                }
+                itemsIndexed(channels, { _, it -> it.channel }, { _, _ -> GridItemSpan(maxLineSpan) }, { _, _ -> "channel" }) { index, it ->
+                    val on = it.channel in bells.ringing.orEmpty()
+                    Line(
+                        it.name,
+                        colours,
+                        Modifier.inCard(index, channels.lastIndex, colours).toggleable(on, role = Role.Switch) { on -> ring(it.channel, on) },
+                        start = { Picture(it.name, it.picture, 32.dp, colours) },
+                    ) { Knob(on, colours) }
                 }
             }
         }
@@ -506,16 +543,24 @@ private fun Named(name: String, colours: Colours, edges: PaddingValues, modifier
 @Composable
 fun GreyCard(colours: Colours, rows: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).ground { colours.fill }, content = rows)
 
+/** A row of a lazy list that looks like a [GreyCard] as a whole. */
+private fun Modifier.inCard(index: Int, last: Int, colours: Colours): Modifier {
+    val above = if (index == 0) 12.dp else 0.dp
+    val below = if (index == last) 12.dp else 0.dp
+    return clip(RoundedCornerShape(above, above, below, below)).ground { colours.fill }
+}
+
 @Composable
 private fun Way(name: String, about: String, colours: Colours, open: () -> Unit) =
     Line(name, colours, Modifier.clickable(role = Role.Button, onClick = open), about) { Icon(R.drawable.ic_forward, null, colours.secondary) }
 
 @Composable
-fun Line(name: String, colours: Colours, modifier: Modifier = Modifier, about: String? = null, end: @Composable () -> Unit) = Row(
+fun Line(name: String, colours: Colours, modifier: Modifier = Modifier, about: String? = null, start: @Composable () -> Unit = {}, end: @Composable () -> Unit) = Row(
     modifier.fillMaxWidth().heightIn(min = 48.dp).padding(16.dp, 8.dp),
     Arrangement.spacedBy(16.dp),
     Alignment.CenterVertically,
 ) {
+    start()
     Column(Modifier.weight(1f)) {
         BasicText(name, style = bodyType.copy(colours.text))
         if (about != null) BasicText(about, style = metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)

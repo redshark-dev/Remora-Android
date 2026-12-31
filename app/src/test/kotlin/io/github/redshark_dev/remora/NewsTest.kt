@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora
 
 import androidx.lifecycle.viewModelScope
 import io.github.redshark_dev.remora.youtube.Refused
+import io.github.redshark_dev.remora.youtube.UPCOMING
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -200,6 +201,22 @@ class NewsTest {
         """{"lockupViewModel":{"contentId":"$id","thumbnailBadgeViewModel":{"text":"$length"},"text":{"content":"5 views"}}},"""
     }
 
+    @Test
+    fun `tells only what came after the bell and nobody has watched`() {
+        val videos = listOf("before" to 10L, "video" to 11L, "watched" to 12L, "short" to 13L).map { (id, published) -> NewVideo(id, "a", "", published, id == "short", "1:00") }
+        for ((shorts, told) in listOf(false to listOf("video"), true to listOf("video", "short"))) assertEquals(told, videos.untold(10, emptySet(), setOf("watched"), shorts).map { it.video })
+        assertEquals(emptyList(), videos.untold(13, emptySet(), emptySet(), true))
+    }
+
+    @Test
+    fun `tells a video that starts later once it can be watched`() {
+        fun told(length: String?, views: String?, bell: Long, vararg waiting: String) = listOf(NewVideo("a", "a", "", 11, false, length, views)).untold(bell, waiting.toSet(), emptySet(), false).size
+        assertEquals(listOf(0, 0), listOf(told(UPCOMING, null, 10), told(UPCOMING, null, 11, "a")))
+        // Nobody could tell yet that it starts later.
+        assertEquals(listOf(0, 1), listOf(told(null, null, 10), told(null, "5 views", 10)))
+        assertEquals(listOf(1, 0), listOf(told("LIVE", null, 11, "a"), told("LIVE", null, 11)))
+    }
+
     private class Stored(private vararg val channels: String) : Subscriptions {
         val pictures = ConcurrentHashMap<String, String>()
         val replaced = MutableStateFlow(emptyMap<String, List<NewVideo>>())
@@ -207,7 +224,14 @@ class NewsTest {
         override fun contains(channel: String) = error("")
         override fun add(subscription: Subscription) = error("")
         override fun leave(channel: String, now: Long) = Unit
-        override fun rejoin(channel: String) = error("")
+        override fun rejoin(channel: String, now: Long, bell: Long?) = error("")
+        override fun allRing() = error("")
+        override fun ring(channel: String?, now: Long?) = error("")
+        override fun startBells(now: Long) = error("")
+        override fun told(channel: String, until: Long) = error("")
+        override fun ringing() = error("")
+        override fun withBell() = error("")
+        override fun newVideo(video: String) = error("")
         override fun removeLeftBefore(until: Long) = Unit
         override fun channels() = flowOf(emptyList<SubscribedChannel>())
         override fun subscription(channel: String) = Subscription(channel, "Name of $channel", 0, picture = pictures[channel])

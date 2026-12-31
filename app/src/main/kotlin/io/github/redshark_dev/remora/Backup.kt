@@ -313,15 +313,20 @@ class Backup(private val app: Remora) {
                 withContext(storage) {
                     app.storage.runInTransaction(Callable {
                         val old = app.storage.stocks().all()
-                        old.settings to wanted.newTo(old).also(app.storage.stocks()::add)
+                        val new = wanted.newTo(old).also(app.storage.stocks()::add)
+                        if (Switch.AllChannels.of((new.settings ?: old.settings)?.get(Switch.AllChannels.name))) app.storage.subscriptions().ring(null, System.currentTimeMillis())
+                        old to new
                     })
                 }
             } ?: return@launch
             changed(new.settings)
             val undo = {
                 scope.launch {
-                    withContext(storage) { app.storage.stocks().remove(new) }
-                    changed(old.takeIf { new.settings != null })
+                    withContext(storage) {
+                        app.storage.stocks().remove(new)
+                        old.subscriptions.filter { it.bell == null }.forEach { app.storage.subscriptions().ring(it.channel, null) }
+                    }
+                    changed(old.settings.takeIf { new.settings != null })
                 }
                 Unit
             }

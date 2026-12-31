@@ -305,8 +305,14 @@ private fun Head(channel: OpenChannel, light: Light, subscribed: Boolean?, subsc
             if (listed) channel.openList?.let { Bookmark(it, colours) }
             else if (subscribed != null) {
                 val label = stringResource(if (subscribed) R.string.unsubscribe_from else R.string.subscribe_to, channel.name)
-                Box(Modifier.graphicsLayer { translationX = -6.dp.toPx() * floating() }) {
-                    SubscribeButton(subscribed, label, colours, { lerp(colours.fill, colours.chosen, floating()) }) { subscribe(!subscribed) }
+                val pill = { lerp(colours.fill, colours.chosen, floating()) }
+                Row(Modifier.graphicsLayer { translationX = -6.dp.toPx() * floating() }) {
+                    AnimatedVisibility(subscribed) {
+                        val rings = channel.id in LocalBells.current.ringing.orEmpty()
+                        val ring = rememberRing()
+                        BellButton(rings, stringResource(R.string.tell_new_videos_of, channel.name), colours, pill, Modifier.padding(horizontal = 8.dp)) { ring(channel.id, !rings) }
+                    }
+                    SubscribeButton(subscribed, label, colours, pill) { subscribe(!subscribed) }
                 }
             }
         }
