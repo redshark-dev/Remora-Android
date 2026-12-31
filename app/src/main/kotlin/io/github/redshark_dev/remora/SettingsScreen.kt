@@ -1,6 +1,7 @@
 package io.github.redshark_dev.remora
 
 import android.app.UiModeManager
+import android.os.StatFs
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -532,7 +533,7 @@ private fun Storage(colours: Colours) {
     val rows by downloads.rows.collectAsState()
     val limit = LocalSettings.current[forPlayed]
     val folder = LocalContext.current.filesDir
-    val sizes by produceState<Sizes?>(null, rows, limit) { value = Sizes(downloads.used(), playback.trim(), withContext(Dispatchers.IO) { folder.usableSpace }) }
+    val sizes by produceState<Sizes?>(null, rows, limit) { value = Sizes(downloads.used(), playback.trim(), withContext(Dispatchers.IO) { StatFs(folder.path).availableBytes }) }
     Column {
         Line(stringResource(R.string.storage), colours) { Value(sizes?.let { stringResource(R.string.size_free, bytes(it.free)) }.orEmpty(), colours) }
         Spacer(
