@@ -138,12 +138,16 @@ interface Subscriptions {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun add(videos: List<NewVideo>)
 
+    @Query(MOVE_REMINDERS)
+    fun moveReminders()
+
     /** Does nothing if the channel was removed while its videos loaded. */
     @Transaction
     fun replace(channel: String, videos: List<NewVideo>, now: Long, picture: String?) {
         if (loaded(channel, now, picture) == 0) return
         forget(channel)
         add(videos)
+        moveReminders()
     }
 }
 
@@ -396,8 +400,8 @@ val tellsShorts = object : Migration(11, 12) {
 }
 
 @Database(
-    [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class, Opening::class, Setting::class, Preference::class, Suggestion::class, Skipped::class, Searched::class, Word::class, Download::class],
-    version = 19,
+    [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class, Opening::class, Setting::class, Preference::class, Suggestion::class, Skipped::class, Searched::class, Word::class, Download::class, Reminder::class],
+    version = 20,
     autoMigrations = [
         AutoMigration(1, 2),
         AutoMigration(2, 3),
@@ -416,6 +420,7 @@ val tellsShorts = object : Migration(11, 12) {
         AutoMigration(16, 17),
         AutoMigration(17, 18),
         AutoMigration(18, 19),
+        AutoMigration(19, 20),
     ],
 )
 abstract class Storage : RoomDatabase() {
@@ -432,4 +437,5 @@ abstract class Storage : RoomDatabase() {
     abstract fun feed(): StoredFeed
     abstract fun stocks(): Stocks
     abstract fun downloads(): StoredDownloads
+    abstract fun reminders(): StoredReminders
 }

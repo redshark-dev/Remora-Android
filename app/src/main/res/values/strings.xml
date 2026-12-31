@@ -309,6 +309,9 @@
     <string name="passed_over">Skipped a video: %s</string>
     <string name="starts">Starts %1$s at %2$s</string>
     <string name="not_started">Has not started yet</string>
+    <string name="remind_me">Remind me</string>
+    <string name="planned_videos">Reminders</string>
+    <string name="starts_now">%1$s starts now</string>
     <string name="back">Back</string>
     <string name="next">Next</string>
     <string name="last">Last</string>

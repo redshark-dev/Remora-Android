@@ -397,11 +397,23 @@ fun BoxScope.Stopped(playback: Playback) {
         when (it) {
             is NotStarted -> {
                 val start = announced(it.start)
-                BasicText(
-                    if (start == null) stringResource(R.string.not_started) else stringResource(R.string.starts, start.day, start.time),
-                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 24.dp),
-                    videoNoteStyle.copy(textAlign = TextAlign.Center),
-                )
+                Column(Modifier.padding(horizontal = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+                    BasicText(
+                        if (start == null) stringResource(R.string.not_started) else stringResource(R.string.starts, start.day, start.time),
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        videoNoteStyle.copy(textAlign = TextAlign.Center),
+                    )
+                    it.start?.takeUnless(::givenUp)?.let { start ->
+                        val reminders = LocalReminders.current
+                        val ask = rememberPermission()
+                        val on = playback.id in reminders.videos
+                        val label = stringResource(R.string.remind_me)
+                        BellButton(on, label, dark, { raised }, text = label) {
+                            reminders.remind(Reminder(playback.id ?: return@BellButton, it.video.title, it.video.author, start), !on)
+                            if (!on) ask()
+                        }
+                    }
+                }
             }
             is Message -> {
                 ShowAtTop(it)

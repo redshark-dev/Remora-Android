@@ -819,6 +819,7 @@ class Playback(private val app: Remora) : Player.Listener {
                 show(id, loaded)
                 prepareNext()
             } catch (e: NotStarted) {
+                e.start?.let { app.reminders.move(id, it) }
                 val next = if (passes) {
                     passOver(id, e.start)
                     queue.postpone(now())
