@@ -207,6 +207,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     LaunchedEffect(playback.mini) { if (playback.mini) list.requestScrollToItem(0) }
     val lists = LocalMyLists.current
     val asking by animateFloatAsState(if (lists.asked == null) 0f else 1f, spring(stiffness = 400f))
+    val downloads = LocalDownloads.current
+    val behindCard = animateFloatAsState(if (downloads.asked == null) 1f else 0.4f, spring(stiffness = 400f))
     val openChannel = { id: String, name: String ->
         playback.openChannel(id, name)
         channelSheet.show()
@@ -620,7 +622,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         val height = with(density) { (upright.height - minOf(inline.bottom + 5.dp.toPx(), upright.height * 0.4f)).toDp() }
         val lowest = Modifier.align(Alignment.BottomCenter).then(if (showsBelow) below else Modifier)
         val low = lowest.height(height)
-        val side = with(density) { Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(panelWidth.toDp()) }
+        val side = with(density) { Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(panelWidth.toDp()).graphicsLayer { alpha = behindCard.value } }
         if (sheet.visible) when {
             sheet.page == Page.Description -> playback.video?.let {
                 if (sheet.beside) DescriptionSheet(playback, it, sheet, { id, name -> visit(Owner(id, name, null)) }, 0.dp, side)
