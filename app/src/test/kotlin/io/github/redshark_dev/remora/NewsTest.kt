@@ -150,6 +150,24 @@ class NewsTest {
     }
 
     @Test
+    fun `tells when a video starts, also one that the page of the channel leaves out`() {
+        val planned = """{"playabilityStatus":{"liveStreamability":{"liveStreamOfflineSlateRenderer":{"scheduledStartTime":"1798747200"}}},"videoDetails":{"title":"","author":"","channelId":"a"}}"""
+        val running = """{"playabilityStatus":{},"videoDetails":{"title":"","author":"","channelId":"a"}}"""
+        var facts: () -> String = { planned }
+        answer = { if ("channel_id=a" in it) feed("1", "2") else if ("channel_id" in it) feed() else if ("/player" in it) facts() else lengths("1" to "1:00") }
+        fun loaded(): Pair<String?, Long?> {
+            news.reload()
+            finish()
+            return stored.newVideos("a")[1].run { length to start }
+        }
+        assertEquals("Upcoming" to 1_798_747_200_000, loaded())
+        facts = { throw IOException() }
+        assertEquals("Upcoming" to 1_798_747_200_000, loaded())
+        facts = { running }
+        assertEquals(null to null, loaded())
+    }
+
+    @Test
     fun `a channel subscribed to elsewhere shows so once the overview opens again`() {
         val stored = SubscribedChannel("a", "Name of a", null, null)
         news.subscribe("a", "Name of a", false)

@@ -146,8 +146,8 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     val settings = LocalSettings.current
     val haptics = LocalHapticFeedback.current
     val running = stage.wanted && stage.state != Player.STATE_ENDED
-    val error = playback.error
-    val tap = { if (playback.error != null) playback.retry() else playback.toggle() }
+    val stopped = playback.stopped
+    val tap = { if (playback.stopped) playback.retry() else playback.toggle() }
     val action = stringResource(if (running) R.string.pause else R.string.play)
     Box(
         Modifier.fillMaxSize()
@@ -159,7 +159,7 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     )
 
     val safe = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
-    AnimatedVisibility(!running && error == null && !scrubbing, Modifier.align(Alignment.Center), fadeIn(blink), fadeOut(blink)) {
+    AnimatedVisibility(!running && !stopped && !scrubbing, Modifier.align(Alignment.Center), fadeIn(blink), fadeOut(blink)) {
         val play = painterResource(R.drawable.ic_play_filled)
         Box(
             Modifier.size(128.dp).drawBehind {
@@ -170,16 +170,12 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
         )
     }
     val waiting = playback.video == null || stage.wanted && stage.state == Player.STATE_BUFFERING && !scrubbing
-    AnimatedVisibility(lasts(waiting) && error == null, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner(64.dp, Color.White, shadow = 0.15f) }
-    AnimatedContent(error, Modifier.align(Alignment.Center), { fadeIn() togetherWith fadeOut() using null }, Alignment.Center) {
-        if (it == null) return@AnimatedContent
-        ShowAtTop(it)
-        Retry(videoNoteStyle, playback::retry)
-    }
+    AnimatedVisibility(lasts(waiting) && !stopped, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner(64.dp, Color.White, shadow = 0.15f) }
+    Stopped(playback)
     val top = with(density) { safe.getTop(this).toDp() }
     Faster(playback.held != null, top)
 
-    val caption = @Composable { if (error == null && !scrubbing) playback.caption?.let { Caption(it, smallTitleType) } }
+    val caption = @Composable { if (!stopped && !scrubbing) playback.caption?.let { Caption(it, smallTitleType) } }
     val overlay = Modifier.graphicsLayer { alpha = rest }
     if (!beside) Box(
         Modifier.fillMaxSize().drawBehind {
@@ -263,7 +259,7 @@ private fun Title(playback: Playback, modifier: Modifier, describe: () -> Unit) 
 
 @Composable
 private fun ColumnScope.Parts(playback: Playback) = AnimatedContent(
-    (playback.skip ?: playback.skippable).takeIf { playback.error == null },
+    (playback.skip ?: playback.skippable).takeIf { !playback.stopped },
     Modifier.align(Alignment.End),
     { fadeIn(blink) togetherWith fadeOut(blink) using null },
     Alignment.BottomEnd,

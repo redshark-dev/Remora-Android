@@ -110,6 +110,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -118,6 +119,7 @@ import androidx.compose.ui.util.lerp
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import io.github.redshark_dev.remora.youtube.Chapter
+import io.github.redshark_dev.remora.youtube.NotStarted
 import io.github.redshark_dev.remora.youtube.Storyboard
 import io.github.redshark_dev.remora.youtube.Video
 import kotlin.math.PI
@@ -223,7 +225,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         controls.tappedAt = SystemClock.uptimeMillis()
         controls.quick = false
         when {
-            playback.error != null -> playback.retry()
+            playback.stopped -> playback.retry()
             playback.asks -> {
                 playback.decline()
                 controls.toggled = false
@@ -251,7 +253,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             .semantics {
                 contentDescription = label
                 onClick {
-                    if (playback.error != null) playback.retry() else if (playback.asks) playback.decline() else controls.shown = !controls.shown
+                    if (playback.stopped) playback.retry() else if (playback.asks) playback.decline() else controls.shown = !controls.shown
                     true
                 }
             }
@@ -262,8 +264,8 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             },
     )
 
-    val failed = playback.error
-    AnimatedVisibility(controls.shown && failed == null, Modifier.matchParentSize(), fadeIn(blink), fadeOut(blink)) {
+    val stopped = playback.stopped
+    AnimatedVisibility(controls.shown && !stopped, Modifier.matchParentSize(), fadeIn(blink), fadeOut(blink)) {
         val rest by animateFloatAsState(if (controls.scrubbing) 0f else 1f)
         Box(Modifier.fillMaxSize()) {
             val action = stringResource(if (playing) R.string.pause else R.string.play)
@@ -322,7 +324,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             }
         }
     }
-    if (failed == null && (controls.shown || !fullscreen.on)) playback.video?.let { Progress(playback, it, playing, mini, controls, fullscreen.on, loaded, covered, beside, showChapters) }
+    if (!stopped && (controls.shown || !fullscreen.on)) playback.video?.let { Progress(playback, it, playing, mini, controls, fullscreen.on, loaded, covered, beside, showChapters) }
 
     if (skipped != 0) {
         val back = skipped < 0
@@ -361,9 +363,9 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             .graphicsLayer { translationY = -40.dp.toPx() * raised },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (failed == null && !controls.scrubbing) playback.caption?.let { Caption(it, if (fullscreen.on) titleType else smallTitleType) }
+        if (!stopped && !controls.scrubbing) playback.caption?.let { Caption(it, if (fullscreen.on) titleType else smallTitleType) }
         AnimatedContent(
-            (playback.skip ?: playback.skippable).takeIf { failed == null },
+            (playback.skip ?: playback.skippable).takeIf { !stopped },
             Modifier.align(Alignment.End).then(if (fullscreen.on) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) else Modifier),
             { fadeIn(blink) togetherWith fadeOut(blink) using null },
             Alignment.BottomEnd,
@@ -375,17 +377,34 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         }
     }
 
-    AnimatedVisibility(loading && failed == null, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner(64.dp, Color.White, shadow = 0.15f) }
-    AnimatedContent(playback.offer.takeIf { failed == null }, Modifier.align(Alignment.Center), { fadeIn(blink) togetherWith fadeOut(blink) using null }, Alignment.Center) {
+    AnimatedVisibility(loading && !stopped, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner(64.dp, Color.White, shadow = 0.15f) }
+    AnimatedContent(playback.offer.takeIf { !stopped }, Modifier.align(Alignment.Center), { fadeIn(blink) togetherWith fadeOut(blink) using null }, Alignment.Center) {
         if (it != null) Offered(it, playback)
     }
     AnimatedContent(playback.following, Modifier.align(Alignment.Center), { fadeIn(blink) togetherWith fadeOut(blink) using null }, Alignment.Center) {
         if (it != null) Following(it, playback)
     }
-    AnimatedContent(failed, Modifier.align(Alignment.Center), { fadeIn() togetherWith fadeOut() using null }, Alignment.Center) {
-        if (it == null) return@AnimatedContent
-        ShowAtTop(it)
-        Retry(videoNoteStyle, playback::retry)
+    Stopped(playback)
+}
+
+/** Why the video does not play: it failed, or it has yet to start. */
+@Composable
+fun BoxScope.Stopped(playback: Playback) {
+    AnimatedContent(playback.error ?: playback.notStarted, Modifier.align(Alignment.Center), { fadeIn() togetherWith fadeOut() using null }, Alignment.Center) {
+        when (it) {
+            is NotStarted -> {
+                val start = announced(it.start)
+                BasicText(
+                    if (start == null) stringResource(R.string.not_started) else stringResource(R.string.starts, start.day, start.time),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 24.dp),
+                    videoNoteStyle.copy(textAlign = TextAlign.Center),
+                )
+            }
+            is Message -> {
+                ShowAtTop(it)
+                Retry(videoNoteStyle, playback::retry)
+            }
+        }
     }
 }
 

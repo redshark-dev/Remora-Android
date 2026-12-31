@@ -205,7 +205,7 @@ fun MiniDetails(playback: Playback, running: Boolean, colours: Colours, fill: ()
             BasicText(if (following != null) stringResource(R.string.next) else video?.channel.orEmpty(), style = timeType.copy(colours.secondary, fontWeight = FontWeight.Normal), overflow = TextOverflow.Ellipsis, maxLines = 1)
         }
         val (icon, label, press) = when {
-            playback.error != null -> Triple(R.drawable.ic_retry_small, R.string.try_again, playback::retry)
+            playback.stopped -> Triple(R.drawable.ic_retry_small, R.string.try_again, playback::retry)
             following != null -> Triple(R.drawable.ic_pause_small, R.string.cancel, playback::decline)
             running -> Triple(R.drawable.ic_pause_small, R.string.pause, playback::toggle)
             else -> Triple(R.drawable.ic_play_small, R.string.play, playback::toggle)

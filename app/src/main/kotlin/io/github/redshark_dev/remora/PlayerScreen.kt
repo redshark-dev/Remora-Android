@@ -133,7 +133,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     }
     val thumbnail = remember(playback.id) { playback.queue.current?.thumbnail?.takeIf { playback.standing || playback.mini } }
     val hidden = !stage.visible || playback.soundOnly
-    val still = if (playback.soundOnly) player.mediaMetadata.artworkUri else thumbnail
+    val still = playback.notStarted?.video?.thumbnail ?: if (playback.soundOnly) player.mediaMetadata.artworkUri else thumbnail
     val poster = if (still != null && hidden) rememberAsyncImagePainter(still) else null
     val following = playback.following
     val coming = following?.let { rememberAsyncImagePainter(it.video.thumbnail) }
@@ -143,8 +143,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     val controls = remember { Controls(shown = !stage.wanted) }
     val waiting = playback.video == null && !playback.standing || stage.wanted && stage.state == Player.STATE_BUFFERING && !controls.scrubbing
     val loading = lasts(waiting)
-    val dim by animateFloatAsState(if (controls.shown || playback.error != null || playback.asks) 1f else 0f, blink)
-    val symbol by animateFloatAsState(if (controls.shown && !controls.scrubbing && playback.error == null) 1f else 0f, blink)
+    val dim by animateFloatAsState(if (controls.shown || playback.stopped || playback.asks) 1f else 0f, blink)
+    val symbol by animateFloatAsState(if (controls.shown && !controls.scrubbing && !playback.stopped) 1f else 0f, blink)
     val pause = painterResource(R.drawable.ic_pause)
     val play = painterResource(R.drawable.ic_play)
     val toPause by animateFloatAsState(if (running) 1f else 0f, Press.spring)

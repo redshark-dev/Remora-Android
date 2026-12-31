@@ -49,6 +49,7 @@ import coil3.compose.AsyncImagePainter.State
 import coil3.decode.DataSource
 import coil3.toBitmap
 import io.github.redshark_dev.remora.youtube.SearchResult
+import io.github.redshark_dev.remora.youtube.UPCOMING
 
 /** Between large videos and between small ones. */
 val LARGE_GAP = 16.dp
@@ -164,7 +165,7 @@ fun Facts(facts: List<String>, colours: Colours, modifier: Modifier) {
 fun Thumbnail(video: SearchResult, edge: Dp, colours: Colours, modifier: Modifier, shape: Float = PICTURE, share: () -> Float = LocalWatched.current.shareOf(video.id), over: @Composable () -> Unit = {}) =
     Box(modifier.aspectRatio(shape).reached(share)) {
         RoundedImage(video.thumbnail, 12.dp, { colours.fill }, Modifier.fillMaxSize())
-        video.length?.let { Badge(it, edge) }
+        video.length?.let { Badge(if (it == UPCOMING) announced(video.start)?.short ?: it else it, edge) }
         over()
     }
 

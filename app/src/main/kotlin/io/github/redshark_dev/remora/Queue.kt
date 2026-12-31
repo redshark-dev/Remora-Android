@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import io.github.redshark_dev.remora.youtube.Facts
 import io.github.redshark_dev.remora.youtube.SearchResult
+import io.github.redshark_dev.remora.youtube.UPCOMING
 
 enum class Repeat {
     Off, All, One;
@@ -41,7 +42,7 @@ data class Queued(
     val length get() = seconds.takeIf { title.isNotEmpty() }
 }
 
-/** What played, plays and comes next. Those in [gone] stay in their place until the queue is closed, but do not play. The videos in [hidden] stay for good. */
+/** What played, plays and comes next. Those in [gone] stay in their place until the queue is closed, but do not play. The videos in [hidden] stay for good, and those in [later] until they have started: the queue passes over them. */
 data class Queue(
     val earlier: List<Queued> = emptyList(),
     val current: Queued? = null,
@@ -51,11 +52,14 @@ data class Queue(
     /** Whether it goes on through [earlier] after the current one, which keeps its place there. */
     val replaying: Boolean = false,
     val hidden: Set<String> = emptySet(),
+    val later: Set<String> = emptySet(),
 ) {
     private val staying get() = if (gone.isEmpty()) waiting else waiting.filter { it.key !in gone }
     val coming get() = staying.shown()
 
     fun List<Queued>.shown() = if (hidden.isEmpty()) this else filter { it.video !in hidden }
+
+    private fun List<Queued>.ready() = shown().let { if (later.isEmpty()) it else it.filter { queued -> queued.video !in later } }
 
     fun told(facts: Map<String, Facts>): Queue {
         fun Queued.told() = facts[video]?.takeIf { title.isEmpty() }?.let { copy(title = it.title, channel = it.channel, seconds = it.seconds, published = it.published, short = it.short, channelId = it.channelId) } ?: this
@@ -65,11 +69,11 @@ data class Queue(
     /** Of the current video, -1 if it does not play again. */
     private val place get() = earlier.indexOfFirst { it.key == current?.key }
 
-    private val following get() = if (replaying) earlier.drop(place + 1).shown().firstOrNull() else null
+    private val following get() = if (replaying) earlier.drop(place + 1).ready().firstOrNull() else null
 
     val next get() = following
-        ?: coming.firstOrNull()
-        ?: if (repeat == Repeat.All) earlier.shown().firstOrNull { it.round || it.key == current?.key } ?: current else null
+        ?: staying.ready().firstOrNull()
+        ?: if (repeat == Repeat.All) earlier.ready().firstOrNull { it.round || it.key == current?.key } ?: current else null
 
     val before get() = if (place < 0) earlier.shown().lastOrNull(Queued::played) else earlier.take(place).shown().lastOrNull()
 
@@ -119,17 +123,25 @@ data class Queue(
     fun advance(now: Long, played: Boolean = current?.played == true): Queue? {
         val left = leave(now, played)
         following?.let { return left.start(it, waiting, true) }
-        coming.firstOrNull()?.let { return left.start(it, waiting - it) }
+        staying.ready().firstOrNull()?.let { return left.start(it, waiting - it) }
         if (repeat != Repeat.All) return null
         val (round, before) = left.earlier.partition(Queued::round)
-        val first = round.shown().firstOrNull() ?: round.find { it.key == current?.key } ?: return null
+        val first = round.ready().firstOrNull() ?: round.find { it.key == current?.key } ?: return null
         return left.copy(earlier = before).start(first, waiting + (round - first))
+    }
+
+    /** Goes on because the current video, one of [later], has yet to start. It waits again. Null if nothing else is left. */
+    fun postpone(now: Long): Queue? {
+        val video = current ?: return null
+        val rest = if (place < 0) copy(current = null, waiting = listOf(video.copy(played = false)) + waiting) else this
+        return rest.advance(now, played = false)?.takeIf { it.current?.video != video.video }
     }
 
     /** What autoplay goes on with once nothing is left. A hidden suggestion is not among the [related] videos, so their first one takes its place. */
     fun suggestion(suggested: String?, related: List<SearchResult>): SearchResult? {
         if (suggested == null || next != null || repeat != Repeat.Off) return null
-        return related.find { it.id == suggested } ?: related.firstOrNull()
+        val running = related.filter { it.length != UPCOMING }
+        return running.find { it.id == suggested } ?: running.firstOrNull()
     }
 
     fun back(): Queue? {

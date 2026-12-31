@@ -1,6 +1,7 @@
 package io.github.redshark_dev.remora
 
 import io.github.redshark_dev.remora.youtube.Facts
+import io.github.redshark_dev.remora.youtube.UPCOMING
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -182,9 +183,33 @@ class QueueTest {
         assertEquals(null, end.goesOnWith(null, "xyz"))
         assertEquals(null, end.copy(repeat = Repeat.One).goesOnWith("y", "xyz"))
         assertEquals(null, end.copy(repeat = Repeat.All).goesOnWith("y", "xyz"))
+        // What has yet to start cannot go on.
+        assertEquals("y", end.suggestion("x", listOf(linked("x").copy(length = UPCOMING), linked("y")))?.id)
         val more = end.last(videos("b"), 0)
         assertEquals(null, more.goesOnWith("y", "xyz"))
         assertEquals("y", more.mark(setOf(more.key("b")), true).goesOnWith("y", "xyz"))
+    }
+
+    @Test
+    fun `passes over what has yet to start and comes back to it`() {
+        fun Queue.later(names: String) = copy(later = names.map { "$it" }.toSet())
+        // The next one is known to come later.
+        val known = list.later("b")
+        assertEquals("c", known.next?.video)
+        assertEquals("a c bd", known.advance(0).shown())
+        assertEquals("ac b d", known.advance(0)!!.later("").advance(0).shown())
+        // It turns out only once it was its turn.
+        val arrived = list.advance(0)!!.later("b")
+        assertEquals("a c bd", arrived.postpone(0).shown())
+        assertEquals(null, arrived.later("bcd").postpone(0))
+        val all = arrived.copy(repeat = Repeat.All).later("bcd")
+        assertEquals(" a bcd", all.postpone(0).shown())
+        // Those that wait still show.
+        assertEquals("bcd", all.postpone(0)!!.coming.names())
+        // In the round of a list that repeats, too.
+        val round = list.advance(0)!!.advance(0)!!.run { jump(key("a"), 0)!! }.advance(0)!!.later("b")
+        assertEquals("ab d ", round.copy(waiting = round.waiting.filter { it.video == "d" }).postpone(0).shown())
+        assertEquals(null, Queue(repeat = Repeat.All).play(videos("a"), 0).later("a").postpone(0))
     }
 
     @Test

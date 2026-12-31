@@ -36,7 +36,7 @@ class SuggestionsTest {
     @Test
     fun `leaves out what was opened or shown and shows nothing twice`() {
         val other = Source.Watched("seen too", 1.0)
-        val found = listOf("seen", "shown", "a", "b").flatMap { listOf(related(it, it), related(it, it, other)) } + listOf(related("later", "later", length = "Upcoming"))
+        val found = listOf("seen", "shown", "a", "b").flatMap { listOf(related(it, it), related(it, it, other)) }
         assertEquals(setOf("a", "b"), rank(found, seen = listOf(seen("seen")), shown = setOf("shown")).ids().also { assertEquals(2, it.size) }.toSet())
     }
 

@@ -70,6 +70,7 @@ import androidx.media3.exoplayer.upstream.ParsingLoadable
 import io.github.redshark_dev.remora.youtube.About
 import io.github.redshark_dev.remora.youtube.Copy
 import io.github.redshark_dev.remora.youtube.Line
+import io.github.redshark_dev.remora.youtube.NotStarted
 import io.github.redshark_dev.remora.youtube.Owner
 import io.github.redshark_dev.remora.youtube.Refused
 import io.github.redshark_dev.remora.youtube.SearchResult
@@ -167,6 +168,12 @@ class Playback(private val app: Remora) : Player.Listener {
         private set
     var error by mutableStateOf<Message?>(null)
         private set
+    /** Set while the video that is open has yet to start. */
+    var notStarted by mutableStateOf<NotStarted?>(null)
+        private set
+
+    /** Whether a tap on the video asks for it again. */
+    val stopped get() = error != null || notStarted != null
     private var offline = false
     val message = mutableStateOf<Message?>(null)
 
@@ -338,6 +345,9 @@ class Playback(private val app: Remora) : Player.Listener {
     private var visiting: Job? = null
     private var skipped = false
 
+    /** Whether the queue brought the video, so that it goes on if this one has yet to start. */
+    private var passes = true
+
     /** What the video offers once it plays. */
     private var other: Long? = null
     private var opening: Recorded? = null
@@ -450,7 +460,7 @@ class Playback(private val app: Remora) : Player.Listener {
             return
         }
         if (short == null) mini = false
-        if (error != null) return retry()
+        if (stopped) return retry()
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
         player.playWhenReady = true
     }
@@ -587,12 +597,13 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     private fun goOn() {
-        queue.advance(now())?.let(::play)
+        queue.advance(now())?.let { play(it, passes = true) }
     }
 
-    private fun play(now: Queue, skipping: Boolean = false, short: Queued? = null) {
+    private fun play(now: Queue, skipping: Boolean = false, passes: Boolean = skipping, short: Queued? = null) {
         Steps.add(Step.VideoOpened)
         skipped = skipping
+        this.passes = passes
         record()
         reset()
         // Before the player is emptied: without anything to play the service would leave the foreground.
@@ -668,6 +679,7 @@ class Playback(private val app: Remora) : Player.Listener {
         subscriptions.clear()
         channel = null
         error = null
+        notStarted = null
     }
 
     fun toggle() {
@@ -785,8 +797,20 @@ class Playback(private val app: Remora) : Player.Listener {
                 player.setMediaSource(if (position == left) FromKeyFrame(source, position) else source, position)
                 player.prepare()
                 loading = false
+                notStarted = null
                 show(id, loaded)
                 prepareNext()
+            } catch (e: NotStarted) {
+                val next = if (passes) {
+                    passOver(id, e.start)
+                    queue.postpone(now())
+                } else null
+                if (next != null) return@launch play(next, skipped, passes = true)
+                passes = false
+                loading = false
+                notStarted = e
+                settle(e.video)
+                show(id, e.video)
             } catch (e: Unplayable) {
                 if (e.passing) fail(Message(e.message!!)) else skip(Message(e.message!!))
             } catch (_: Refused) {
@@ -847,6 +871,15 @@ class Playback(private val app: Remora) : Player.Listener {
         play(next, skipping = true)
     }
 
+    /** One without a known start, or late for it, gets another chance after a while. */
+    private fun passOver(id: String, start: Long?) {
+        change(queue.copy(later = queue.later + id))
+        scope.launch {
+            delay(((start ?: 0) - now()).coerceAtLeast(MINUTE_MS))
+            change(queue.copy(later = queue.later - id))
+        }
+    }
+
     private fun fail(reason: Message) {
         Steps.add(Step.VideoFailed)
         offline = false
@@ -878,6 +911,8 @@ class Playback(private val app: Remora) : Player.Listener {
                 player.addMediaSource(placed)
             } catch (_: IOException) {
                 // Its turn asks again and reports the error.
+            } catch (e: NotStarted) {
+                passOver(next.video, e.start)
             } catch (_: Unplayable) {
             }
         }

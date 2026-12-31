@@ -7,9 +7,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.redshark_dev.remora.youtube.Channel
 import io.github.redshark_dev.remora.youtube.Owner
 import io.github.redshark_dev.remora.youtube.Refused
 import io.github.redshark_dev.remora.youtube.SearchResult
+import io.github.redshark_dev.remora.youtube.UPCOMING
+import io.github.redshark_dev.remora.youtube.Upload
 import io.github.redshark_dev.remora.youtube.YouTube
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +56,7 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
     private val hidden = MutableStateFlow<Set<String>?>(null)
     val videos = combine(subscriptions.newVideos().slowly(), hidden.filterNotNull(), shorts.changes) { all, hidden, _ ->
         val now = System.currentTimeMillis()
-        all.filterNot { it.video in hidden || shorts.hides(it.video, it.short) }.map { SearchResult(it.video, it.title, it.name, it.views, age(now - it.published), it.length, thumbnail(it.video), it.picture, it.channel, short = it.short) }
+        all.filterNot { it.video in hidden || shorts.hides(it.video, it.short) }.map { SearchResult(it.video, it.title, it.name, it.views, if (it.length == UPCOMING) null else age(now - it.published), it.length, thumbnail(it.video), it.picture, it.channel, it.short, it.start) }
     }.flowOn(Dispatchers.Default)
     val channels = subscriptions.channels().slowly().map(::Channels).flowOn(Dispatchers.Default)
     /** Kept here so it is still open after a video. */
@@ -155,23 +158,32 @@ class News(private val youtube: YouTube, private val subscriptions: Subscription
         } catch (_: SAXException) {
             return Outcome.Refused
         }
-        val known = subscriptions.newVideos(channel).associate { it.video to it.length }
-        val complete = uploads.all { it.short || known[it.id]?.first()?.isDigit() == true } && subscriptions.subscription(channel)?.picture != null
-        val page = if (complete) null else page(channel)
-        val lengths = known + page?.lengths.orEmpty()
-        val videos = uploads.map { NewVideo(it.id, channel, it.title, it.published, it.short, lengths[it.id], page?.views?.get(it.id) ?: it.views?.let(::views)) }
+        val known = subscriptions.newVideos(channel).associateBy { it.video }
+        fun settled(id: String) = known[id]?.length?.first()?.isDigit() == true
+        val complete = uploads.all { it.short || settled(it.id) } && subscriptions.subscription(channel)?.picture != null
+        val page = if (complete) null else orElse(null) { youtube.channel(channel) }
+        val videos = uploads.map {
+            val old = known[it.id]
+            val start = if (page == null || settled(it.id)) old?.start else orElse(old?.start) { youtube.startOf(it, page) }
+            val length = page?.lengths?.get(it.id) ?: if (start != null) UPCOMING else old?.length?.takeIf { page == null || it != UPCOMING }
+            NewVideo(it.id, channel, it.title, it.published, it.short, length, page?.views?.get(it.id) ?: it.views?.let(::views), start)
+        }
         subscriptions.replace(channel, videos, System.currentTimeMillis(), page?.picture)
         return Outcome.Loaded
     }
 
-    private fun page(channel: String) = try {
-        youtube.channel(channel)
+    private fun <T> orElse(other: T, ask: () -> T) = try {
+        ask()
     } catch (_: IOException) {
-        null
+        other
     } catch (_: IllegalArgumentException) {
-        null
+        other
     }
 }
+
+/** The page of a channel leaves out planned streams. Only that nobody has seen them yet gives them away. */
+fun YouTube.startOf(upload: Upload, page: Channel) =
+    if (upload.id in page.lengths || upload.short || (upload.views ?: 0) > 0) page.starts[upload.id] else facts(upload.id)?.start
 
 /** Every channel that loads changes the storage; reading it again each time would never end with thousands of them. */
 private fun <T> Flow<T>.slowly() = transform {
