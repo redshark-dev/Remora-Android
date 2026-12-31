@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.util.lerp
 import io.github.redshark_dev.remora.youtube.Owner
+import io.github.redshark_dev.remora.youtube.PlaylistPage
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.YouTube
 import kotlin.math.roundToInt
@@ -119,10 +120,10 @@ class OpenList(val id: String, val playlist: KeptPlaylist? = null, val feed: Fee
     private fun <T> List<T>.found(text: (T) -> String) = if (query.text.isBlank()) this else matching(query.text, text)
 }
 
-fun openPlaylist(youtube: YouTube, shorts: Shorts, scope: CoroutineScope, playlist: KeptPlaylist) =
+fun openPlaylist(youtube: YouTube, shorts: Shorts, scope: CoroutineScope, playlist: KeptPlaylist, loaded: PlaylistPage? = null) =
     OpenList(playlist.id, playlist, Feed(scope, R.string.loading_failed, youtube::moreOfPlaylist, shorts::hides)).apply {
         feed?.start {
-            val page = youtube.playlist(playlist.id)
+            val page = loaded ?: youtube.playlist(playlist.id)
             owner = page.owner
             page.videos
         }

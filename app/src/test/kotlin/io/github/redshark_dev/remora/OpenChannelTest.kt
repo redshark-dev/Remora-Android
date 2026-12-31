@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora
 
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import io.github.redshark_dev.remora.youtube.Kind
+import io.github.redshark_dev.remora.youtube.Post
 import io.github.redshark_dev.remora.youtube.Sort
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
@@ -114,6 +115,22 @@ class OpenChannelTest {
         channel.query.setTextAndPlaceCursorAtEnd("season tom")
         assertEquals(listOf("a"), channel.foundPosts.map { it.id })
         assertEquals(2, requests.size)
+    }
+
+    @Test
+    fun `a linked post opens the posts and stands first, once`() {
+        val scope = CoroutineScope(UnconfinedTestDispatcher())
+        val youtube = youtube { """{"contents":[{"tabRenderer":{"title":"Videos"}},{"tabRenderer":{"title":"Posts"}},{"backstagePostRenderer":{"postId":"new"}},{"backstagePostRenderer":{"postId":"old","voteCount":{"simpleText":"7"}}}]}""" }
+        for ((id, order) in listOf("old" to listOf("old", "new"), "older" to listOf("older", "new", "old"))) {
+            val channel = OpenChannel(youtube, taps, shorts().first, scope, "id", "Name", null, linked = Post(id, emptyList(), null, null, emptyList(), emptyList(), null, emptyList(), null, null))
+            fun wait() = runBlocking { scope.coroutineContext.job.children.toList().joinAll() }
+            wait()
+            assertEquals(Category.Posts, channel.category(channel.pager.currentPage))
+            channel.loadPosts()
+            wait()
+            assertEquals(order, channel.posts.items.map { it.id })
+            assertEquals(if (id == "old") "7" else null, channel.posts.items.first().likes)
+        }
     }
 
     @Test

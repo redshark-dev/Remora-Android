@@ -58,8 +58,8 @@ private const val MORE_OF_LIST = "continuationItemViewModel.continuationCommand.
 
 /** A list of nothing but Shorts is a grid. */
 internal const val PLAYLIST_FIELDS =
-    "sidebar.playlistSidebarRenderer.items.playlistSidebarSecondaryInfoRenderer.videoOwner.videoOwnerRenderer" +
-        "(title.runs(text,navigationEndpoint.browseEndpoint.browseId),thumbnail.thumbnails)," +
+    "sidebar.playlistSidebarRenderer.items(playlistSidebarPrimaryInfoRenderer(title(simpleText,runs.text),stats(simpleText,runs.text))," +
+        "playlistSidebarSecondaryInfoRenderer.videoOwner.videoOwnerRenderer(title.runs(text,navigationEndpoint.browseEndpoint.browseId),thumbnail.thumbnails))," +
         "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents($MORE_OF_LIST,itemSectionRenderer.contents($LOCKUP,$MORE_OF_LIST,richGridRenderer.contents.$VIDEO))," +
         "onResponseReceivedActions.appendContinuationItemsAction.continuationItems($LOCKUP,$MORE_OF_LIST,$VIDEO)"
 
@@ -121,18 +121,20 @@ internal fun channelInfoIn(response: String): ChannelInfo {
 
 internal fun channelVideosIn(response: String) = videosIn(json.parseToJsonElement(response))
 
-/** An album names nobody who made it. */
-class PlaylistPage(val owner: Owner?, val videos: Batch<SearchResult>)
+/** An album names nobody who made it. `count` is worded like that of a [Playlist]. */
+class PlaylistPage(val title: String?, val count: String?, val owner: Owner?, val videos: Batch<SearchResult>)
 
 class Owner(val id: String, val name: String, val picture: String?)
 
 internal fun playlistPageIn(response: String): PlaylistPage {
     val answer = json.parseToJsonElement(response)
+    val sidebar = answer.jsonObject["sidebar"]
+    val head = sidebar?.find("playlistSidebarPrimaryInfoRenderer")
     // The head of a course has no picture of the channel.
-    val owner = answer.jsonObject["sidebar"]?.find("videoOwnerRenderer")?.let { by ->
+    val owner = sidebar?.find("videoOwnerRenderer")?.let { by ->
         Owner(by.find("browseEndpoint")?.text("browseId") ?: return@let null, by.words("title") ?: return@let null, by["thumbnail"]?.let { json.decodeFromJsonElement<Thumbnails>(it).largest })
     }
-    return PlaylistPage(owner, videosIn(answer, named = true))
+    return PlaylistPage(head?.words("title"), (head?.get("stats") as? JsonArray)?.firstOrNull()?.let(::wordsIn), owner, videosIn(answer, named = true))
 }
 
 internal fun playlistVideosIn(response: String) = videosIn(json.parseToJsonElement(response), named = true)

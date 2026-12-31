@@ -158,6 +158,13 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         turn = 1f
     }
 
+    /** A link can make the player small without a way back through the large one. */
+    fun leave() {
+        on = false
+        turn = 0f
+        activity.showBars()
+    }
+
     private fun begin() {
         side = if (held == 0) 1 else held
         activity.hideBars()

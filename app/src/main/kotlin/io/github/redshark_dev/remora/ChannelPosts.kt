@@ -88,7 +88,7 @@ private fun Card(post: Post, author: String, tapped: PostTap, selection: Selecti
                 Alignment.CenterVertically,
             ) {
                 Icon(R.drawable.ic_comments, stringResource(R.string.comments), colours.text)
-                BasicText(it.count, style = buttonType.copy(colours.text), maxLines = 1)
+                if (it.count.isNotEmpty()) BasicText(it.count, style = buttonType.copy(colours.text), maxLines = 1)
             }
         }
         BasicText(post.age.orEmpty(), Modifier.weight(1f), metaType.copy(colours.secondary, textAlign = TextAlign.End), maxLines = 1)

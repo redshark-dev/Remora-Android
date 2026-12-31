@@ -40,8 +40,31 @@ internal const val POSTS_FIELDS =
     "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents($NEXT,$POST)," +
         "onResponseReceivedEndpoints.appendContinuationItemsAction.continuationItems($NEXT,$POST)"
 
-internal fun postsIn(response: String): Batch<Post> {
+/** Only the page of 1 post names who wrote it. */
+internal const val POST_FIELDS =
+    "$POSTS_FIELDS,contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents" +
+        ".backstagePostThreadRenderer.post.backstagePostRenderer(authorText.runs.text,authorEndpoint.browseEndpoint.browseId,authorThumbnail.thumbnails)"
+
+class PostPage(val owner: Owner, val post: Post)
+
+/** Without a number of comments, but the answer to [page] tells whether there can be any. */
+internal fun postPageIn(response: String, page: String): PostPage? {
     val answer = json.parseToJsonElement(response)
+    val by = answer.find("backstagePostRenderer") ?: return null
+    val post = postsIn(answer).items.firstOrNull() ?: return null
+    return PostPage(
+        Owner(
+            by.find("authorEndpoint")?.find("browseEndpoint")?.text("browseId") ?: return null,
+            by.words("authorText") ?: return null,
+            by["authorThumbnail"]?.let { json.decodeFromJsonElement<Thumbnails>(it).largest }?.let { if (it.startsWith("//")) "https:$it" else it },
+        ),
+        post.copy(comments = answer.next?.let { PostComments("", page) }),
+    )
+}
+
+internal fun postsIn(response: String) = postsIn(json.parseToJsonElement(response))
+
+private fun postsIn(answer: JsonElement): Batch<Post> {
     val posts = answer.all("backstagePostRenderer").mapNotNull { post ->
         val attached = post["backstageAttachment"]
         val reply = post.find("replyButton")?.find("buttonRenderer")

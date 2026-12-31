@@ -77,8 +77,9 @@ internal fun JsonElement.find(name: String) = all(name).firstOrNull()
 
 internal fun JsonElement.text(name: String) = (this as? JsonObject)?.get(name)?.jsonPrimitive?.content
 
-internal fun JsonObject.words(name: String) =
-    this[name]?.let { it.text("simpleText") ?: json.decodeFromJsonElement<Text>(it).toString() }
+internal fun JsonObject.words(name: String) = this[name]?.let(::wordsIn)
+
+internal fun wordsIn(text: JsonElement) = text.text("simpleText") ?: json.decodeFromJsonElement<Text>(text).toString()
 
 internal val JsonElement.token get() = find("continuationCommand")?.let { it.text("token") ?: it.find("continuationCommand")?.text("token") }
 

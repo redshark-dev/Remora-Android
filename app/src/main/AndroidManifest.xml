@@ -42,6 +42,7 @@
                 <data android:scheme="https" />
                 <data android:host="www.youtube.com" />
                 <data android:host="m.youtube.com" />
+                <data android:host="music.youtube.com" />
                 <data android:host="youtube.com" />
                 <data android:host="youtu.be" />
             </intent-filter>

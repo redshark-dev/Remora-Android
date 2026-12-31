@@ -11,12 +11,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import io.github.redshark_dev.remora.youtube.Batch
 import io.github.redshark_dev.remora.youtube.ChannelInfo
 import io.github.redshark_dev.remora.youtube.Kind
 import io.github.redshark_dev.remora.youtube.Order
 import io.github.redshark_dev.remora.youtube.Owner
 import io.github.redshark_dev.remora.youtube.Playlist
+import io.github.redshark_dev.remora.youtube.Post
 import io.github.redshark_dev.remora.youtube.PostComments
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.YouTube
@@ -36,8 +38,8 @@ class Section(val kind: Kind, val lists: Feed<Playlist>)
 /** Shows the page of a channel. `null` on such a page itself. */
 val LocalOpenChannel = compositionLocalOf<((Owner) -> Unit)?> { null }
 
-/** The page of a channel. Starts with what the place it was opened from already knows. */
-class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, private val hiding: Shorts, private val scope: CoroutineScope, val id: String, name: String, picture: String?, subscribers: String? = null) {
+/** The page of a channel. Starts with what the place it was opened from already knows, and with a [linked] post on its posts, that one first. */
+class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, private val hiding: Shorts, private val scope: CoroutineScope, val id: String, name: String, picture: String?, subscribers: String? = null, private val linked: Post? = null) {
     var name by mutableStateOf(name)
         private set
     var picture by mutableStateOf(picture)
@@ -66,7 +68,8 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
 
     /** Asked for the first time, or again after an error. */
     val waiting get() = categories == null && videos.rest !is Feed.Rest.Failed
-    val pager = PagerState { categories.orEmpty().size.coerceAtLeast(1) }
+    var pager by mutableStateOf(pager(0))
+        private set
     var orders by mutableStateOf(emptyList<Order>())
         private set
     var order by mutableStateOf<Order?>(null)
@@ -114,7 +117,7 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
         videos.start(::load)
     }
 
-    fun category(page: Int) = categories?.getOrNull(page) ?: Category.Videos
+    fun category(page: Int) = categories?.getOrNull(page) ?: if (linked == null) Category.Videos else Category.Posts
 
     fun searched(category: Category) = if (category == Category.Videos) found != null else query.text.isNotBlank()
 
@@ -149,7 +152,9 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
     fun loadPosts() {
         if (posts.rest == null) posts.start {
             tapped = taps.all().associateBy { it.post }
-            youtube.channelPosts(id)
+            val page = youtube.channelPosts(id)
+            // Only there is the number of its comments.
+            if (linked == null) page else Batch(listOf(page.items.find { it.id == linked.id } ?: linked) + page.items, page.next)
         }
     }
 
@@ -245,12 +250,18 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
         orders = page.orders
         order = page.orders.firstOrNull()
         sections = page.lists.map { Section(it, Feed(scope, R.string.loading_failed, youtube::moreLists)) }
-        offered = buildList {
-            if (page.orders.isNotEmpty()) add(Category.Videos)
-            if (page.shorts) add(Category.Shorts)
-            if (page.lists.isNotEmpty()) add(Category.Lists)
-            if (page.posts) add(Category.Posts)
+        // At once, or the pager would leave the page that the new categories have yet to give it.
+        Snapshot.withMutableSnapshot {
+            offered = buildList {
+                if (page.orders.isNotEmpty()) add(Category.Videos)
+                if (page.shorts) add(Category.Shorts)
+                if (page.lists.isNotEmpty()) add(Category.Lists)
+                if (page.posts || linked != null) add(Category.Posts)
+            }
+            if (linked != null) pager = pager(categories.orEmpty().indexOf(Category.Posts))
         }
         return page.videos
     }
+
+    private fun pager(at: Int) = PagerState(at) { categories.orEmpty().size.coerceAtLeast(1) }
 }

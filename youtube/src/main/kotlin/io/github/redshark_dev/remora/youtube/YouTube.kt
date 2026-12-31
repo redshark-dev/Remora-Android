@@ -348,6 +348,12 @@ class YouTube(
 
     fun morePosts(token: String) = postsIn(more(token, POSTS_FIELDS))
 
+    fun post(id: String): PostPage? {
+        val page = json.parseToJsonElement(post("navigation/resolve_url", null, "endpoint.browseEndpoint.params", WEB) { put("url", "https://www.youtube.com/post/$id") })
+            .find("browseEndpoint")?.text("params") ?: return null
+        return postPageIn(browse("FEpost_detail", page, fields = POST_FIELDS), page)
+    }
+
     /** Those of a post, or the replies to one of them. */
     fun postComments(token: String) = commentsIn(more(token, COMMENTS_FIELDS))
 
