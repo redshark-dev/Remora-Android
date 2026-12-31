@@ -183,6 +183,9 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
                 AnimatedVisibility(open) { Box(Modifier.padding(vertical = 8.dp)) { SpeedScale(settings.speed, colours) { settings.speed = it } } }
             }
         },
+        choice(R.string.quality_on_wifi, qualityOnWifi),
+        choice(R.string.quality_on_mobile, qualityOnMobile),
+        choice(R.string.codec, codec, R.string.about_codec),
         cuts = listOf(6),
     ),
     SponsorBlock(
