@@ -30,7 +30,7 @@ private const val WORDS = "runs(text,navigationEndpoint(urlEndpoint.url,watchEnd
 private const val CHOICES = "(totalVotes(simpleText,runs.text),choices"
 
 private const val POST =
-    "backstagePostThreadRenderer.post.backstagePostRenderer(postId,publishedTimeText.runs.text,voteCount.simpleText," +
+    "backstagePostThreadRenderer.post.backstagePostRenderer(postId,publishedTimeText.runs.text,voteCount.simpleText,commentCount.simpleText," +
         "actionButtons.commentActionButtonsRenderer.replyButton.buttonRenderer(text.simpleText,navigationEndpoint.browseEndpoint.params)," +
         "contentText.$WORDS," +
         "backstageAttachment(backstageImageRenderer.image.thumbnails,postMultiImageRenderer.images.backstageImageRenderer.image.thumbnails," +
@@ -58,7 +58,8 @@ internal fun postsIn(response: String): Batch<Post> {
             vote?.words("totalVotes"),
             passagesIn(vote?.find("explanation")),
             attached?.find("videoRenderer")?.let(::videoIn),
-            reply?.words("text")?.let { count -> reply.find("browseEndpoint")?.text("params")?.let { PostComments(count, it) } },
+            // YouTube answers in one of 2 forms: the number stands on the post or in its button.
+            (post.words("commentCount") ?: reply?.words("text"))?.let { count -> reply?.find("browseEndpoint")?.text("params")?.let { PostComments(count, it) } },
         )
     }
     return Batch(posts.toList(), answer.next)
