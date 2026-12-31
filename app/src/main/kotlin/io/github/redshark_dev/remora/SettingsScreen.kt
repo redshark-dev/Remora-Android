@@ -504,14 +504,14 @@ private fun Named(name: String, colours: Colours, edges: PaddingValues, modifier
 }
 
 @Composable
-private fun GreyCard(colours: Colours, rows: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).ground { colours.fill }, content = rows)
+fun GreyCard(colours: Colours, rows: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).ground { colours.fill }, content = rows)
 
 @Composable
 private fun Way(name: String, about: String, colours: Colours, open: () -> Unit) =
     Line(name, colours, Modifier.clickable(role = Role.Button, onClick = open), about) { Icon(R.drawable.ic_forward, null, colours.secondary) }
 
 @Composable
-private fun Line(name: String, colours: Colours, modifier: Modifier = Modifier, about: String? = null, end: @Composable () -> Unit) = Row(
+fun Line(name: String, colours: Colours, modifier: Modifier = Modifier, about: String? = null, end: @Composable () -> Unit) = Row(
     modifier.fillMaxWidth().heightIn(min = 48.dp).padding(16.dp, 8.dp),
     Arrangement.spacedBy(16.dp),
     Alignment.CenterVertically,
@@ -565,7 +565,7 @@ private fun Storage(colours: Colours) {
 private fun Value(value: String, colours: Colours) = BasicText(value, style = bodyType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
 
 @Composable
-private fun Knob(on: Boolean, colours: Colours) {
+fun Knob(on: Boolean, colours: Colours) {
     val way by animateFloatAsState(if (on) 1f else 0f, spring(stiffness = 700f))
     Spacer(
         Modifier.size(44.dp, 24.dp).drawBehind {

@@ -125,6 +125,8 @@ It gets faster only when we change it, and then we also maintain it.
 Copied files keep their copyright notice and name the upstream commit.
 A new dependency or copied file gets its entry in `Licences.kt`, which the settings show.
 
+The QR code is ours too: it only ever holds a link to YouTube, so 1 fixed size is enough, and a library would bring all of them.
+
 **We depend on** Compose, Media3, Coil and Room.
 
 This is not final: any dependency can move into the repo at any time, as soon as all three are true:

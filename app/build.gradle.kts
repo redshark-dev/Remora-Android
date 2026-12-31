@@ -68,5 +68,6 @@ dependencies {
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.coroutines.test)
     testImplementation(libs.sqlite.bundled)
+    testImplementation(libs.zxing)
     baselineProfile(project(":benchmark"))
 }

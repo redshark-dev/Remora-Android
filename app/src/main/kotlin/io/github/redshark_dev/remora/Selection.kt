@@ -34,7 +34,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -82,7 +81,7 @@ class Swipes(val right: List<SwipeAction>, val left: List<SwipeAction>)
 @Composable
 fun swipesOf(id: String, stay: Boolean = false, video: () -> Kept): Swipes {
     val playback = LocalPlayback.current
-    val context = LocalContext.current
+    val shared = LocalShared.current
     val openChannel = LocalOpenChannel.current
     val videos = { listOf(video()) }
     val (next, last) = playback.queueing(videos)
@@ -97,7 +96,7 @@ fun swipesOf(id: String, stay: Boolean = false, video: () -> Kept): Swipes {
             Swiping.List -> list
             Swiping.Download -> download
             Swiping.Watched -> watched
-            Swiping.Share -> SwipeAction(R.string.share, { R.drawable.ic_share }) { context.share(id) }
+            Swiping.Share -> SwipeAction(R.string.share, { R.drawable.ic_share }) { shared.value = Shared(video().title, linkOf(id)) }
             Swiping.Channel -> openChannel?.let { open -> SwipeAction(R.string.channel, { R.drawable.ic_people }) { playback.visit(video(), open) } }
             Swiping.Nothing -> null
         }

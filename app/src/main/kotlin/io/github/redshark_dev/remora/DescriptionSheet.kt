@@ -41,7 +41,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -154,8 +153,6 @@ private fun RowScope.Number(number: String?, waits: Boolean, unit: Int, light: L
         BasicText(stringResource(unit), style = metaType.copy(dark.secondary), maxLines = 1)
     }
 
-fun Context.share(video: String) = shareText("https://youtu.be/$video")
-
 fun Context.shareText(text: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     val self = arrayOf(ComponentName(this, MainActivity::class.java))
@@ -163,15 +160,15 @@ fun Context.shareText(text: String) {
 }
 
 @Composable
-fun Share(id: String?, modifier: Modifier) {
-    val context = LocalContext.current
+fun Share(playback: Playback, modifier: Modifier) {
+    val shared = LocalShared.current
     val scope = rememberCoroutineScope()
     val hop = remember { Animatable(0f) }
     val label = stringResource(R.string.share)
     Box(
         Modifier.clickable(role = Role.Button) {
             scope.launch { hop.hop() }
-            id?.let(context::share)
+            playback.id?.let { shared.value = Shared((playback.short?.title ?: playback.video?.title).orEmpty(), linkOf(it), playing = true) }
         }.semantics { contentDescription = label }.then(modifier),
         Alignment.Center,
     ) {
@@ -190,7 +187,7 @@ fun Share(id: String?, modifier: Modifier) {
 
 @Composable
 private fun Actions(playback: Playback) = Row {
-    Share(playback.id, Modifier.weight(1f).fillMaxHeight())
+    Share(playback, Modifier.weight(1f).fillMaxHeight())
     Action(R.string.save, Modifier.saves(playback)) { SaveIcon(playback) }
     val lists = playback.listed?.lists
     val downloads = LocalDownloads.current

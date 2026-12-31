@@ -6,6 +6,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -109,6 +110,7 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     val channelSheet = remember(playback.id) { Sheet(scope) }
     val sheets = listOf(sheet, channelSheet)
     val lists = LocalMyLists.current
+    val shared = LocalShared.current
     val openChannel = { id: String, name: String ->
         playback.openChannel(id, name)
         channelSheet.show(beside = beside)
@@ -121,12 +123,18 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
         if (beside) activity.hideBars()
         onDispose { if (beside) activity.showBars() }
     }
-    DisposableEffect(beside, sheet) { onDispose { sheets.forEach(Sheet::close) } }
+    DisposableEffect(beside, sheet) {
+        onDispose {
+            sheets.forEach(Sheet::close)
+            shared.value = null
+        }
+    }
     val focus = LocalFocusManager.current
     LaunchedEffect(Unit) { focus.clearFocus() }
 
     val panel = with(density) { minOf((if (channelSheet.visible) 360.dp else if (sheet.page == Page.Video) 280.dp else 300.dp).toPx(), window.width * 0.45f) } + WindowInsets.displayCutout.getRight(density, LocalLayoutDirection.current)
-    val opened = { sheets.maxOf { if (it.beside) 1 - it.hidden else 0f } }
+    val asking by animateFloatAsState(if (beside && (lists.asked != null || shared.value != null)) 1f else 0f, spring(stiffness = 400f))
+    val opened = { maxOf(asking, sheets.maxOf { if (it.beside) 1 - it.hidden else 0f }) }
     // A panel pushes the video only as far as it would cover it.
     val pushed = { (video.right - window.width + panel * opened()).coerceAtLeast(0f) }
     AndroidView(
@@ -222,7 +230,7 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     }
 
     val asked = lists.asked
-    if (sheets.none(Sheet::visible) && asked == null) return@BoxWithConstraints
+    if (sheets.none(Sheet::visible) && asked == null && shared.value == null) return@BoxWithConstraints
     val height = maxHeight * 0.6f
     val low = Modifier.align(Alignment.BottomCenter)
     val side = with(density) { Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(panel.toDp()).behindCard() }
@@ -236,7 +244,9 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
         val colours = if (beside) onSheet else remember { Between(onSheet, dark, channelSheet::full) }
         ChannelPage(it, playback.subscribed(it.id), { on -> playback.subscribe(it.id, it.name, on) }, channelSheet, colours, bottom, part, if (beside) 0.dp else maxHeight - height, top, playback::open)
     }
-    if (asked != null) SaveTo(lists, asked, onSheet, bottom, sheets.any(Sheet::visible), part)
+    val covers = sheets.any(Sheet::visible)
+    if (asked != null) SaveTo(lists, asked, onSheet, bottom, covers, part)
+    shared.value?.let { ShareSheet(it, onSheet, bottom, covers, part) { shared.value = null } }
 }
 
 @Composable
@@ -277,7 +287,7 @@ private fun Icons(playback: Playback, modifier: Modifier) = Column(modifier, Arr
         Thumb(Shelf.Disliked, playback.shelves, playback::tap, playback.dislikes?.ifEmpty { null }, playback.dislikes == null, dark)
         val save = stringResource(R.string.save)
         Box(Modifier.saves(playback).semantics { contentDescription = save }.size(48.dp), Alignment.Center) { SaveIcon(playback) }
-        Share(playback.id, Modifier.size(48.dp))
+        Share(playback, Modifier.size(48.dp))
     }
 }
 

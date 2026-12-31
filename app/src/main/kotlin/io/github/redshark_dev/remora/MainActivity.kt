@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -76,6 +77,7 @@ class MainActivity : ComponentActivity() {
             BackHandler(playback.playing) {
                 if (!app.settings[Switch.SmallWindow] || !enterPictureInPictureMode(PictureInPictureParams.Builder().build())) moveTaskToBack(true)
             }
+            val shared = remember { mutableStateOf<Shared?>(null) }
             val playing = playback.id != null
             val large = playback.large
             val short = playback.short != null
@@ -84,6 +86,7 @@ class MainActivity : ComponentActivity() {
                 app.lists.forgetAsked()
                 app.downloads.asked = null
             }
+            LaunchedEffect(playback.id.takeIf { large }) { shared.value = null }
             LaunchedEffect(Unit) {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     withFrameNanos {}
@@ -113,7 +116,7 @@ class MainActivity : ComponentActivity() {
             }
             val phone = LocalHapticFeedback.current
             val haptics = remember(phone) { Haptics(phone, app.settings) }
-            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalTitles provides app.titles, LocalHome provides app.home, LocalPlayback provides playback, LocalWatched provides app.watched, LocalSearches provides app.searches, LocalUpdates provides app.updates, LocalCrashes provides app.crashes, LocalBackup provides app.backup, LocalDownloads provides app.downloads, LocalSunk provides sunk::floatValue) {
+            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalShared provides shared, LocalTitles provides app.titles, LocalHome provides app.home, LocalPlayback provides playback, LocalWatched provides app.watched, LocalSearches provides app.searches, LocalUpdates provides app.updates, LocalCrashes provides app.crashes, LocalBackup provides app.backup, LocalDownloads provides app.downloads, LocalSunk provides sunk::floatValue) {
                 Box(Modifier.showWhile { !playing || !short && !mini.large && !inPictureInPicture }) {
                     CompositionLocalProvider(LocalJoined provides (playing || crashed || update != null), LocalSeen provides { playback.id == null || !short && !mini.large }) {
                         SearchScreen(search, { news }, { history }, playback::open)
@@ -126,6 +129,10 @@ class MainActivity : ComponentActivity() {
                 if (!large) app.lists.asked?.let {
                     val bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
                     Box(Modifier.fillMaxSize()) { SaveTo(app.lists, it, systemColours(), bottom, true, Modifier.align(Alignment.BottomCenter).fillMaxHeight(0.66f)) }
+                }
+                if (!large) shared.value?.let {
+                    val bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+                    Box(Modifier.fillMaxSize()) { ShareSheet(it, systemColours(), bottom, true, Modifier.align(Alignment.BottomCenter).statusBarsPadding()) { shared.value = null } }
                 }
                 if (!large) app.updates.shown?.let { Box(Modifier.fillMaxSize()) { NewsSheet(it, app.updates) } }
                 if (!large && app.crashes.shown) app.crashes.last?.let {
