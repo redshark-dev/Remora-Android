@@ -62,8 +62,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
 import io.github.redshark_dev.remora.youtube.ChatMessage
 import io.github.redshark_dev.remora.youtube.Passage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.ensureActive
 
 @Composable
 fun ChatReplay(
@@ -91,11 +92,15 @@ fun ChatReplay(
     }
     LaunchedEffect(chat) {
         // The list stays at what it shows, so a new message first lies below the edge.
-        snapshotFlow { if (chat.following) chat.feed.rest as? Feed.Rest.Failed ?: chat.rows.firstOrNull()?.id else null }.collectLatest {
-            if (it == null) return@collectLatest
+        // Each push ends before the next one starts: in a busy chat they would else never arrive.
+        snapshotFlow { if (chat.following) chat.feed.rest as? Feed.Rest.Failed ?: chat.rows.firstOrNull()?.id else null }.collect {
+            if (it == null) return@collect
             pushing = true
             try {
                 list.animateScrollToItem(0)
+            } catch (_: CancellationException) {
+                // A finger took the list, which must not end the pushes for good.
+                ensureActive()
             } finally {
                 pushing = false
             }
