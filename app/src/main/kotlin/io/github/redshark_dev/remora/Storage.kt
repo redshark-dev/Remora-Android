@@ -288,6 +288,9 @@ interface Library {
         forgetPlaylists()
     }
 
+    @Query("DELETE FROM kept WHERE list = :list")
+    fun empty(list: String)
+
     @Query("DELETE FROM kept WHERE list = :list AND gone")
     fun forgetGone(list: String)
 }

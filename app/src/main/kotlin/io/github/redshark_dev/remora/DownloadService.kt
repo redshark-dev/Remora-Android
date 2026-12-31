@@ -71,8 +71,8 @@ class DownloadService : JobService() {
     private fun notification(): Notification {
         val id = downloads.loading.value
         val video = downloads.wanted.value?.find { it.video == id }
-        val size = id?.let(downloads::row)?.size ?: 0
-        val text = if (downloads.wifi.value) null else getString(R.string.waits_for_wifi)
+        val size = downloads.rows.value[id]?.size ?: 0
+        val text = downloads.waits.value?.let(::getString)
         return Notification.Builder(this, DOWNLOADS)
             .setSmallIcon(R.drawable.ic_download)
             .setContentTitle(video?.title ?: getString(R.string.downloads))

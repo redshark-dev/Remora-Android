@@ -155,6 +155,7 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
     val home = LocalHome.current
     val watched = LocalWatched.current
     val searches = LocalSearches.current
+    val downloads = LocalDownloads.current
     val focus = LocalFocusManager.current
     var typing by remember { mutableStateOf(false) }
     fun submit() {
@@ -196,6 +197,7 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
         watched.clear()
         searches.clear()
         home.forget()
+        downloads.clear()
     }
     val empty = search.results.rest == null
     BackHandler(!empty) {

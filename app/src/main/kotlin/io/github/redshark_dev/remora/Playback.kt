@@ -45,7 +45,6 @@ import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.HttpDataSource.HttpDataSourceException
 import androidx.media3.datasource.HttpEngineDataSource
 import androidx.media3.datasource.cache.CacheDataSource
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -209,6 +208,9 @@ class Playback(private val app: Remora) : Player.Listener {
 
     /** Those the phone can play, from the lowest on. */
     val qualities by derivedStateOf { tracks.streams().map { it.quality }.distinct().sorted() }
+
+    /** A download without a picture. */
+    val soundOnly by derivedStateOf { !tracks.isEmpty && !tracks.containsType(C.TRACK_TYPE_VIDEO) }
     private var shown by mutableStateOf<Format?>(null)
 
     /** What the chosen quality loads, or the one that plays, together with the sound. */
@@ -295,7 +297,9 @@ class Playback(private val app: Remora) : Player.Listener {
         DefaultHttpDataSource.Factory().setUserAgent(YouTube.USER_AGENT).setConnectTimeoutMs(CONNECT_TIMEOUT_MS)
     }
 
-    private val cache = SimpleCache(File(app.cacheDir, "streams"), LeastRecentlyUsedCacheEvictor(CACHE_BYTES), StandaloneDatabaseProvider(app))
+    /** Until the settings are known everything stays. */
+    private val evictor = Evictor { if (app.settings.known) app.settings[forPlayed].bytes else Long.MAX_VALUE }
+    private val cache = SimpleCache(File(app.cacheDir, "streams"), evictor, StandaloneDatabaseProvider(app))
 
     val player = ExoPlayer.Builder(app, Renderers(app))
         .setTrackSelector(DefaultTrackSelector(app, QualitySelection.Factory { limit }))
@@ -604,6 +608,14 @@ class Playback(private val app: Remora) : Player.Listener {
 
     fun retry() = load()
 
+    /** Removes what is over the limit of the settings and tells how many bytes of played videos are left. */
+    suspend fun trim() = withContext(Dispatchers.IO) {
+        synchronized(cache) {
+            evictor.evict(cache, 0)
+            cache.cacheSpace
+        }
+    }
+
     fun choose(track: Track?) {
         if (track?.id == wanted) return
         reading?.cancel()
@@ -619,7 +631,7 @@ class Playback(private val app: Remora) : Player.Listener {
         }
         reading = scope.launch {
             try {
-                lines = scope.request { youtube.lines(id, track) }
+                lines = scope.request { app.downloads.copies.captions(id)[track.id] ?: youtube.lines(id, track) }
                 watch()
             } catch (_: IOException) {
                 failed()
@@ -1201,6 +1213,5 @@ class Playback(private val app: Remora) : Player.Listener {
         const val LONGER_MS = 15 * MINUTE_MS
         const val SLEEP_STEP_MS = 1_000L
         const val FADE_STEP_MS = 50L
-        const val CACHE_BYTES = 512L * 1024 * 1024
     }
 }

@@ -1,6 +1,7 @@
 package io.github.redshark_dev.remora
 
 import android.app.UiModeManager
+import android.os.StatFs
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,12 +35,14 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,6 +68,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -211,6 +216,18 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         choice(R.string.forget_played, forgetPlayed),
         choice(R.string.forget_waiting, forgetWaiting),
         choice(R.string.bookmark, bookmark),
+    ),
+    Downloads(
+        R.string.downloads,
+        R.string.about_downloads,
+        choice(R.string.quality, downloadQuality),
+        switch(R.string.ask_every_time, Switch.AskEveryTime),
+        switch(R.string.only_on_wifi, Switch.OnlyOnWifi),
+        switch(R.string.captions_too, Switch.CaptionsToo),
+        Entry(R.string.storage) { colours, _ -> Storage(colours) },
+        choice(R.string.for_played, forPlayed),
+        later(R.string.delete_all_downloads) { LocalDownloads.current::clearing },
+        cuts = listOf(4),
     ),
     History(
         R.string.history,
@@ -504,6 +521,44 @@ private fun Line(name: String, colours: Colours, modifier: Modifier = Modifier, 
         if (about != null) BasicText(about, style = metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
     }
     end()
+}
+
+private class Sizes(val downloads: Long, val played: Long, val free: Long)
+
+/** What the app takes of the phone, on a bar true to scale. */
+@Composable
+private fun Storage(colours: Colours) {
+    val downloads = LocalDownloads.current
+    val playback = LocalPlayback.current
+    val rows by downloads.rows.collectAsState()
+    val limit = LocalSettings.current[forPlayed]
+    val folder = LocalContext.current.filesDir
+    val sizes by produceState<Sizes?>(null, rows, limit) { value = Sizes(downloads.used(), playback.trim(), withContext(Dispatchers.IO) { StatFs(folder.path).availableBytes }) }
+    Column {
+        Line(stringResource(R.string.storage), colours) { Value(sizes?.let { stringResource(R.string.size_free, bytes(it.free)) }.orEmpty(), colours) }
+        Spacer(
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(12.dp).clip(CircleShape).drawBehind {
+                drawRect(colours.chosen)
+                val sizes = sizes ?: return@drawBehind
+                var x = 0f
+                for ((part, colour) in listOf(sizes.downloads to colours.text, sizes.played to colours.secondary)) {
+                    if (part == 0L) continue
+                    val width = (size.width * part / (sizes.downloads + sizes.played + sizes.free)).coerceAtLeast(4.dp.toPx())
+                    drawRect(colour, Offset(x, 0f), size.copy(width = width))
+                    drawRect(colours.fill, Offset(x + width, 0f), size.copy(width = 2.dp.toPx()))
+                    x += width + 2.dp.toPx()
+                }
+            },
+        )
+        Row(Modifier.padding(16.dp, 8.dp), Arrangement.spacedBy(16.dp)) {
+            for ((text, part) in listOf(R.string.size_downloads to sizes?.downloads, R.string.size_played to sizes?.played)) {
+                val number = part?.let(::bytes).orEmpty()
+                val words = stringResource(text, number)
+                val bold = SpanStyle(colours.text, fontWeight = titleType.fontWeight)
+                BasicText(buildAnnotatedString { append(words); addStyle(bold, words.indexOf(number), words.indexOf(number) + number.length) }, style = metaType.copy(colours.secondary))
+            }
+        }
+    }
 }
 
 @Composable

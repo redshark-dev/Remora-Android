@@ -14,9 +14,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import io.github.redshark_dev.remora.youtube.Copy
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
@@ -27,12 +29,17 @@ class LiveSettings(private val table: () -> Settings) {
     private val scope = MainScope()
     private var stored by mutableStateOf<Map<String, String>?>(null)
 
+    private lateinit var loading: Job
+
     /** Before that the app draws nothing. */
     val known get() = stored != null
 
     fun load() {
-        scope.launch(storage) { stored = table().all().associate { it.name to it.value } }
+        loading = scope.launch(storage) { stored = table().all().associate { it.name to it.value } }
     }
+
+    /** For what runs without a screen, where nothing tells that [known] has changed. */
+    suspend fun wait() = loading.join()
 
     operator fun get(switch: Switch) = switch.of(stored?.get(switch.name))
 
@@ -119,6 +126,8 @@ val renewal = Choice("Renewal", Renewal.entries)
 val forgetPlayed = Choice("ForgetPlayed", Forget.entries)
 val forgetWaiting = Choice("ForgetWaiting", Forget.entries, Forget.Week)
 val bookmark = Choice("Bookmark", Bookmarking.entries)
+val downloadQuality = Choice("DownloadQuality", CopyQuality.entries, CopyQuality.P720)
+val forPlayed = Choice("ForPlayed", ForPlayed.entries, ForPlayed.Half)
 
 /** Android keeps the [night] mode of the app, so the first window has its colour before the app runs. */
 enum class Theme(override val label: Int, val night: Int) : Option {
@@ -210,6 +219,27 @@ enum class Swiping(override val label: Int, @param:DrawableRes val icon: Int?) :
     Share(R.string.share, R.drawable.ic_share),
     Channel(R.string.channel, R.drawable.ic_people),
     Nothing(R.string.nothing, null),
+}
+
+/** The [quality] a download gets, and the bytes a second of a usual video in it, picture and sound together. */
+enum class CopyQuality(override val label: Int, val quality: Int, val rate: Long) : Option {
+    Sound(R.string.sound_only, Copy.SOUND_ONLY, 16_000),
+    P144(R.string.p144, 144, 26_000),
+    P240(R.string.p240, 240, 36_000),
+    P360(R.string.p360, 360, 50_000),
+    P480(R.string.p480, 480, 75_000),
+    P720(R.string.p720, 720, 120_000),
+    P1080(R.string.p1080, 1080, 230_000),
+    P1440(R.string.p1440, 1440, 600_000),
+    P2160(R.string.p2160, 2160, 1_200_000),
+}
+
+/** How much of what was played stays, in [bytes]. */
+enum class ForPlayed(override val label: Int, val bytes: Long) : Option {
+    Eighth(R.string.mb_128, 128_000_000),
+    Half(R.string.mb_512, 512_000_000),
+    One(R.string.gb_1, 1_000_000_000),
+    Two(R.string.gb_2, 2_000_000_000),
 }
 
 /** What a tap on the bookmark of the player does. */

@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(large) {
                 enableEdgeToEdge(bars, bars)
                 app.lists.forgetAsked()
+                app.downloads.asked = null
             }
             LaunchedEffect(Unit) {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -129,6 +130,7 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(it) { app.crashes.dismiss() }
                     Box(Modifier.fillMaxSize()) { CrashSheet(it) { app.crashes.hide() } }
                 }
+                if (!inPictureInPicture) app.downloads.asked?.let { Box(Modifier.fillMaxSize()) { DownloadSheet(it, app.downloads, playback, large) } }
                 if (!inPictureInPicture) Messages(if (large) dark else systemColours())
             }
         }

@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import coil3.compose.AsyncImage
+import io.github.redshark_dev.remora.youtube.Copy
 import io.github.redshark_dev.remora.youtube.sizeOfCopy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -110,6 +111,7 @@ fun BoxScope.SaveTo(mine: MyLists, asked: Listed, colours: Colours, bottom: Dp, 
     }
     BackHandler(sheet.open, sheet::close)
     BackHandler(new.naming, new::cancel)
+    val downloads = LocalDownloads.current
     val own = mine.own.collectAsState().value ?: return
     val contents by mine.contents.collectAsState()
     // Adding to a list makes it the last used, but nothing moves under the finger.
@@ -133,7 +135,7 @@ fun BoxScope.SaveTo(mine: MyLists, asked: Listed, colours: Colours, bottom: Dp, 
         BasicText(stringResource(R.string.save_to), Modifier.padding(16.dp, 12.dp), titleType.copy(colours.text))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = edge + underBar())) {
             item { Choice(asked, Shelf.Saved.name, stringResource(R.string.saved), contents?.get(Shelf.Saved.name), colours, R.drawable.ic_save) }
-            item { Choice(asked, DOWNLOADS, stringResource(R.string.downloads), null, colours, R.drawable.ic_download, sizeOf(asked)) }
+            item { Choice(asked, DOWNLOADS, stringResource(R.string.downloads), null, colours, R.drawable.ic_download, sizeOf(asked)) { downloads.change(asked.videos()) } }
             items(lists, { it.id }) { Choice(asked, it.id, it.name, contents?.get(it.id), colours) }
         }
     }
@@ -156,18 +158,17 @@ fun PillButton(@DrawableRes icon: Int, @StringRes text: Int, colours: Colours, w
 private fun sizeOf(asked: Listed): String {
     val rows by LocalDownloads.current.rows.collectAsState()
     val playback = LocalPlayback.current
+    val usual = LocalSettings.current[downloadQuality]
     val single = asked.ids.singleOrNull()
-    val known = rows[single]?.takeIf { it.size > 0 }?.let { it.size to it.quality } ?: playback.video?.takeIf { playback.id == single }?.sizeOfCopy(QUALITY)
-    if (known != null) return stringResource(R.string.size_in_quality, bytes(known.first), known.second)
+    val known = rows[single]?.takeIf { it.size > 0 }?.let { it.size to it.quality } ?: playback.video?.takeIf { playback.id == single }?.sizeOfCopy(usual.quality)
     val seconds = remember(asked) { asked.videos().sumOf(Kept::seconds) }
-    return if (seconds > 0) stringResource(R.string.about_size_in_quality, bytes(seconds * USUAL_RATE), QUALITY) else "${QUALITY}p"
+    val size = known?.let { bytes(it.first) } ?: if (seconds > 0) stringResource(R.string.about_size, bytes(seconds * usual.rate)) else return stringResource(usual.label)
+    val quality = known?.second ?: usual.quality
+    return if (quality == Copy.SOUND_ONLY) stringResource(R.string.size_sound_only, size) else stringResource(R.string.size_in_quality, size, quality)
 }
 
-/** Bytes a second of a usual video in [QUALITY]. */
-private const val USUAL_RATE = 120_000L
-
 @Composable
-private fun Choice(asked: Listed, id: String, name: String, content: Content?, colours: Colours, icon: Int? = null, size: String? = null) {
+private fun Choice(asked: Listed, id: String, name: String, content: Content?, colours: Colours, icon: Int? = null, size: String? = null, change: () -> Unit = { asked.change(asked.lists.orEmpty().let { if (id in it) it - id else it + id }) }) {
     val on = id in asked.lists.orEmpty()
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -175,8 +176,7 @@ private fun Choice(asked: Listed, id: String, name: String, content: Content?, c
     Row(
         Modifier.selectable(on, enabled = asked.lists != null, role = Role.Checkbox) {
             haptics.performHapticFeedback(if (on) HapticFeedbackType.ContextClick else HapticFeedbackType.Confirm)
-            val lists = asked.lists.orEmpty()
-            asked.change(if (on) lists - id else lists + id)
+            change()
             if (!on) scope.launch { hop.hop() }
         }.fillMaxWidth().padding(16.dp, 8.dp, 4.dp, 8.dp),
         Arrangement.spacedBy(12.dp),
