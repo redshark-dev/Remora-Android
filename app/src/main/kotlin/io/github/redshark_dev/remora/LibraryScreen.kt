@@ -12,13 +12,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -170,8 +167,7 @@ fun ChannelOver(news: News, channels: Channels?, sheet: Sheet, share: Float, col
     BackHandler(sheet.open, sheet::close)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val height = maxHeight * share
-        val beside = maxWidth > maxHeight
-        val comments = maxHeight * minOf(share, 0.7f)
+        val comments = if (maxWidth > maxHeight) height else minOf(height, maxHeight * 0.7f)
         Scrim(sheet)
         val stored = remember(channels, channel) { channels?.all?.find { it.channel == channel.id } }
         ChannelPage(
@@ -189,12 +185,11 @@ fun ChannelOver(news: News, channels: Channels?, sheet: Sheet, share: Float, col
         PostCommentSheet(
             channel,
             sheet,
-            beside,
+            false,
             colours,
             { id, name -> news.open(Owner(id, name, null)) },
             safe.calculateBottomPadding(),
-            if (beside) Modifier.align(Alignment.CenterEnd).padding(top = safe.calculateTopPadding()).fillMaxHeight().width(360.dp)
-            else Modifier.align(Alignment.BottomCenter).height(comments),
+            Modifier.align(Alignment.BottomCenter).height(comments),
             maxHeight - comments,
             safe.calculateTopPadding(),
         )
