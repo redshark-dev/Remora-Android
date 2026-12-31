@@ -1,5 +1,6 @@
 package io.github.redshark_dev.remora
 
+import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -121,7 +122,8 @@ class Reminders(private val app: Remora) {
         scope.launch(storage) { stored.move(video, start) }
     }
 
-    /** 1 alarm for all of them. */
+    /** 1 alarm for all of them. Lint does not know that USE_EXACT_ALARM is enough. */
+    @SuppressLint("MissingPermission")
     private fun plan() {
         val alarms = app.getSystemService(AlarmManager::class.java)
         val look = PendingIntent.getBroadcast(app, 0, Intent(app, ReminderReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -155,7 +157,8 @@ class Reminders(private val app: Remora) {
     }
 }
 
-/** Runs for the alarm, and after a restart or an update of the app, for Android forgets alarms with both. */
+/** Runs for the alarm, and after a restart or an update of the app, for Android forgets alarms with both. Whoever calls it only makes it look. */
+@SuppressLint("UnsafeProtectedBroadcastReceiver")
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) = finishLater { (context.applicationContext as Remora).reminders.look() }
 }
