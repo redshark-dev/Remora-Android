@@ -121,6 +121,8 @@ class PlayerResponseTest {
         assertEquals("This video is private", refusal("This video is private").message)
         assertEquals(listOf(false, true), listOf("This video is private", "Sign in to confirm you’re not a bot").map { refusal(it).passing })
         assertFailsWith<Unplayable> { videoIn(response()) }
+        val live = response("""{"itag":386,"mimeType":"text/mp4; codecs=\"unknown\"","url":"https://a"}""").replace("\"title", "\"isLive\":true,\"title")
+        assertEquals("Live streams do not play yet", assertFailsWith<Unplayable> { videoIn(live) }.message)
     }
 
     @Test

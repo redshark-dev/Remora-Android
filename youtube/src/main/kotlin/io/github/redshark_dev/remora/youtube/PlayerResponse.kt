@@ -154,7 +154,7 @@ private class PlayerResponse(
 internal class Format(
     val itag: Int,
     val mimeType: String,
-    val bitrate: Int,
+    val bitrate: Int = 0,
     val averageBitrate: Int? = null,
     val url: String? = null,
     val initRange: Range? = null,
