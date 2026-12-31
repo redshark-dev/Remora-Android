@@ -2,7 +2,11 @@ package io.github.redshark_dev.remora
 
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.media3.common.ParserException
 import androidx.media3.common.PlaybackException
+import androidx.media3.exoplayer.upstream.Loader.UnexpectedLoaderException
+import java.io.FileNotFoundException
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -122,5 +126,17 @@ class PlayerTest {
             PlaybackException.ERROR_CODE_DECODING_FAILED to false,
         )
         for ((code, offline) in cases) assertEquals(offline, isOffline(code), "$code")
+    }
+
+    @Test
+    fun `only an error while parsing counts as a damaged part`() {
+        val cases = listOf(
+            UnexpectedLoaderException(IllegalStateException("No valid varint length mask found")) to true,
+            ParserException.createForMalformedContainer(null, null) to true,
+            FileNotFoundException() to false,
+            IOException() to false,
+            IllegalStateException() to false,
+        )
+        for ((cause, damaged) in cases) assertEquals(damaged, isDamaged(RuntimeException(cause)), "$cause")
     }
 }

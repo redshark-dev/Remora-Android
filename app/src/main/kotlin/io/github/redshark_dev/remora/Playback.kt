@@ -31,6 +31,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.ParserException
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -66,6 +67,7 @@ import androidx.media3.exoplayer.source.WrappingMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
+import androidx.media3.exoplayer.upstream.Loader.UnexpectedLoaderException
 import androidx.media3.exoplayer.upstream.ParsingLoadable
 import io.github.redshark_dev.remora.youtube.About
 import io.github.redshark_dev.remora.youtube.Copy
@@ -99,6 +101,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 internal fun isOffline(code: Int) =
     code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+
+internal fun isDamaged(error: Throwable) =
+    generateSequence(error) { it.cause }.any { it is ParserException || it is UnexpectedLoaderException }
 
 val LocalPlayback = staticCompositionLocalOf<Playback> { error("No playback") }
 
@@ -347,6 +352,9 @@ class Playback(private val app: Remora) : Player.Listener {
     private var preparing: Job? = null
     private var visiting: Job? = null
     private var skipped = false
+
+    /** Whether the parts of this video in the cache were already dropped for an error. */
+    private var mended = false
 
     /** Whether the queue brought the video, so that it goes on if this one has yet to start. */
     private var passes = true
@@ -658,6 +666,7 @@ class Playback(private val app: Remora) : Player.Listener {
         other = null
         from = null
         left = 0
+        mended = false
         place = null
         standing = false
         chosen = null
@@ -693,7 +702,10 @@ class Playback(private val app: Remora) : Player.Listener {
         Steps.add(if (player.playWhenReady) Step.Resumed else Step.Paused)
     }
 
-    fun retry() = load()
+    fun retry() {
+        mended = false
+        load()
+    }
 
     /** Removes what is over the limit of the settings and tells how many bytes of played videos are left. */
     suspend fun trim() = withContext(Dispatchers.IO) {
@@ -779,7 +791,7 @@ class Playback(private val app: Remora) : Player.Listener {
         scope.launch { loadSubscription(id) }
     }
 
-    private fun load() {
+    private fun load(damaged: List<String> = emptyList()) {
         val id = id ?: return
         error = null
         standing = false
@@ -788,6 +800,9 @@ class Playback(private val app: Remora) : Player.Listener {
         loading = true
         request = scope.launch(Dispatchers.Main.immediate) {
             try {
+                if (damaged.isNotEmpty()) withContext(Dispatchers.IO) {
+                    cache.keys.filter { key -> damaged.any(key::startsWith) }.forEach(cache::removeResource)
+                }
                 val start = async { place?.let { Start(it) } ?: startOf(id) }
                 val (loaded, source) = streams(id)
                 settle(loaded)
@@ -1302,6 +1317,11 @@ class Playback(private val app: Remora) : Player.Listener {
                 this.error = Message(app.getString(R.string.no_connection))
             }
             youtube.refusing && video?.hls != null && causes.any { it is Refused } -> load()
+            isDamaged(error) && !mended -> {
+                mended = true
+                // The player also reads ahead in the next video and does not tell which of them failed.
+                load(damaged = listOfNotNull(id, upcoming?.id))
+            }
             else -> skip(Message(app.getString(R.string.playback_failed)))
         }
     }
