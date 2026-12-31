@@ -171,7 +171,7 @@ class ChannelResponseTest {
             listOf(listOf("See ", null), listOf("youtu.be/a", "a"), listOf("shop", "https://shop.example"), listOf("@name", "UCname"), listOf("#tag", null)),
             image.text.map { listOf(it.text, it.video ?: it.url ?: it.channel) },
         )
-        assertEquals(listOf(listOf("1K", "page"), null), listOf(image, images).map { it.comments?.run { listOf(count, page) } })
+        assertEquals(listOf(listOf("1K", "page"), null), listOf(image, images).map { it.comments?.let { listOf(it.count, it.page) } })
         assertEquals(listOf("one", "two"), images.images)
         assertEquals(listOf("No" to false, "Yes" to true), quiz.choices.map { it.text to it.right })
         assertEquals(listOf("6.8K answered", "It is", "A video", "next"), listOf(quiz.votes, quiz.explanation.joinToString("") { it.text }, video.video?.title, page.next))
