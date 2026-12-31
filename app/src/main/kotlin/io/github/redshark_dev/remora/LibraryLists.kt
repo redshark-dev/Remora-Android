@@ -131,7 +131,7 @@ fun MyLists.keep(lists: List<KeptPlaylist>, stored: List<KeptPlaylist>): SwipeAc
 fun Selection<VideoList>.listActions(): List<SwipeAction> {
     val mine = LocalMyLists.current
     val lists = chosen
-    return LocalPlayback.current.queueing(*lists.toTypedArray()) + SwipeAction(R.string.remove, { R.drawable.ic_trash }) {
+    return LocalPlayback.current.queueing(*lists.toTypedArray()) + lists.sharing() + SwipeAction(R.string.remove, { R.drawable.ic_trash }) {
         mine.write {
             for (list in lists) when (list) {
                 is OwnList -> put(list.copy(gone = true))

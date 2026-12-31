@@ -38,6 +38,8 @@
     <string name="close">Close</string>
     <string name="cancel">Cancel</string>
     <string name="share">Share</string>
+    <string name="from_time">From %1$s</string>
+    <string name="qr_code">QR code</string>
     <string name="likes">Likes</string>
     <string name="dislikes">Dislikes</string>
     <string name="like">Like</string>

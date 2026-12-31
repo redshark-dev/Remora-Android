@@ -37,11 +37,11 @@ fun Info(channel: OpenChannel, text: ScrollState, colours: Colours, end: Dp) = C
     val info = channel.info
     val light = light(channel.askingInfo)
     if (info == null) Waiting(channel, light, colours)
-    else Entering(light, 0, { Words(light, bodyType, colours, Modifier.padding(horizontal = 16.dp)) }) { Column { All(info, colours) } }
+    else Entering(light, 0, { Words(light, bodyType, colours, Modifier.padding(horizontal = 16.dp)) }) { Column { All(channel, info, colours) } }
 }
 
 @Composable
-private fun All(info: ChannelInfo, colours: Colours) {
+private fun All(channel: OpenChannel, info: ChannelInfo, colours: Colours) {
     val facts = listOfNotNull(
         info.videos?.let { R.string.videos to it.substringBefore(' ') },
         info.views?.let { R.string.views to compact(it.filter(Char::isDigit).toLong()) },
@@ -49,7 +49,12 @@ private fun All(info: ChannelInfo, colours: Colours) {
         info.country?.let { R.string.country to it },
     )
     info.text?.let { BasicText(it, Modifier.padding(16.dp, 0.dp, 16.dp, 16.dp), bodyType.copy(colours.text)) }
-    Rows(info.links, 56.dp, colours) { Link(it, colours) }
+    val shared = LocalShared.current
+    val browser = LocalUriHandler.current
+    Rows(listOf(R.string.share), 56.dp, colours) {
+        Way(stringResource(it), null, colours, { shared.value = Shared(channel.name, "https://www.youtube.com/channel/${channel.id}") }) { Icon(R.drawable.ic_share, null, colours.text, Modifier.size(24.dp)) }
+    }
+    Rows(info.links, 56.dp, colours) { Way(it.title, it.address, colours, { browser.openUri(it.url) }) { AsyncImage(it.logo, null, Modifier.size(24.dp)) } }
     Rows(facts, 16.dp, colours) { (name, value) ->
         Row(Modifier.fillMaxWidth().heightIn(48.dp).padding(16.dp, 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(16.dp)) {
             BasicText(stringResource(name), Modifier.weight(1f), bodyType.copy(colours.secondary))
@@ -79,18 +84,16 @@ private fun Waiting(channel: OpenChannel, light: Light, colours: Colours) = Box(
 }
 
 @Composable
-private fun Link(link: ChannelInfo.Link, colours: Colours) {
-    val browser = LocalUriHandler.current
+private fun Way(name: String, address: String?, colours: Colours, open: () -> Unit, picture: @Composable () -> Unit) =
     Row(
-        Modifier.clickable(role = Role.Button) { browser.openUri(link.url) }.fillMaxWidth().heightIn(56.dp).padding(16.dp, 8.dp),
+        Modifier.clickable(role = Role.Button, onClick = open).fillMaxWidth().heightIn(56.dp).padding(16.dp, 8.dp),
         Arrangement.spacedBy(16.dp),
         Alignment.CenterVertically,
     ) {
-        AsyncImage(link.logo, null, Modifier.size(24.dp))
+        picture()
         Column(Modifier.weight(1f)) {
-            BasicText(link.title, style = buttonType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
-            BasicText(link.address, style = metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
+            BasicText(name, style = buttonType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
+            if (address != null) BasicText(address, style = metaType.copy(colours.secondary), overflow = TextOverflow.Ellipsis, maxLines = 1)
         }
         Icon(R.drawable.ic_forward, null, colours.secondary)
     }
-}

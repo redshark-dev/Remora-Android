@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -86,6 +87,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtLeast
@@ -174,7 +176,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     LaunchedEffect(grown) { grown.animateTo(0f, spring(stiffness = 400f)) }
     LaunchedEffect(playback.mini) { if (playback.mini) list.requestScrollToItem(0) }
     val lists = LocalMyLists.current
-    val asking by animateFloatAsState(if (lists.asked == null) 0f else 1f, spring(stiffness = 400f))
+    val shared = LocalShared.current
+    val asking by animateFloatAsState(if (lists.asked == null && shared.value == null) 0f else 1f, spring(stiffness = 400f))
     val openChannel = { id: String, name: String ->
         playback.openChannel(id, name)
         channelSheet.show()
@@ -211,6 +214,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     }
     LaunchedEffect(sheet, fullscreen.moving) {
         if (!fullscreen.moving) return@LaunchedEffect
+        shared.value = null
         queueSheet.close()
         commentSheet.close()
         if (sheet.beside || sheet.page != Page.Description) sheet.close()
@@ -583,7 +587,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         )
 
         val asked = lists.asked
-        if (sheets.none(Sheet::visible) && asked == null) return@BoxWithConstraints
+        if (sheets.none(Sheet::visible) && asked == null && shared.value == null) return@BoxWithConstraints
         // A tall video leaves too little room to read, so the sheet covers a part of it.
         val height = with(density) { (upright.height - minOf(inline.bottom + 5.dp.toPx(), upright.height * 0.4f)).toDp() }
         val lowest = Modifier.align(Alignment.BottomCenter).then(if (showsBelow) below else Modifier)
@@ -613,10 +617,15 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             if (queueSheet.beside) QueueSheet(playback, queueSheet, onSheet, 0.dp, side)
             else Box(standing) { QueueSheet(playback, queueSheet, remember { Between(onSheet, dark, queueSheet::full) }, edge, low, above, status) }
         }
-        if (asked == null || playback.mini) return@BoxWithConstraints
-        if (showsBelow) Box(standing) { SaveTo(lists, asked, onSheet, edge, sheets.any(Sheet::visible), low) }
-        else if (sheets.any { it.visible && it.beside }) SaveTo(lists, asked, onSheet, 0.dp, true, side)
-        else if (sheets.any(Sheet::visible)) SaveTo(lists, asked, onSheet, edge, true, low)
+        if (playback.mini) return@BoxWithConstraints
+        val covers = sheets.any(Sheet::visible)
+        val over: @Composable BoxScope.(Dp, Modifier) -> Unit = { bottom, modifier ->
+            asked?.let { SaveTo(lists, it, onSheet, bottom, covers, modifier) }
+            shared.value?.let { ShareSheet(it, onSheet, bottom, covers, modifier) { shared.value = null } }
+        }
+        if (showsBelow) Box(standing) { over(edge, low) }
+        else if (sheets.any { it.visible && it.beside }) over(0.dp, side)
+        else if (covers) over(edge, low)
     }
 }
 

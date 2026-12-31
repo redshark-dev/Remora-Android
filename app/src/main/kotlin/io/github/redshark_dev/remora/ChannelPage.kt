@@ -197,7 +197,7 @@ fun ChannelPage(
                                 ) {
                                     val stored = LocalMyLists.current.playlists.collectAsState().value.orEmpty()
                                     val actions = if (chosen === selection) selection.actions { it }
-                                    else LocalPlayback.current.queueing(*lists.chosen.toTypedArray()) + LocalMyLists.current.keep(lists.chosen, stored)
+                                    else LocalPlayback.current.queueing(*lists.chosen.toTypedArray()) + lists.chosen.sharing() + LocalMyLists.current.keep(lists.chosen, stored)
                                     Selecting(chosen, actions, colours, pill)
                                 }
                             }
