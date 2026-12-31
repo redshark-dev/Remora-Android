@@ -59,6 +59,9 @@ import kotlinx.coroutines.launch
 /** What the icons in `whats_new.json` are called. */
 val changeIcons = mapOf(
     "channel" to R.drawable.ic_people,
+    "comments" to R.drawable.ic_comments,
+    "download" to R.drawable.ic_download,
+    "fullscreen" to R.drawable.ic_fullscreen,
     "history" to R.drawable.ic_history,
     "library" to R.drawable.ic_library,
     "like" to R.drawable.ic_like,
@@ -70,6 +73,9 @@ val changeIcons = mapOf(
     "settings" to R.drawable.ic_settings,
     "share" to R.drawable.ic_share,
     "short" to R.drawable.ic_shorts,
+    "skip" to R.drawable.ic_next,
+    "sleep" to R.drawable.ic_sleep,
+    "speed" to R.drawable.ic_speed,
     "update" to R.drawable.ic_update,
     "video" to R.drawable.ic_new,
 )

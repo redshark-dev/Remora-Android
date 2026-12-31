@@ -1,15 +1,54 @@
 {
-  "version": "0.1.1",
+  "version": "0.2.0",
   "changes": [
     {
-      "icon": "update",
-      "name": "Updates",
-      "about": "Remora loads new versions by itself, and 1 tap installs them."
+      "icon": "download",
+      "name": "Downloads",
+      "about": "Save videos over Wi-Fi in 720p and watch them without a connection."
+    },
+    {
+      "icon": "skip",
+      "name": "SponsorBlock",
+      "about": "Skips sponsors, intros and more. Turn it on in the settings."
+    },
+    {
+      "icon": "comments",
+      "name": "Comments",
+      "about": "Read comments and replies while the video goes on."
+    },
+    {
+      "icon": "speed",
+      "name": "Speed, quality and captions",
+      "about": "All in 1 sheet for the video."
+    },
+    {
+      "icon": "sleep",
+      "name": "Sleep timer",
+      "about": "Fades the sound out and pauses, after a time or at the end of the video."
+    },
+    {
+      "icon": "library",
+      "name": "Backup",
+      "about": "Save everything to a file, by itself if you like, and restore it."
+    },
+    {
+      "icon": "channel",
+      "name": "Import",
+      "about": "Bring your data from Google Takeout or NewPipe. This is new, tell us if something is missing."
+    },
+    {
+      "icon": "search",
+      "name": "Search",
+      "about": "Remembers what you looked for."
+    },
+    {
+      "icon": "fullscreen",
+      "name": "Full screen",
+      "about": "Tap the title to read the description beside the video."
     }
   ],
   "fixed": [
-    "The app and videos took longer than needed to start.",
-    "Scrolling through a very long history stuttered.",
-    "Marking a video as watched in a list or the queue did not change what is suggested."
+    "The app crashed at start on some phones with Android 13.",
+    "Some videos stopped with \"Playback failed\"."
   ]
 }
