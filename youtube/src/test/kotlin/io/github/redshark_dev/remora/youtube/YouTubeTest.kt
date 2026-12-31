@@ -14,8 +14,10 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class YouTubeTest {
     @Test
@@ -150,6 +152,24 @@ class YouTubeTest {
         assertFailsWith<Refused> { video.open(video.address, {}, servers::stream) }
         assertEquals(4, servers.asked.count { it.startsWith("player") })
         assertNull(servers.visitor)
+    }
+
+    @Test
+    fun `plays over HLS once 3 other visitors were refused`() {
+        val servers = Servers(bad = List(9) { "v$it" }.toSet())
+        val youtube = servers.youtube()
+        val direct = youtube.video(ID)
+        val waiting = youtube.video(ID)
+        assertFalse(direct.overHls)
+        assertFailsWith<Refused> { direct.check() }
+        val asked = servers.asked.size
+        val video = youtube.video(ID)
+        assertTrue(video.overHls)
+        video.check()
+        assertEquals(asked + 1, servers.asked.size)
+        assertFailsWith<Refused> { waiting.open(waiting.address, {}, servers::stream) }
+        assertEquals(asked + 2, servers.asked.size)
+        assertFailsWith<Refused> { video.open(video.address, {}, servers::stream) }
     }
 
     @Test
@@ -334,7 +354,7 @@ class YouTubeTest {
         const val OTHER = "rr5---sn-b.googlevideo.com"
         const val VISITOR = """{"responseContext":{"visitorData":"v"}}"""
         const val PLAYER = """{"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"T","author":"A","channelId":"UCa","lengthSeconds":"313"},
-            "streamingData":{"adaptiveFormats":[{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"","bitrate":1000,
+            "streamingData":{"hlsManifestUrl":"https://manifest.googlevideo.com/a.m3u8","adaptiveFormats":[{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"","bitrate":1000,
             "initRange":{"start":"0","end":"228"},"indexRange":{"start":"229","end":"1334"},
             "url":"https://rr2---sn-a.googlevideo.com/videoplayback?mn=sn-a%2Csn-b&fvip=5"}]}}"""
     }

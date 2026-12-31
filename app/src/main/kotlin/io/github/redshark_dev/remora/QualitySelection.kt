@@ -14,7 +14,8 @@ import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.upstream.BandwidthMeter
 import com.google.common.collect.ImmutableList
 
-fun pictureOf(format: Format) = picture(format.id, format.width, format.height)
+/** Media3 drops the names of the streams of HLS, so there the label names the video. */
+fun pictureOf(format: Format) = picture(format.id ?: format.label, format.width, format.height)
 
 /** One of the [group] that the phone can play. */
 class Stream(val group: Tracks.Group, val index: Int) {
