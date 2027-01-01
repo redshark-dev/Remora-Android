@@ -18,6 +18,7 @@ import androidx.annotation.OptIn
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -182,6 +183,10 @@ class Playback(private val app: Remora) : Player.Listener {
     var notStarted by mutableStateOf<NotStarted?>(null)
         private set
 
+    /** Whether the player has drawn a picture of the video that is open. */
+    var framed by mutableStateOf(false)
+        private set
+
     /** Whether a tap on the video asks for it again. */
     val stopped get() = error != null || notStarted != null
 
@@ -197,6 +202,12 @@ class Playback(private val app: Remora) : Player.Listener {
     var short by mutableStateOf<Queued?>(null)
         private set
     val current get() = short ?: queue.current
+
+    /** Where a swipe leads from the [short]. */
+    private var reel by mutableStateOf<Reel?>(null)
+    private var looks by mutableIntStateOf(0)
+    val after by derivedStateOf { short?.let { reel?.after(it.video) } }
+    val before by derivedStateOf { short?.let { reel?.before(it.video) } }
 
     /** Only while a Short is open, or a video that may turn out as one. */
     private var below: Below? = null
@@ -341,16 +352,22 @@ class Playback(private val app: Remora) : Player.Listener {
     private val evictor = Evictor { if (app.settings.known) app.settings[forPlayed].bytes else Long.MAX_VALUE }
     private val cache = SimpleCache(File(app.cacheDir, "streams"), evictor, StandaloneDatabaseProvider(app))
 
+    // Media3 takes a manifest without an address for a local file and would load only once 1 s is left.
+    private val control = DefaultLoadControl.Builder().setBackBuffer(BACK_BUFFER_MS, true).setBufferDurationsMsForLocalPlayback(LEAST_BUFFER_MS, 50_000, 1_000, 1_000).build()
+
     val player = ExoPlayer.Builder(app, Renderers(app))
         .setTrackSelector(DefaultTrackSelector(app, QualitySelection.Factory { limit }))
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .setHandleAudioBecomingNoisy(true)
         .setWakeMode(C.WAKE_MODE_NETWORK)
-        // Media3 takes a manifest without an address for a local file and would load only once 1 s is left.
-        .setLoadControl(DefaultLoadControl.Builder().setBackBuffer(BACK_BUFFER_MS, true).setBufferDurationsMsForLocalPlayback(LEAST_BUFFER_MS, 50_000, 1_000, 1_000).build())
+        .setLoadControl(control)
         // While a finger drags, key frames are enough and arrive several times faster.
         .setScrubbingModeParameters(ScrubbingModeParameters.Builder().setFractionalSeekTolerance(1.0, 1.0).build())
         .build()
+
+    private val nextShort = NextShort(app, scope, player, control, { limit.copy(video = null, chosen = null) }, {
+        !stopped && (loading || player.playbackState == Player.STATE_BUFFERING || player.isLoading && player.totalBufferedDuration < ENOUGH_MS)
+    }) { streams(it) }
 
     private val service = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) = Unit
@@ -426,6 +443,12 @@ class Playback(private val app: Remora) : Player.Listener {
         }
         scope.launch { snapshotFlow { passed to offered }.collect { watch() } }
         scope.launch {
+            snapshotFlow { Triple(reel, short?.video, looks) }.collectLatest { (reel, id) ->
+                if (id != null) reel?.look(id) { scope.request { youtube.facts(it) }?.short == true }
+            }
+        }
+        scope.launch { snapshotFlow { after?.id }.collectLatest(nextShort::load) }
+        scope.launch {
             snapshotFlow { sleep }.collectLatest {
                 prepareNext()
                 if (it is Sleep.At) countDown(it)
@@ -473,18 +496,18 @@ class Playback(private val app: Remora) : Player.Listener {
         }
     }
 
-    /** Plays 1 video, the queue goes on after it. A Short leaves the queue alone. With [at] it starts exactly there. */
-    fun open(video: SearchResult, at: Long? = null) {
+    /** Plays 1 video, the queue goes on after it. A Short leaves the queue alone, and a swipe goes through the [reel], or the channel without one. With [at] it starts exactly there. */
+    fun open(video: SearchResult, reel: Reel? = null, at: Long? = null) {
         if (video.id != id || video.short && short == null) {
             val below = below()
             if (video.short) {
                 small = true
-                play(queue, short = beside(queue.playOne(video.kept(null), now())))
+                play(queue, short = beside(queue.playOne(video.kept(null), now())), reel = reel)
                 views = video.views
                 picture = video.picture
             } else {
                 mini = false
-                start(video)
+                start(video, reel)
             }
             this.below = below.copy(added = queue)
             linked = at
@@ -497,8 +520,8 @@ class Playback(private val app: Remora) : Player.Listener {
         player.playWhenReady = true
     }
 
-    private fun start(video: SearchResult) {
-        play(queue.adding { playOne(video.kept(null), now()) })
+    private fun start(video: SearchResult, reel: Reel? = null) {
+        play(queue.adding { playOne(video.kept(null), now()) }, reel = reel)
         views = video.views
         picture = video.picture
     }
@@ -626,12 +649,26 @@ class Playback(private val app: Remora) : Player.Listener {
     fun jump(key: Long) = queue.jump(key, now())?.let(::play)
 
     fun next() {
+        if (short != null) return turn(after)
         if (upcoming == null) return goOn()
         player.seekToNextMediaItem()
         player.playWhenReady = true
     }
 
-    fun previous() = queue.back()?.let(::play)
+    fun previous() {
+        if (short != null) turn(before) else queue.back()?.let(::play)
+    }
+
+    private fun turn(to: SearchResult?) {
+        if (to != null) open(to, reel)
+        else if (reel?.failed == true) message.value = Message(app.getString(R.string.loading_failed), { looks++ })
+    }
+
+    private fun reelOf(short: Queued, loaded: Video) = Reel(
+        short.video,
+        listOf(short.kept().result()),
+        Feed(scope, R.string.loading_failed, youtube::moreOfChannel, app.shorts::hides).apply { start { youtube.channelShorts(loaded.channel) } },
+    ) { it.copy(channel = loaded.author, channelId = loaded.channel) }
 
     /** Changes what waits, but not what plays. */
     fun change(now: Queue) {
@@ -646,7 +683,7 @@ class Playback(private val app: Remora) : Player.Listener {
         queue.advance(now())?.let { play(it, passes = true) }
     }
 
-    private fun play(now: Queue, skipping: Boolean = false, passes: Boolean = skipping, short: Queued? = null) {
+    private fun play(now: Queue, skipping: Boolean = false, passes: Boolean = skipping, short: Queued? = null, reel: Reel? = null) {
         Steps.add(Step.VideoOpened)
         skipped = skipping
         this.passes = passes
@@ -656,7 +693,9 @@ class Playback(private val app: Remora) : Player.Listener {
         loading = true
         player.stop()
         player.clearMediaItems()
+        framed = false
         this.short = short
+        this.reel = reel
         below = null
         change(now)
         id = current?.video
@@ -672,9 +711,11 @@ class Playback(private val app: Remora) : Player.Listener {
         opening = waiting?.opening
         reset()
         short = null
+        reel = null
         below = null
         player.stop()
         player.clearMediaItems()
+        framed = false
         id = waiting?.let { queue.current?.video }
         if (waiting != null) {
             player.playWhenReady = false
@@ -697,6 +738,7 @@ class Playback(private val app: Remora) : Player.Listener {
         loadingAbout?.cancel()
         preparing?.cancel()
         upcoming = null
+        nextShort.release()
         offer = null
         other = null
         from = null
@@ -841,7 +883,7 @@ class Playback(private val app: Remora) : Player.Listener {
                     cache.keys.filter { key -> damaged.any(key::startsWith) }.forEach(cache::removeResource)
                 }
                 val start = async { place?.let { Start(it) } ?: startOf(id) }
-                val (loaded, source) = streams(id, over)
+                val (loaded, source) = nextShort.take(id) ?: streams(id, over)
                 settle(loaded)
                 // Read only now: the finger may have moved on since the error.
                 val position = linked?.takeIf { loaded.stream == null && it < loaded.seconds * 1_000 } ?: when {
@@ -860,6 +902,7 @@ class Playback(private val app: Remora) : Player.Listener {
                 loading = false
                 notStarted = null
                 show(id, loaded)
+                if (reel == null && !app.shorts.on) reel = short?.let { reelOf(it, loaded) }
                 prepareNext()
             } catch (e: NotStarted) {
                 e.start?.let { app.reminders.move(id, it) }
@@ -999,6 +1042,10 @@ class Playback(private val app: Remora) : Player.Listener {
         loadAbout()
     }
 
+    override fun onRenderedFirstFrame() {
+        framed = true
+    }
+
     override fun onTimelineChanged(timeline: Timeline, reason: Int) {
         if (!timeline.isEmpty && !player.isCurrentMediaItemDynamic) live = false
     }
@@ -1057,7 +1104,7 @@ class Playback(private val app: Remora) : Player.Listener {
     fun follow() {
         val video = following?.video
         countdown = null
-        video?.let(::start)
+        video?.let { start(it) }
     }
 
     override fun onPositionDiscontinuity(before: Player.PositionInfo, after: Player.PositionInfo, reason: Int) {
@@ -1423,6 +1470,9 @@ class Playback(private val app: Remora) : Player.Listener {
         const val ADDRESS_TIMEOUT_MS = 3_000L
         const val BACK_BUFFER_MS = 30_000
         const val LEAST_BUFFER_MS = 15_000
+
+        /** With so much loaded, the next Short may share the line. */
+        const val ENOUGH_MS = 10_000
         const val REST_MS = 300L
         const val CATCH_UP_MS = 500L
         const val PREPARE_MS = 20_000

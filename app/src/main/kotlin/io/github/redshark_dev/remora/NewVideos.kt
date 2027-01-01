@@ -49,7 +49,7 @@ private val GAP = 56.dp
 val LazyGridState.scrolled get() = firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0
 
 @Composable
-fun NewVideos(news: News, videos: MutableState<List<SearchResult>?>, channels: Channels, selection: Selection<Kept>, colours: Colours, edges: PaddingValues, overview: () -> Unit, open: (SearchResult) -> Unit) {
+fun NewVideos(news: News, videos: MutableState<List<SearchResult>?>, channels: Channels, selection: Selection<Kept>, colours: Colours, edges: PaddingValues, overview: () -> Unit, open: (SearchResult, Reel?) -> Unit) {
     val list = news.list
     LaunchedEffect(news) {
         news.refresh()
@@ -82,7 +82,7 @@ fun NewVideos(news: News, videos: MutableState<List<SearchResult>?>, channels: C
     val top = edges.calculateTopPadding()
     Pullable(news::loading, news::reload, colours, top) {
         Videos(list, colours, edges, if (row) UNDER_ROW else 8.dp) {
-            entries(light, request != null, list, shown, { it.id }, "video", { index, row -> LargeShape(light, index, row, colours) }) { LargeVideo(it, selection, colours, open) }
+            entries(light, request != null, list, shown, { it.id }, "video", { index, row -> LargeShape(light, index, row, colours) }) { LargeVideo(it, selection, colours) { video -> open(video, Reel(video.id, shown)) } }
         }
         if (shown.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) {
             if (request != null) Late(light, colours, news::startOver)

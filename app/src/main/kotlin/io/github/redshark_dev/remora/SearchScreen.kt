@@ -147,7 +147,7 @@ val LocalSunk = compositionLocalOf { { 0f } }
 fun underBar() = BAR + 24.dp + if (LocalJoined.current) ABOVE else 0.dp
 
 @Composable
-fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, open: (SearchResult) -> Unit) {
+fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, open: (SearchResult, Reel?) -> Unit) {
     val colours = systemColours()
     val field = rememberTextFieldState()
     val list = rememberLazyGridState()
@@ -416,13 +416,13 @@ fun LoadAhead(feed: Feed<*>, list: LazyGridState, ahead: Int = 10, shown: () -> 
 }
 
 @Composable
-private fun Results(results: Feed<SearchResult>, list: LazyGridState, selection: Selection<Kept>, colours: Colours, edges: PaddingValues, open: (SearchResult) -> Unit) {
+private fun Results(results: Feed<SearchResult>, list: LazyGridState, selection: Selection<Kept>, colours: Colours, edges: PaddingValues, open: (SearchResult, Reel?) -> Unit) {
     LoadAhead(results, list)
     val request = results.request
     val light = light(request)
     val none = results.items.isEmpty()
     Videos(list, colours, edges) {
-        entries(light, request != null, list, results.items, { it.id }, "video", { index, row -> LargeShape(light, index, row, colours) }) { LargeVideo(it, selection, colours, open) }
+        entries(light, request != null, list, results.items, { it.id }, "video", { index, row -> LargeShape(light, index, row, colours) }) { LargeVideo(it, selection, colours) { video -> open(video, Reel(video.id, results.items, results)) } }
         if (!none) wide("rest") { Rest(results, light, Missing.Results, colours, Modifier.fillMaxWidth()) }
     }
     if (none) Rest(results, light, Missing.Results, colours, Modifier.fillMaxSize().padding(edges))

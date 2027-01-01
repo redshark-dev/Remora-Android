@@ -90,7 +90,7 @@ fun ChannelPage(
     modifier: Modifier,
     above: Dp = 0.dp,
     status: Dp,
-    open: (SearchResult) -> Unit,
+    open: (SearchResult, Reel?) -> Unit,
 ) {
     val focus = LocalFocusManager.current
     val edge = max(bottom, WindowInsets.ime.asPaddingValues().calculateBottomPadding())
@@ -118,9 +118,9 @@ fun ChannelPage(
         BackHandler(sheet.open && (channel.searching || channel.query.text.isNotEmpty()), ::endSearch)
         BackHandler(sheet.open && list.open, list::close)
         BackHandler(sheet.open && details.open, details::close)
-        fun play(video: SearchResult) {
+        fun play(video: SearchResult, reel: Reel? = null) {
             focus.clearFocus()
-            open(video)
+            open(video, reel)
         }
         fun show(playlist: KeptPlaylist) {
             channel.open(playlist)
@@ -345,7 +345,7 @@ private fun Line(channel: OpenChannel, light: Light, fold: Fold, colours: Colour
 }
 
 @Composable
-private fun Videos(channel: OpenChannel, category: Category, light: Light, selection: Selection<Kept>, colours: Colours, end: Dp, open: (SearchResult) -> Unit) {
+private fun Videos(channel: OpenChannel, category: Category, light: Light, selection: Selection<Kept>, colours: Colours, end: Dp, open: (SearchResult, Reel?) -> Unit) {
     val shorts = category == Category.Shorts
     if (shorts) LaunchedEffect(channel) { channel.loadShorts() }
     val feed = channel.feed(category)
@@ -372,7 +372,8 @@ private fun Videos(channel: OpenChannel, category: Category, light: Light, selec
     ) {
         entries(light, feed.request != null, list, videos, { it.id }, "video", { index, row -> if (shorts) ShortShape(light, index, row, colours) else SmallShape(light, index, row, colours) }) {
             val video = it.copy(channelId = channel.id)
-            if (shorts) Short(video.copy(channel = channel.name), channel.name, selection, colours, open) else SmallVideo(video, channel.name, selection, colours) { open(video.copy(channel = channel.name)) }
+            if (shorts) Short(video.copy(channel = channel.name), channel.name, selection, colours) { short -> open(short, Reel(short.id, videos, feed.takeUnless { searched }) { it.copy(channel = channel.name, channelId = channel.id) }) }
+            else SmallVideo(video, channel.name, selection, colours) { open(video.copy(channel = channel.name), null) }
         }
     }
 }

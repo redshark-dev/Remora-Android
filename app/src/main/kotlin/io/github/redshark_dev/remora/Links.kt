@@ -40,7 +40,7 @@ class Links(private val app: Remora) : ViewModel() {
     fun open(text: String) {
         asking?.cancel()
         val link = linkIn(text)
-        if (link is Link.Video) return playback.open(linked(link.id), link.place)
+        if (link is Link.Video) return playback.open(linked(link.id), at = link.place)
         fun failed(reason: Int) = Message(app.getString(reason), retry = { open(text) })
         asking = viewModelScope.launch {
             playback.message.value = try {
@@ -93,7 +93,7 @@ class Links(private val app: Remora) : ViewModel() {
 
 /** The pages that [links] opened, over the [content]. */
 @Composable
-fun LinkPages(links: Links, open: (SearchResult) -> Unit, content: @Composable () -> Unit) {
+fun LinkPages(links: Links, open: (SearchResult, Reel?) -> Unit, content: @Composable () -> Unit) {
     // The storage is not opened for them before there is a link.
     val pages = if (links.opened > 0) links.pages else null
     val colours = systemColours()
