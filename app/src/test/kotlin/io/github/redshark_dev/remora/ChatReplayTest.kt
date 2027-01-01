@@ -15,11 +15,11 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 
 /** A stream of 1,000 s with 1 message each second, named after it. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class OpenChatTest {
+class ChatReplayTest {
     private val requests = ConcurrentLinkedQueue<String>()
     private var offline = false
     private val scope = CoroutineScope(UnconfinedTestDispatcher() + SupervisorJob())
-    private val chat = OpenChat(
+    private val chat = ChatReplay(
         youtube { request ->
             val token = request.substringAfter("\"continuation\":\"").substringBefore('"')
             val second = request.substringAfter("\"playerOffsetMs\":\"", "").substringBefore('"').toIntOrNull()?.div(1_000)

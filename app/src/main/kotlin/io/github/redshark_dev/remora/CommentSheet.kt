@@ -55,7 +55,7 @@ private val ABOVE_ROW = 12.dp
 /** YouTube sends this many replies at once. */
 private const val REPLIES = 10
 
-/** Shows the [comments], the [chat] of a past stream, or a switch for both. */
+/** Shows the [comments], the [chat] of a stream, or a switch for both. */
 @Composable
 fun CommentSheet(
     playback: Playback,
@@ -70,8 +70,8 @@ fun CommentSheet(
     status: Dp = 0.dp,
 ) {
     val bar = !sheet.beside || chat != null
-    val replay = chat?.takeIf { it.chosen }
-    val name = stringResource(if (replay == null) R.string.comments else R.string.chat_replay)
+    val talk = chat?.takeIf { it.chosen }
+    val name = stringResource(talk?.name ?: R.string.comments)
     SheetFrame(
         sheet,
         name,
@@ -88,7 +88,7 @@ fun CommentSheet(
                     if (chat == null) return@Bar
                     if (comments != null) ChatSwitch(chat, colours)
                     Spacer(Modifier.weight(1f))
-                    ToTime(chat, playback)
+                    ToNewest(chat, playback)
                 },
                 pill = null,
             )
@@ -98,14 +98,14 @@ fun CommentSheet(
     ) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             BasicText(name, Modifier.semantics { heading() }, titleType.copy(colours.text), maxLines = 1)
-            BasicText(if (replay == null) comments?.count.orEmpty() else "", Modifier.weight(1f), metaType.copy(colours.secondary), maxLines = 1)
-            if (replay != null) Menu(replay.orders, replay.order, { it.label }, buttonType, colours, Modifier, atEnd = true, choose = replay::show)
+            BasicText(if (talk == null) comments?.count.orEmpty() else "", Modifier.weight(1f), metaType.copy(colours.secondary), maxLines = 1)
+            if (talk != null) Menu(talk.orders, talk.order, { it.label }, buttonType, colours, Modifier, atEnd = true, choose = talk::show)
             else if (comments != null) Menu(CommentOrder.entries, comments.order, { it.label }, buttonType, colours, Modifier, atEnd = true, choose = comments::show)
         }
         val end = bottom + if (bar) underBar() else 16.dp
         val look = remember(sheet.beside, colours) { Look(sheet.beside, colours) }
         val link = links(playback, colours, openChannel)
-        if (replay != null) ChatReplay(playback, replay, look, end, link, openChannel)
+        if (talk != null) ChatList(playback, talk, look, end, link, openChannel)
         else if (comments != null) CommentList(comments, look, end, link, openChannel)
     }
 }

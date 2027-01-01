@@ -285,6 +285,12 @@ class YouTube(
         },
     )
 
+    /** The newest messages, or those since the last answer. Once the stream has ended YouTube sends an empty answer. */
+    fun liveChat(token: String): Chat {
+        val response = post("live_chat/get_live_chat", null, CHAT_FIELDS, WEB) { put("continuation", token) }
+        return if (response.trim() == "{}") Chat(Batch(emptyList(), null), null, emptySet(), null) else chatIn(response)
+    }
+
     /** YouTube keeps this number to itself, so Return YouTube Dislike estimates it. */
     fun dislikes(id: String) = dislikesIn(answer("https://returnyoutubedislikeapi.com/votes?videoId=$id"))
 

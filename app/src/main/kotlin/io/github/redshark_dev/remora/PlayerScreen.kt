@@ -343,7 +343,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             }
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(below)) {
                 if (related.active) Bar(dark, R.drawable.ic_close, R.string.close, related::end, Modifier.padding(bottom = edge)) { Selecting(related, related.actions { it }, dark) {} }
-                else SheetButton(playback.comments, playback.chat != null, commentSheet, playback.queue.coming.size, queueSheet, Modifier.align(Alignment.BottomCenter).padding(16.dp, 0.dp, 16.dp, edge + 8.dp))
+                else SheetButton(playback.comments, playback.chat, commentSheet, playback.queue.coming.size, queueSheet, Modifier.align(Alignment.BottomCenter).padding(16.dp, 0.dp, 16.dp, edge + 8.dp))
             }
             Box(
                 Modifier

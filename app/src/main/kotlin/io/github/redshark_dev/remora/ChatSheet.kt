@@ -65,9 +65,10 @@ import io.github.redshark_dev.remora.youtube.Passage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.drop
 
 @Composable
-fun ChatReplay(
+fun ChatList(
     playback: Playback,
     chat: OpenChat,
     look: Look,
@@ -78,22 +79,26 @@ fun ChatReplay(
     val colours = look.colours
     val list = chat.list
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(chat) {
+    LaunchedEffect(chat, (chat as? LiveChat)?.attempt) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                chat.follow(playback.player.currentPosition)
-                delay(250)
+            when (chat) {
+                is LiveChat -> chat.follow { playback.live }
+                is ChatReplay -> while (true) {
+                    chat.follow(playback.player.currentPosition)
+                    delay(250)
+                }
             }
         }
     }
     var pushing by remember { mutableStateOf(false) }
     LaunchedEffect(chat) {
-        snapshotFlow { list.isScrollInProgress && !pushing }.collect { chat.following = !it && !list.canScrollBackward }
+        // The first value is no scroll: what came while the list did not show must not count as one.
+        snapshotFlow { list.isScrollInProgress && !pushing }.drop(1).collect { chat.following = !it && !list.canScrollBackward }
     }
     LaunchedEffect(chat) {
         // The list stays at what it shows, so a new message first lies below the edge.
         // Each push ends before the next one starts: in a busy chat they would else never arrive.
-        snapshotFlow { if (chat.following) chat.feed.rest as? Feed.Rest.Failed ?: chat.rows.firstOrNull()?.id else null }.collect {
+        snapshotFlow { if (chat.following) chat.failed ?: chat.rows.firstOrNull()?.id else null }.collect {
             if (it == null) return@collect
             pushing = true
             try {
@@ -106,19 +111,18 @@ fun ChatReplay(
             }
         }
     }
-    if (!chat.following) LoadAhead(chat.earlier, list) { chat.rows.size }
-    val feed = chat.feed
-    val request = feed.request
+    if (chat is ChatReplay && !chat.following) LoadAhead(chat.earlier, list) { chat.rows.size }
+    val request = chat.request
     val light = light(request)
-    val failed = feed.rest is Feed.Rest.Failed
+    val failed = chat.failed
     val whole = Modifier.fillMaxSize().padding(bottom = end)
     if (request == null && chat.rows.isEmpty()) {
-        if (failed) Rest(feed, light, Missing.Chat, colours, whole) else Empty(Missing.Chat.icon, Missing.Chat.text, colours, whole)
+        if (failed != null) Box(whole, Alignment.Center) { Failure(failed, colours) } else Empty(chat.icon, R.string.no_messages, colours, whole)
     } else Box(Modifier.shade(colours, 24.dp)) {
         Rows(list, end, Dp.Infinity, 0.dp, 8.dp, 8.dp, reverse = true) {
-            if (failed) wide("rest") { Rest(feed, light, Missing.Chat, colours, Modifier.fillMaxWidth()) }
+            if (failed != null) wide("rest") { Box(Modifier.fillMaxWidth(), Alignment.Center) { Failure(failed, colours) } }
             entries(light, request != null, list, chat.rows, { it.id }, "message", { _, row -> MessageShape(light, row, look) }) { Message(it, look, link, openChannel) }
-            wide("earlier") { Rest(chat.earlier, light, Missing.Chat, colours, Modifier.fillMaxWidth(), false) }
+            if (chat is ChatReplay) wide("earlier") { Rest(chat.earlier, light, Missing.Chat, colours, Modifier.fillMaxWidth(), false) }
         }
     }
 }
@@ -191,24 +195,24 @@ fun ChatSwitch(chat: OpenChat, colours: Colours) {
             drawRoundRect(colours.chosen, Offset(way.value * half.width, 0f), half, CornerRadius(half.height / 2))
         },
     ) {
-        for ((icon, name, chosen) in listOf(Triple(R.drawable.ic_comments, R.string.comments, false), Triple(R.drawable.ic_chat_replay, R.string.chat_replay, true))) Box(
+        for ((icon, name, chosen) in listOf(Triple(R.drawable.ic_comments, R.string.comments, false), Triple(chat.icon, chat.name, true))) Box(
             Modifier.selectable(chosen == chat.chosen, role = Role.Tab) { chat.chosen = chosen }.size(BAR, BAR - 8.dp),
             Alignment.Center,
         ) { Icon(icon, stringResource(name), colours.text) }
     }
 }
 
-/** Shows the time of the video and leads back to it. */
+/** In a replay that is the time of the video. */
 @Composable
-fun RowScope.ToTime(chat: OpenChat, playback: Playback) = AnimatedVisibility(
+fun RowScope.ToNewest(chat: OpenChat, playback: Playback) = AnimatedVisibility(
     chat.chosen && !chat.following,
     Modifier.align(Alignment.CenterVertically),
     enter = fadeIn(spring(stiffness = 700f)) + scaleIn(spring(stiffness = 700f), 0.8f),
     exit = fadeOut(spring(stiffness = 700f)) + scaleOut(spring(stiffness = 700f), 0.8f),
 ) {
-    val time by remember(chat) { derivedStateOf { clock(playback.running(chat.now)) } }
+    val time by remember(chat) { derivedStateOf { if (chat is ChatReplay) clock(playback.running(chat.now)) else null } }
     Box(
-        Modifier.clickable(onClickLabel = stringResource(R.string.to_time), role = Role.Button) { chat.following = true }.height(48.dp).pill { dark.text }.padding(horizontal = 16.dp),
+        Modifier.clickable(onClickLabel = if (chat is ChatReplay) stringResource(R.string.to_time) else null, role = Role.Button) { chat.following = true }.height(48.dp).pill { dark.text }.padding(horizontal = 16.dp),
         Alignment.Center,
-    ) { BasicText(time, style = buttonType.copy(dark.background, fontFeatureSettings = DIGITS), maxLines = 1) }
+    ) { BasicText(time ?: stringResource(R.string.newest), style = buttonType.copy(dark.background, fontFeatureSettings = DIGITS), maxLines = 1) }
 }
