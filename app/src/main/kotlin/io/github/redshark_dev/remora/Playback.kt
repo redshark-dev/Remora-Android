@@ -60,6 +60,7 @@ import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParser
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParserFactory
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylistTracker
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.source.ForwardingTimeline
 import androidx.media3.exoplayer.source.MediaSource
@@ -84,6 +85,7 @@ import io.github.redshark_dev.remora.youtube.streamOf
 import io.github.redshark_dev.remora.youtube.withoutHdrAndDubs
 import java.io.File
 import java.io.IOException
+import java.io.SequenceInputStream
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -826,7 +828,7 @@ class Playback(private val app: Remora) : Player.Listener {
         scope.launch { loadSubscription(id) }
     }
 
-    private fun load(damaged: List<String> = emptyList()) {
+    private fun load(damaged: List<String> = emptyList(), over: Boolean = false) {
         val id = id ?: return
         error = null
         standing = false
@@ -839,7 +841,7 @@ class Playback(private val app: Remora) : Player.Listener {
                     cache.keys.filter { key -> damaged.any(key::startsWith) }.forEach(cache::removeResource)
                 }
                 val start = async { place?.let { Start(it) } ?: startOf(id) }
-                val (loaded, source) = streams(id)
+                val (loaded, source) = streams(id, over)
                 settle(loaded)
                 // Read only now: the finger may have moved on since the error.
                 val position = linked?.takeIf { loaded.stream == null && it < loaded.seconds * 1_000 } ?: when {
@@ -888,7 +890,7 @@ class Playback(private val app: Remora) : Player.Listener {
         start(app.storage.history().left(listOf(id)).first().firstOrNull(), settings.on(Switch.GoOn), settings.on(Switch.OfferOther))
     }
 
-    private suspend fun streams(id: String): Pair<Video, MediaSource> {
+    private suspend fun streams(id: String, over: Boolean = false): Pair<Video, MediaSource> {
         val copies = app.downloads.copies
         val (loaded, manifest, copy) = withContext(Dispatchers.IO) {
             val copy = copies.whole(id)
@@ -903,7 +905,7 @@ class Playback(private val app: Remora) : Player.Listener {
             .build()
         val item = MediaItem.Builder().setMediaId(id).setMediaMetadata(metadata).setUri(loaded.hls.takeIf { loaded.overHls }).build()
         return loaded to when {
-            manifest == null -> HlsMediaSource.Factory(streams).setPlaylistParserFactory(Playlists(id)).createMediaSource(item)
+            manifest == null -> HlsMediaSource.Factory(streams).setPlaylistParserFactory(Playlists(id, over)).createMediaSource(item)
             copy == null -> source(id, loaded).createMediaSource(manifest, item)
             else -> DashMediaSource.Factory(FileDataSource.Factory()).createMediaSource(manifest, item)
         }
@@ -1376,6 +1378,7 @@ class Playback(private val app: Remora) : Player.Listener {
                 player.prepare()
             }
             !live && youtube.refusing && video?.hls != null && causes.any { it is Refused } -> load()
+            (mended || !live) && causes.any { it is HlsPlaylistTracker.PlaylistStuckException } -> load(over = true)
             // The addresses of a stream hold for 6 h.
             (live || isDamaged(error)) && !mended -> {
                 mended = true
@@ -1394,14 +1397,17 @@ class Playback(private val app: Remora) : Player.Listener {
             if (info.exception is Refused) C.TIME_UNSET else super.getRetryDelayMsFor(info)
     }
 
-    /** Names the pictures by their [video], so that a chosen quality finds them. */
-    private class Playlists(private val video: String) : HlsPlaylistParserFactory {
+    /** Names the pictures by their [video], so that a chosen quality finds them. YouTube marks the end of a stream that is [over] too late. */
+    private class Playlists(private val video: String, private val over: Boolean) : HlsPlaylistParserFactory {
         override fun createPlaylistParser() = ParsingLoadable.Parser<HlsPlaylist> { uri, input ->
             val playlist = HlsPlaylistParser().parse(uri, withoutHdrAndDubs(input.readBytes().decodeToString()).byteInputStream())
             if (playlist is HlsMultivariantPlaylist) named(playlist) else playlist
         }
 
-        override fun createPlaylistParser(playlist: HlsMultivariantPlaylist, previous: HlsMediaPlaylist?) = HlsPlaylistParser(playlist, previous)
+        override fun createPlaylistParser(playlist: HlsMultivariantPlaylist, previous: HlsMediaPlaylist?): ParsingLoadable.Parser<HlsPlaylist> {
+            val parser = HlsPlaylistParser(playlist, previous)
+            return if (over) ParsingLoadable.Parser { uri, input -> parser.parse(uri, SequenceInputStream(input, "\n#EXT-X-ENDLIST\n".byteInputStream())) } else parser
+        }
 
         private fun named(playlist: HlsMultivariantPlaylist) = playlist.run {
             HlsMultivariantPlaylist(
