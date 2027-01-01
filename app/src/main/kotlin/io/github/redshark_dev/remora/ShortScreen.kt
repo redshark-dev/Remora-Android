@@ -12,6 +12,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -56,6 +58,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toAndroidRectF
@@ -68,8 +71,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -82,7 +87,7 @@ import androidx.compose.ui.util.lerp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.toRect
 import androidx.media3.common.Player
-import coil3.compose.AsyncImage
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -140,16 +145,16 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     val opened = { maxOf(asking, sheets.maxOf { if (it.beside) 1 - it.hidden else 0f }) }
     // A panel pushes the video only as far as it would cover it.
     val pushed = { (video.right - window.width + panel * opened()).coerceAtLeast(0f) }
+    val turn = remember(playback, window, density) { Turn(playback, window.height, density.density) }
     AndroidView(
         { SurfaceView(it).also(player::setVideoSurfaceView) },
         Modifier.layout { measurable, constraints ->
             val placed = measurable.measure(Constraints.fixed(video.width.roundToInt(), video.height.roundToInt()))
-            layout(constraints.maxWidth, constraints.maxHeight) { placed.place((video.left - pushed()).roundToInt(), video.top.roundToInt()) }
+            layout(constraints.maxWidth, constraints.maxHeight) { placed.place((video.left - pushed()).roundToInt(), (video.top + turn.offset).roundToInt()) }
         },
         onRelease = player::clearVideoSurfaceView,
     ) { it.keepScreenOn = playing }
-    Box(Modifier.fillMaxSize().drawBehind { if (!stage.visible) drawRect(Color.Black) })
-    if (playback.soundOnly) AsyncImage(player.mediaMetadata.artworkUri, null, Modifier.fillMaxSize())
+    Pictures(playback, turn, window.height, { !stage.visible || playback.soundOnly }) { room, ratio -> (if (beside || inPictureInPicture) fit(room, ratio) else fill(room, ratio)).size }
     if (inPictureInPicture) return@BoxWithConstraints
 
     var scrubbing by remember(playback.id) { mutableStateOf(false) }
@@ -160,81 +165,95 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     val stopped = playback.stopped
     val tap = { if (playback.stopped) playback.retry() else playback.toggle() }
     val action = stringResource(if (running) R.string.pause else R.string.play)
-    Box(
-        Modifier.fillMaxSize()
-            .semantics {
-                contentDescription = action
-                onClick { tap(); true }
-            }
-            .pointerInput(playback) { tapsAndHolds(playback, settings, haptics, {}) { tap() } },
-    )
-
+    val asked = lists.asked
+    val calm = sheets.none(Sheet::visible) && asked == null && shared.value == null
     val safe = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
-    AnimatedVisibility(!running && !stopped && !scrubbing, Modifier.align(Alignment.Center), fadeIn(blink), fadeOut(blink)) {
-        val play = painterResource(R.drawable.ic_play_filled)
+    val top = with(density) { safe.getTop(this).toDp() }
+    val before = playback.before?.let { stringResource(R.string.previous_video) }
+    val after = playback.after?.let { stringResource(R.string.next_video) }
+    Box(
+        Modifier.draggable(turn.drag, Orientation.Vertical, calm, onDragStopped = { turn.release(it) }).fillMaxSize().graphicsLayer {
+            alpha = (1 - abs(turn.offset) / (size.height / 10)).coerceAtLeast(0f)
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+        },
+    ) {
         Box(
-            Modifier.size(128.dp).drawBehind {
-                drawCircle(Brush.radialGradient(listOf(Color(0x66000000), Color.Transparent)))
-                val edge = 40.dp.toPx()
-                translate((size.width - edge) / 2, (size.height - edge) / 2) { with(play) { draw(Size(edge, edge)) } }
+            Modifier.fillMaxSize()
+                .semantics {
+                    contentDescription = action
+                    onClick { tap(); true }
+                    customActions = listOfNotNull(
+                        after?.let { CustomAccessibilityAction(it) { playback.next(); true } },
+                        before?.let { CustomAccessibilityAction(it) { playback.previous(); true } },
+                    )
+                }
+                .pointerInput(playback) { tapsAndHolds(playback, settings, haptics, {}) { tap() } },
+        )
+
+        AnimatedVisibility(!running && !stopped && !scrubbing, Modifier.align(Alignment.Center), fadeIn(blink), fadeOut(blink)) {
+            val play = painterResource(R.drawable.ic_play_filled)
+            Box(
+                Modifier.size(128.dp).drawBehind {
+                    drawCircle(Brush.radialGradient(listOf(Color(0x66000000), Color.Transparent)))
+                    val edge = 40.dp.toPx()
+                    translate((size.width - edge) / 2, (size.height - edge) / 2) { with(play) { draw(Size(edge, edge)) } }
+                },
+            )
+        }
+        val waiting = playback.video == null || stage.wanted && stage.state == Player.STATE_BUFFERING && !scrubbing
+        AnimatedVisibility(lasts(waiting) && !stopped, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner(64.dp, Color.White, shadow = 0.15f) }
+        Stopped(playback)
+        Faster(playback.held != null, top)
+
+        val caption = @Composable { if (!stopped && !scrubbing) playback.caption?.let { Caption(it, smallTitleType) } }
+        val overlay = Modifier.graphicsLayer { alpha = rest }
+        if (!beside) Box(
+            Modifier.fillMaxSize().drawBehind {
+                drawRect(Brush.verticalGradient(0f to Color(0x66000000), 0.15f to Color.Transparent, 0.65f to Color.Transparent, 1f to shade))
             },
         )
-    }
-    val waiting = playback.video == null || stage.wanted && stage.state == Player.STATE_BUFFERING && !scrubbing
-    AnimatedVisibility(lasts(waiting) && !stopped, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner(64.dp, Color.White, shadow = 0.15f) }
-    Stopped(playback)
-    val top = with(density) { safe.getTop(this).toDp() }
-    Faster(playback.held != null, top)
-
-    val caption = @Composable { if (!stopped && !scrubbing) playback.caption?.let { Caption(it, smallTitleType) } }
-    val overlay = Modifier.graphicsLayer { alpha = rest }
-    if (!beside) Box(
-        Modifier.fillMaxSize().drawBehind {
-            drawRect(Brush.verticalGradient(0f to Color(0x66000000), 0.15f to Color.Transparent, 0.65f to Color.Transparent, 1f to shade))
-        },
-    )
-    Row(overlay.windowInsetsPadding(safe).fillMaxWidth().padding(4.dp), Arrangement.SpaceBetween) {
-        Corner(R.drawable.ic_more, R.string.close, playback::close)
-        Corner(R.drawable.ic_settings, R.string.video_settings) {
-            if (sheet.open && sheet.page == Page.Video) sheet.close() else sheet.show(Page.Video, beside)
-        }
-    }
-    val describe = { sheet.show(Page.Description, beside) }
-    val visit = { playback.video?.let { openChannel(it.channel, it.author) } ?: Unit }
-    val comment = { commentSheet.show(beside = beside) }
-    if (beside) with(density) {
-        Column(
-            overlay.width(video.left.toDp()).fillMaxHeight().windowInsetsPadding(safe).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            Arrangement.spacedBy(8.dp, Alignment.Bottom),
-        ) {
-            Parts(playback)
-            Owner(playback, visit)
-            Title(playback, Modifier.fillMaxWidth(), describe)
-        }
-        Icons(playback, comment, Modifier.graphicsLayer { alpha = rest * (1 - opened()) }.offset(video.right.toDp() + 8.dp).align(Alignment.BottomStart).padding(bottom = 16.dp))
-        val lane = Modifier.offset { IntOffset((video.left - pushed()).roundToInt(), 0) }.width(video.width.toDp()).align(Alignment.BottomStart)
-        Box(lane.padding(bottom = 48.dp), Alignment.Center) { caption() }
-        Line(playback, playing, lane, 0.dp, { 1 - rest }) { scrubbing = it }
-    } else {
-        Row(
-            overlay.align(Alignment.BottomCenter).windowInsetsPadding(safe).fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 48.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Box(Modifier.fillMaxWidth(), Alignment.Center) { caption() }
-                Parts(playback)
-                Row(Modifier.heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    Owner(playback, visit)
-                    Title(playback, Modifier.weight(1f), describe)
-                }
+        Row(overlay.windowInsetsPadding(safe).fillMaxWidth().padding(4.dp), Arrangement.SpaceBetween) {
+            Corner(R.drawable.ic_more, R.string.close, playback::close)
+            Corner(R.drawable.ic_settings, R.string.video_settings) {
+                if (sheet.open && sheet.page == Page.Video) sheet.close() else sheet.show(Page.Video, beside)
             }
-            Icons(playback, comment, Modifier)
         }
-        Line(playback, playing, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(safe).padding(horizontal = 16.dp).fillMaxWidth(), 12.dp, { 1 - rest }) { scrubbing = it }
+        val describe = { sheet.show(Page.Description, beside) }
+        val visit = { playback.video?.let { openChannel(it.channel, it.author) } ?: Unit }
+        val comment = { commentSheet.show(beside = beside) }
+        if (beside) with(density) {
+            Column(
+                overlay.width(video.left.toDp()).fillMaxHeight().windowInsetsPadding(safe).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                Arrangement.spacedBy(8.dp, Alignment.Bottom),
+            ) {
+                Parts(playback)
+                Owner(playback, visit)
+                Title(playback, Modifier.fillMaxWidth(), describe)
+            }
+            Icons(playback, comment, Modifier.graphicsLayer { alpha = rest * (1 - opened()) }.offset(video.right.toDp() + 8.dp).align(Alignment.BottomStart).padding(bottom = 16.dp))
+            val lane = Modifier.offset { IntOffset((video.left - pushed()).roundToInt(), 0) }.width(video.width.toDp()).align(Alignment.BottomStart)
+            Box(lane.padding(bottom = 48.dp), Alignment.Center) { caption() }
+            Line(playback, playing, lane, 0.dp, { 1 - rest }) { scrubbing = it }
+        } else {
+            Row(
+                overlay.align(Alignment.BottomCenter).windowInsetsPadding(safe).fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 48.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Box(Modifier.fillMaxWidth(), Alignment.Center) { caption() }
+                    Parts(playback)
+                    Row(Modifier.heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                        Owner(playback, visit)
+                        Title(playback, Modifier.weight(1f), describe)
+                    }
+                }
+                Icons(playback, comment, Modifier)
+            }
+            Line(playback, playing, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(safe).padding(horizontal = 16.dp).fillMaxWidth(), 12.dp, { 1 - rest }) { scrubbing = it }
+        }
     }
 
-    val asked = lists.asked
-    if (sheets.none(Sheet::visible) && asked == null && shared.value == null) return@BoxWithConstraints
+    if (calm) return@BoxWithConstraints
     val height = maxHeight * 0.6f
     val low = Modifier.align(Alignment.BottomCenter)
     val side = with(density) { Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(panel.toDp()).behindCard() }
