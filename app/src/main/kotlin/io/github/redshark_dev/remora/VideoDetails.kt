@@ -124,7 +124,7 @@ private fun Details(playback: Playback, video: Video?, light: Light, standing: (
                         BasicText(name, style = titleStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
                     }
                     val later = playback.notStarted
-                    val facts = if (later != null) listOf(announced(later.start)?.short ?: UPCOMING) else listOfNotNull(about?.views ?: playback.views, about?.age ?: known?.age)
+                    val facts = if (later != null) listOf(announced(later.start)?.short ?: UPCOMING) else listOfNotNull(about?.views ?: playback.views, (about?.age ?: known?.age)?.let { if (playback.live) stringResource(if (millisOf(it) == null) R.string.live_since else R.string.live_for, it) else it })
                     Part(later != null || facts.size == 2 || !waits, waits, { Bar(light, metaType, dark, Modifier.padding(top = 3.dp).width(112.dp)) }) {
                         // An empty text keeps the height of the line.
                         Facts(facts.ifEmpty { listOf("") }, dark, Modifier.padding(top = 3.dp))

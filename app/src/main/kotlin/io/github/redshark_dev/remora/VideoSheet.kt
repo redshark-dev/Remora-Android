@@ -150,7 +150,7 @@ private fun sleepName(sleep: Sleep?, @StringRes end: Int) = when (sleep) {
 private fun <T> leftOf(playback: Playback, show: (Long) -> T): T? {
     val player = playback.player
     val speed = playback.speed
-    fun left() = maxOf(player.duration, (playback.video?.seconds ?: 0) * 1000L).let { if (it > 0) show(timeLeft(playback.running(player.currentPosition), playback.running(it), speed)) else null }
+    fun left() = if (playback.live) null else maxOf(player.duration, (playback.video?.seconds ?: 0) * 1000L).let { if (it > 0) show(timeLeft(playback.running(player.currentPosition), playback.running(it), speed)) else null }
     val left by produceState(left(), speed, playback.video) {
         while (true) {
             value = left()
