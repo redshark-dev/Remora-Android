@@ -33,9 +33,13 @@ class Finger : AutoCloseable {
     }
 
     /** Rests for 48 ms before it moves, then takes 8 ms for each of the [steps]. */
-    fun swipe(from: Double, to: Double, steps: Int = 15) {
+    fun swipe(from: Double, to: Double, steps: Int = 15, onLift: (() -> Unit)? = null) {
         send(touch(3, 0x39, 1, 1, 330, 1, 3, 0x35, FULL * 3 / 4, 3, 0x36, (FULL * from).toInt()) + delay(48))
         send((1..steps).joinToString("") { delay(8) + touch(3, 0x36, (FULL * (from + (to - from) * it / steps)).toInt()) })
+        if (onLift != null) {
+            SystemClock.sleep(48 + 8L * steps)
+            onLift()
+        }
         send(touch(3, 0x39, -1, 1, 330, 0))
         SystemClock.sleep(1_700)
     }

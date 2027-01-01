@@ -30,6 +30,7 @@ import org.junit.runner.RunWith
 
 private const val FLOW = "io.github.aedev.flow"
 private const val VIDEO = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+private const val SHORT = "https://www.youtube.com/shorts/CBpxsRd5u3Y"
 private const val TAP = "tap video"
 
 @RunWith(AndroidJUnit4::class)
@@ -201,6 +202,18 @@ class Comparison {
     }
 
     @Test
+    fun remoraShorts() = measure(APP, FrameTimingMetric(), setup = { short() }) { finger.flings() }
+
+    /** From letting go to the first frame of the next Short. */
+    @Test
+    fun remoraNextShort() = measure(APP, NextVideoFrame, setup = { clearCache(); short() }) {
+        finger.swipe(0.75, 0.25) {
+            Trace.beginSection(TAP)
+            Trace.endSection()
+        }
+    }
+
+    @Test
     fun remoraMiniPlayer() = miniPlayer(APP)
 
     @Test
@@ -299,6 +312,13 @@ private fun MacrobenchmarkScope.video() {
     SystemClock.sleep(5_000)
 }
 
+/** Waits until the next one can have loaded as well. */
+private fun MacrobenchmarkScope.short() {
+    device.executeShellCommand("am start -a android.intent.action.VIEW -d $SHORT -p $packageName")
+    waitForPlayback()
+    SystemClock.sleep(8_000)
+}
+
 private fun MacrobenchmarkScope.openComments() {
     find(By.text("Comments")).click()
     find(By.textEndsWith(" replies"))
@@ -323,13 +343,21 @@ private fun MacrobenchmarkScope.swipe(from: Double, to: Double, steps: Int) {
     SystemClock.sleep(1_500)
 }
 
-private object FirstVideoFrame : TraceMetric() {
+private val FirstVideoFrame = VideoFrame("SELECT MIN(ts) AS ts FROM slice WHERE name IN ('$TAP', 'MetricsLogger:launchObserverNotifyIntentStarted')")
+
+/** The video before shows frames until the next one gets its decoder. */
+private val NextVideoFrame = VideoFrame(
+    "SELECT MIN(ts) AS ts FROM slice WHERE name = '$TAP'",
+    "SELECT MAX(ts) AS ts FROM slice WHERE name LIKE 'createCodec:%'",
+)
+
+private class VideoFrame(private val start: String, private val after: String = start) : TraceMetric() {
     override fun getMeasurements(captureInfo: CaptureInfo, traceSession: TraceProcessor.Session) =
         traceSession.query(
             """
             SELECT (MIN(counter.ts) - start.ts) / 1e6 AS ms
-            FROM (SELECT MIN(ts) AS ts FROM slice WHERE name IN ('$TAP', 'MetricsLogger:launchObserverNotifyIntentStarted')) start
-            JOIN counter ON counter.ts > start.ts AND counter.value > 0
+            FROM ($start) start, ($after) after
+            JOIN counter ON counter.ts > after.ts AND counter.value > 0
             JOIN process_counter_track track ON track.id = counter.track_id
             JOIN process USING (upid)
             WHERE process.name = '${captureInfo.targetPackageName}'
