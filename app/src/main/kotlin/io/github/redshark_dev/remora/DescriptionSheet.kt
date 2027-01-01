@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -147,7 +148,7 @@ private fun Numbers(playback: Playback, light: Light) = Row(Modifier.fillMaxWidt
 private fun RowScope.Number(number: String?, waits: Boolean, unit: Int, light: Light) =
     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
         Part(!waits, waits, { Bar(light, buttonType, onSheet, Modifier.width(36.dp)) }, Alignment.TopCenter) {
-            BasicText(number ?: "–", style = buttonStyle, maxLines = 1)
+            BasicText(number ?: "–", Modifier.wrapContentWidth(unbounded = true), buttonStyle, maxLines = 1)
         }
         BasicText(stringResource(unit), style = metaType.copy(dark.secondary), maxLines = 1)
     }
