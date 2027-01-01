@@ -27,6 +27,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -108,7 +109,8 @@ class MainActivity : ComponentActivity() {
             val free = !playing && !app.home.asking
             val crashed = app.crashes.notice && free
             val update = app.updates.notice.takeIf { free && !crashed }
-            val scope = rememberCoroutineScope()
+            // Ends with its player, or one still on its way would move the next.
+            val scope = key(playing, short) { rememberCoroutineScope() }
             val sunk = remember { mutableFloatStateOf(1f) }
             // Stays down after a video, so the card does not come up again behind it.
             val mini = remember(playing, short) {
