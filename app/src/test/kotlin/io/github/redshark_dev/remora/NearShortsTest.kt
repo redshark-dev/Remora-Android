@@ -50,6 +50,7 @@ class NearShortsTest {
 
     /** Opens one and leaves it as a swipe does. */
     private suspend fun TestScope.swipe(near: NearShorts<String, String>, to: String, vararg ids: String) {
+        near.release(remember = true)
         near.take(to)
         look?.cancelAndJoin()
         look = look(near, *ids)
@@ -99,7 +100,9 @@ class NearShortsTest {
         val near = near()
         swipe(near, "a", "b", "c")
         loaded()
+        near.release(remember = true)
         near.take("b")
+        near.release(remember = true)
         near.take("d")
         look?.cancelAndJoin()
         look = look(near, "e", "f")
@@ -118,14 +121,18 @@ class NearShortsTest {
         val ids = List(12) { "$it" }
         for (id in ids) swipe(near, id)
         assertEquals(ids, asked)
+        near.release(remember = true)
         assertEquals("video 1" to "1", near.take("1"))
         assertEquals(ids, asked)
         assertEquals(emptyList(), held)
-        near.release()
+        near.release(remember = true)
         look(near)
         near.take("11")
+        near.release(remember = false)
         near.take("0")
-        assertEquals(ids + "0", asked)
+        near.release(remember = true)
+        near.take("11")
+        assertEquals(ids + "0" + "11", asked)
     }
 
     @Test
@@ -135,7 +142,7 @@ class NearShortsTest {
         loaded()
         loaded()
         near.take("b")
-        near.release()
+        near.release(remember = true)
         look(near)
         assertEquals(List(2) { 1 }, begun.map { it.released })
     }
@@ -165,7 +172,7 @@ class NearShortsTest {
         val taking = launch { near.take("b") }
         wait()
         taking.cancelAndJoin()
-        near.release()
+        near.release(remember = true)
         wait()
         assertEquals(1, cancelled)
         assertEquals(listOf("b", "c"), asked)

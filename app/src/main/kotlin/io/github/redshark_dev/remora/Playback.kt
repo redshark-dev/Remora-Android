@@ -746,7 +746,7 @@ class Playback(private val app: Remora) : Player.Listener {
         loadingAbout?.cancel()
         preparing?.cancel()
         upcoming = null
-        nearShorts.release()
+        nearShorts.release(remember = short != null)
         offer = null
         other = null
         from = null
@@ -891,7 +891,7 @@ class Playback(private val app: Remora) : Player.Listener {
                     cache.keys.filter { key -> damaged.any(key::startsWith) }.forEach(cache::removeResource)
                 }
                 val start = async { place?.let { Start(it) } ?: startOf(id) }
-                val (loaded, source) = if (over || short == null && below == null) streams(id, over) else nearShorts.take(id)
+                val (loaded, source) = if (over) streams(id, over) else nearShorts.take(id)
                 settle(loaded)
                 // Read only now: the finger may have moved on since the error.
                 val position = linked?.takeIf { loaded.stream == null && it < loaded.seconds * 1_000 } ?: when {

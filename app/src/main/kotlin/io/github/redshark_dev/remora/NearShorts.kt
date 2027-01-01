@@ -81,9 +81,8 @@ class NearShorts<V, S>(
 
     /** What was asked for too early, failed or is taken again is asked for anew, so its error shows. */
     suspend fun take(id: String): Pair<V, S> {
-        val again = id == taken
-        release()
-        if (again || near[id]?.useless() == true) drop(id)
+        release(remember = false)
+        if (near[id]?.useless() == true) drop(id)
         taken = id
         val one = near(id)
         val (video, source) = one.answer.await()
@@ -91,11 +90,11 @@ class NearShorts<V, S>(
     }
 
     /** The player still holds what it took until it stops. */
-    fun release() {
+    fun release(remember: Boolean) {
         val id = taken ?: return
         taken = null
         val one = near[id] ?: return
-        if (!one.answer.isCompleted || one.answer.isCancelled) return drop(id)
+        if (!remember || !one.answer.isCompleted || one.answer.isCancelled) return drop(id)
         stop(one)
         played.remove(id)
         played.addLast(id)
