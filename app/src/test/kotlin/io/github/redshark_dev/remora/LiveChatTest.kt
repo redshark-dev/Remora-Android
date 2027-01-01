@@ -64,6 +64,16 @@ class LiveChatTest {
     }
 
     @Test
+    fun `YouTube ends the chat before the player notices`() = run {
+        last = 9
+        answer = { if (it == "2") "{}" else page(it, listOf(it)) }
+        follow()
+        assertEquals(listOf("1", "2"), asked.map { it.first })
+        assertEquals(listOf("1"), shown())
+        assertNull(chat.failed)
+    }
+
+    @Test
     fun `keeps the newest messages of a busy chat`() = run {
         last = 9
         answer = { page(it, (it.toInt() * 100 until it.toInt() * 100 + 100)) }

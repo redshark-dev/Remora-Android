@@ -65,6 +65,7 @@ import io.github.redshark_dev.remora.youtube.Passage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.drop
 
 @Composable
 fun ChatList(
@@ -91,7 +92,8 @@ fun ChatList(
     }
     var pushing by remember { mutableStateOf(false) }
     LaunchedEffect(chat) {
-        snapshotFlow { list.isScrollInProgress && !pushing }.collect { chat.following = !it && !list.canScrollBackward }
+        // The first value is no scroll: what came while the list did not show must not count as one.
+        snapshotFlow { list.isScrollInProgress && !pushing }.drop(1).collect { chat.following = !it && !list.canScrollBackward }
     }
     LaunchedEffect(chat) {
         // The list stays at what it shows, so a new message first lies below the edge.
