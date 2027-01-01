@@ -204,13 +204,15 @@ class Comparison {
     @Test
     fun remoraShorts() = measure(APP, FrameTimingMetric(), setup = { short() }) { finger.flings() }
 
-    /** From letting go to the first frame of the next Short. */
+    /** From letting go to the first frame of the next Short. The way is long enough to turn without any speed. */
     @Test
     fun remoraNextShort() = measure(APP, NextVideoFrame, setup = { clearCache(); short() }) {
-        finger.swipe(0.75, 0.25) {
+        finger.swipe(0.85, 0.2) {
             Trace.beginSection(TAP)
             Trace.endSection()
         }
+        waitForPlayback()
+        SystemClock.sleep(2_000)
     }
 
     @Test
@@ -348,7 +350,7 @@ private val FirstVideoFrame = VideoFrame("SELECT MIN(ts) AS ts FROM slice WHERE 
 /** The video before shows frames until the next one gets its decoder. */
 private val NextVideoFrame = VideoFrame(
     "SELECT MIN(ts) AS ts FROM slice WHERE name = '$TAP'",
-    "SELECT MAX(ts) AS ts FROM slice WHERE name LIKE 'createCodec:%'",
+    "SELECT MIN(ts) AS ts FROM slice WHERE name LIKE 'createCodec:%' AND ts > (SELECT MIN(ts) FROM slice WHERE name = '$TAP')",
 )
 
 private class VideoFrame(private val start: String, private val after: String = start) : TraceMetric() {
