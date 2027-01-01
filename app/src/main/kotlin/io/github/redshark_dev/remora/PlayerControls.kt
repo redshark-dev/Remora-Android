@@ -319,8 +319,8 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             ) {
                 if (fullscreen.on) {
                     showComments?.let {
-                        val chat = playback.comments == null
-                        Corner(if (chat) R.drawable.ic_chat_replay else R.drawable.ic_comments, if (chat) R.string.chat_replay else R.string.comments, it)
+                        val chat = playback.chat.takeIf { playback.comments == null }
+                        Corner(chat?.icon ?: R.drawable.ic_comments, chat?.name ?: R.string.comments, it)
                     }
                     Corner(R.drawable.ic_lists, R.string.queue, showQueue)
                 }

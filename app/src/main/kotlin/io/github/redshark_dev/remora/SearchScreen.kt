@@ -485,16 +485,19 @@ fun Rest(feed: Feed<*>, light: Light, missing: Missing, colours: Colours, modifi
     val style = bodyType.copy(colours.secondary)
     Box(modifier, Alignment.Center) {
         when {
-            rest is Feed.Rest.Failed -> {
-                val reason = stringResource(rest.reason)
-                ShowAtTop(remember(rest) { Message(reason) })
-                Retry(style.copy(colours.text), rest.retry)
-            }
+            rest is Feed.Rest.Failed -> Failure(rest, colours)
             rest is Feed.Rest.Loading && feed.request != null -> Late(light, colours, rest.retry)
             rest is Feed.Rest.Loading -> BasicText(stringResource(R.string.loading), Modifier.padding(16.dp), style)
             rest == Feed.Rest.End && none -> Empty(missing.icon, missing.text, colours, Modifier.padding(16.dp))
         }
     }
+}
+
+@Composable
+fun Failure(failed: Feed.Rest.Failed, colours: Colours) {
+    val reason = stringResource(failed.reason)
+    ShowAtTop(remember(failed) { Message(reason) })
+    Retry(bodyType.copy(colours.text), failed.retry)
 }
 
 val nameKeyboard = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done)
