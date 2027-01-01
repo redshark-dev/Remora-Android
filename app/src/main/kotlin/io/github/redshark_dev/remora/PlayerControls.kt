@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -220,7 +221,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
 
     fun quick() = skipped != 0 || controls.quick
     fun tap(side: Int) {
-        val again = side != 0 && side == controls.side && quick()
+        val again = side != 0 && side == controls.side && quick() && playback.canSkip(side)
         controls.side = side
         controls.tappedAt = SystemClock.uptimeMillis()
         controls.quick = false
@@ -236,7 +237,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                 controls.toggled = false
                 val jump = side * settings[doubleTap].seconds
                 skipped = (if (skipped * side > 0) skipped else 0) + jump
-                player.seekTo(skipTo(player.currentPosition, player.duration, jump))
+                player.seekTo(skipTo(player.currentPosition, playback.length, jump))
             }
             else -> {
                 controls.shown = !controls.shown
@@ -433,7 +434,7 @@ suspend fun PointerInputScope.tapsAndHolds(playback: Playback, settings: LiveSet
         }
     },
     onLongPress = {
-        if (playback.player.isPlaying) {
+        if (playback.player.isPlaying && (!playback.live || playback.behind > 0)) {
             onHold()
             playback.held = settings[holding].speed
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -569,7 +570,11 @@ private fun Chevrons(count: Int, back: Boolean, lit: (Int) -> Float) = Spacer(
 @Composable
 fun Modifier.spoken(playback: Playback, position: Long, duration: Long, seek: (Long) -> Unit): Modifier {
     val label = stringResource(R.string.position)
-    val spoken = stringResource(R.string.time, clock(playback.running(position)), clock(playback.running(duration)))
+    val spoken = when {
+        !playback.live -> stringResource(R.string.time, clock(playback.running(position)), clock(playback.running(duration)))
+        duration > position -> stringResource(R.string.behind_live, clock(duration - position))
+        else -> stringResource(R.string.live)
+    }
     return semantics {
         contentDescription = label
         stateDescription = spoken
@@ -621,6 +626,7 @@ private fun BoxScope.Progress(
     val shown = controls.shown
     var position by remember { mutableLongStateOf(player.currentPosition) }
     var duration by remember { mutableLongStateOf(video.seconds * 1000) }
+    var behind by remember { mutableLongStateOf(playback.behind) }
     var dragged by remember { mutableFloatStateOf(0f) }
     var finger by remember { mutableFloatStateOf(0f) }
     var magnified by remember { mutableStateOf(false) }
@@ -628,7 +634,8 @@ private fun BoxScope.Progress(
         fun look() {
             position = player.currentPosition
             // Unknown for a moment when a refused stream is loaded again.
-            if (player.duration > 0) duration = player.duration
+            playback.length.let { if (it > 0) duration = it }
+            behind = playback.behind
         }
         snapshotFlow { mini.small }.collectLatest { small ->
             if (small) return@collectLatest
@@ -641,6 +648,7 @@ private fun BoxScope.Progress(
     }
     // TalkBack speaks every change, so this one does not follow the playback.
     var announced by remember(shown, playing) { mutableLongStateOf(player.currentPosition) }
+    val length = if (playback.live) remember(announced, playing, shown) { playback.length } else duration
     fun seek(to: Long) {
         player.seekTo(to)
         position = to
@@ -669,7 +677,7 @@ private fun BoxScope.Progress(
             Arrangement.spacedBy(12.dp),
             Alignment.Bottom,
         ) {
-            BasicText(stringResource(R.string.time, time.first, time.second), style = timeStyle)
+            if (playback.live) LiveTime({ behind }, shown, playback::goLive) else BasicText(stringResource(R.string.time, time.first, time.second), style = timeStyle)
             if (chapter != null) {
                 Row(Modifier.weight(1f, fill = false), Arrangement.spacedBy(4.dp)) {
                     BasicText(chapter.title, Modifier.weight(1f, fill = false), timeStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
@@ -677,7 +685,10 @@ private fun BoxScope.Progress(
                 }
             }
         }
-        if (shown) Preview(video.storyboard, chapters, playback::running, controls, if (fullscreen) 42.dp else 16.dp, { preview }, { dragged }, { x(dragged, it) }, { duration }, { lens })
+        if (!playback.seekable) return@Box
+        val live = stringResource(R.string.live)
+        val name = { at: Long -> if (!playback.live) clock(playback.running(at)) else if (at < duration) lag(duration - at) else live }
+        if (shown) Preview(video.storyboard, chapters, name, controls, if (fullscreen) 42.dp else 16.dp, { preview }, { dragged }, { x(dragged, it) }, { duration }, { lens })
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -685,7 +696,7 @@ private fun BoxScope.Progress(
                 .fillMaxWidth()
                 .height(if (fullscreen) 48.dp else 36.dp)
                 .then(
-                    if (!shown) Modifier else Modifier.spoken(playback, announced, duration, ::seek).pointerInput(player) {
+                    if (!shown) Modifier else Modifier.spoken(playback, announced, length, ::seek).pointerInput(player) {
                         seeks(player, { duration > 0 }, {
                             dragged = (if (magnified) dragged + (it.x - finger) / size.width / MAGNIFIED else it.x / size.width).coerceIn(0f, 1f)
                             finger = it.x
@@ -747,12 +758,29 @@ private fun BoxScope.Progress(
     }
 }
 
+/** Stands where the time is otherwise. */
+@Composable
+private fun LiveTime(behind: () -> Long, shown: Boolean, goLive: () -> Unit) {
+    val late by remember { derivedStateOf { behind().let { if (it > 0) lag(it) else null } } }
+    val label = stringResource(R.string.go_to_live)
+    val back = if (shown && late != null) Modifier.clickable(role = Role.Button, onClick = goLive).semantics { contentDescription = label } else Modifier
+    Box(back.widthIn(min = 48.dp).fillMaxHeight(), Alignment.BottomStart) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            LiveDot { if (late == null) Color.White else Color.White.copy(alpha = 0.5f) }
+            BasicText(late ?: stringResource(R.string.live), style = timeStyle)
+        }
+    }
+}
+
+@Composable
+fun LiveDot(colour: () -> Color) = Spacer(Modifier.size(8.dp).drawBehind { drawCircle(colour()) })
+
 /** Everything that follows the finger is read while drawing, so a drag never recomposes. */
 @Composable
 private fun BoxScope.Preview(
     storyboard: Storyboard?,
     chapters: List<Chapter>,
-    running: (Long) -> Long,
+    name: (Long) -> String,
     controls: Controls,
     above: Dp,
     visible: () -> Float,
@@ -827,6 +855,6 @@ private fun BoxScope.Preview(
             },
         )
         if (chapters.isNotEmpty()) Note { chapters.getOrNull(chapters.at(position()))?.title.orEmpty() }
-        Note { clock(running(position())) }
+        Note { name(position()) }
     }
 }

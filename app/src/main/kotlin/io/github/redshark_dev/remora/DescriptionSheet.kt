@@ -139,8 +139,8 @@ private fun Numbers(playback: Playback, light: Light) = Row(Modifier.fillMaxWidt
     val waits = playback.asking != null
     Number(about?.likes, waits, R.string.likes, light)
     Number(playback.dislikes?.ifEmpty { null }, playback.dislikes == null, R.string.dislikes, light)
-    Number(about?.views?.substringBefore(' '), waits, R.string.views, light)
-    Number(about?.age, waits, R.string.age, light)
+    Number(about?.views?.substringBefore(' '), waits, if (playback.live) R.string.watching else R.string.views, light)
+    Number(about?.age, waits, if (playback.live) R.string.live else R.string.age, light)
 }
 
 @Composable
@@ -167,7 +167,7 @@ fun Share(playback: Playback, modifier: Modifier) {
     Box(
         Modifier.clickable(role = Role.Button) {
             scope.launch { hop.hop() }
-            playback.id?.let { shared.value = Shared((playback.short?.title ?: playback.video?.title).orEmpty(), linkOf(it), playing = true) }
+            playback.id?.let { shared.value = Shared((playback.short?.title ?: playback.video?.title).orEmpty(), linkOf(it), playing = playback.video?.stream == null) }
         }.semantics { contentDescription = label }.then(modifier),
         Alignment.Center,
     ) {

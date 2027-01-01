@@ -33,6 +33,11 @@
     <string name="popular">Popular</string>
     <string name="oldest">Oldest</string>
     <string name="live">Live</string>
+    <string name="go_to_live">Go to live</string>
+    <string name="behind_live">%s behind live</string>
+    <string name="live_for">for %s</string>
+    <string name="live_since">since %s</string>
+    <string name="watching">Watching</string>
     <string name="description">Description</string>
     <string name="pull_to_zoom">Pull up to zoom</string>
     <string name="zoomed">%1$d× zoom</string>

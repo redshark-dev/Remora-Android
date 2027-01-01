@@ -4,6 +4,7 @@ import android.graphics.Paint
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -202,7 +203,14 @@ fun MiniDetails(playback: Playback, running: Boolean, colours: Colours, fill: ()
             val title = textType.copy(colours.text, fontWeight = FontWeight.SemiBold)
             val video = playback.queue.current
             BasicText(following?.video?.title ?: video?.title.orEmpty(), style = title, overflow = TextOverflow.Ellipsis, maxLines = 1)
-            BasicText(if (following != null) stringResource(R.string.next) else video?.channel.orEmpty(), style = timeType.copy(colours.secondary, fontWeight = FontWeight.Normal), overflow = TextOverflow.Ellipsis, maxLines = 1)
+            val style = timeType.copy(colours.secondary, fontWeight = FontWeight.Normal)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (playback.live && following == null) {
+                    LiveDot { colours.secondary }
+                    BasicText(stringResource(R.string.live), style = style)
+                }
+                BasicText(if (following != null) stringResource(R.string.next) else video?.channel.orEmpty(), style = style, overflow = TextOverflow.Ellipsis, maxLines = 1)
+            }
         }
         val (icon, label, press) = when {
             playback.stopped -> Triple(R.drawable.ic_retry_small, R.string.try_again, playback::retry)

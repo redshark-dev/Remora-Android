@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora
 
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.media3.common.C
 import androidx.media3.common.ParserException
 import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.upstream.Loader.UnexpectedLoaderException
@@ -63,6 +64,14 @@ class PlayerTest {
             Triple(0.9f, -900f, false),
         )
         for ((pull, velocity, flipped) in cases) assertEquals(flipped, flips(pull, velocity), "$pull at $velocity")
+    }
+
+    @Test
+    fun `a stream is behind once it is further back than it starts`() {
+        assertEquals(0, behind(C.TIME_UNSET, 15_000))
+        assertEquals(0, behind(14_000, 15_000))
+        assertEquals(0, behind(20_000, 15_000))
+        assertEquals(134_000, behind(149_000, 15_000))
     }
 
     @Test
