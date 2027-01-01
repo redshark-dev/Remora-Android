@@ -32,6 +32,7 @@ private const val FLOW = "io.github.aedev.flow"
 private const val VIDEO = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
 private const val SHORT = "https://www.youtube.com/shorts/CBpxsRd5u3Y"
 private const val TAP = "tap video"
+private const val QUICK = 830L
 
 @RunWith(AndroidJUnit4::class)
 class Comparison {
@@ -207,12 +208,18 @@ class Comparison {
     /** From letting go to the first frame of the next Short. The way is long enough to turn without any speed. */
     @Test
     fun remoraNextShort() = measure(APP, NextVideoFrame, setup = { clearCache(); short() }) {
-        finger.swipe(0.85, 0.2) {
-            Trace.beginSection(TAP)
-            Trace.endSection()
-        }
+        finger.swipe(0.85, 0.2, onLift = ::mark)
         waitForPlayback()
         SystemClock.sleep(2_000)
+    }
+
+    /** From letting go to the next moving picture, for 5 Shorts on and 5 back, 1 each second. */
+    @Test
+    fun remoraQuickShorts() = measure(APP, NextVideoFrame, setup = { clearCache(); short() }) {
+        repeat(5) { finger.swipe(0.75, 0.35, rest = QUICK, onLift = ::mark) }
+        repeat(5) { finger.swipe(0.35, 0.75, rest = QUICK, onLift = ::mark) }
+        waitForPlayback()
+        SystemClock.sleep(3_000)
     }
 
     @Test
@@ -249,10 +256,7 @@ class Comparison {
         },
     ) {
         val video = result().visibleCenter
-        finger.tap(video.x.toDouble() / device.displayWidth, video.y.toDouble() / device.displayHeight) {
-            Trace.beginSection(TAP)
-            Trace.endSection()
-        }
+        finger.tap(video.x.toDouble() / device.displayWidth, video.y.toDouble() / device.displayHeight, ::mark)
         waitForPlayback()
     }
 
@@ -286,6 +290,11 @@ class Comparison {
         },
         measureBlock = block,
     )
+}
+
+private fun mark() {
+    Trace.beginSection(TAP)
+    Trace.endSection()
 }
 
 private fun MacrobenchmarkScope.clearCache() {
@@ -345,26 +354,29 @@ private fun MacrobenchmarkScope.swipe(from: Double, to: Double, steps: Int) {
     SystemClock.sleep(1_500)
 }
 
-private val FirstVideoFrame = VideoFrame("SELECT MIN(ts) AS ts FROM slice WHERE name IN ('$TAP', 'MetricsLogger:launchObserverNotifyIntentStarted')")
+private const val PICTURES = """
+    SELECT ts FROM counter
+    JOIN process_counter_track track ON track.id = counter.track_id
+    JOIN process USING (upid)
+    WHERE value > 0 AND (track.name LIKE 'SurfaceView[%' OR track.name LIKE 'SurfaceTexture-%') AND process.name ="""
 
-/** The video before shows frames until the next one gets its decoder. */
-private val NextVideoFrame = VideoFrame(
-    "SELECT MIN(ts) AS ts FROM slice WHERE name = '$TAP'",
-    "SELECT MIN(ts) AS ts FROM slice WHERE name LIKE 'createCodec:%' AND ts > (SELECT MIN(ts) FROM slice WHERE name = '$TAP')",
-)
+private object FirstVideoFrame : TraceMetric() {
+    override fun getMeasurements(captureInfo: CaptureInfo, traceSession: TraceProcessor.Session) = traceSession.query(
+        """
+        WITH picture AS ($PICTURES '${captureInfo.targetPackageName}'),
+        start AS (SELECT MIN(ts) AS ts FROM slice WHERE name IN ('$TAP', 'MetricsLogger:launchObserverNotifyIntentStarted'))
+        SELECT (MIN(picture.ts) - start.ts) / 1e6 AS ms FROM start JOIN picture ON picture.ts > start.ts HAVING ms IS NOT NULL
+        """,
+    ).map { Measurement("firstVideoFrameMs", it.double("ms")) }.toList().ifEmpty { error("No video frame in the trace") }
+}
 
-private class VideoFrame(private val start: String, private val after: String = start) : TraceMetric() {
-    override fun getMeasurements(captureInfo: CaptureInfo, traceSession: TraceProcessor.Session) =
-        traceSession.query(
-            """
-            SELECT (MIN(counter.ts) - start.ts) / 1e6 AS ms
-            FROM ($start) start, ($after) after
-            JOIN counter ON counter.ts > after.ts AND counter.value > 0
-            JOIN process_counter_track track ON track.id = counter.track_id
-            JOIN process USING (upid)
-            WHERE process.name = '${captureInfo.targetPackageName}'
-              AND (track.name LIKE 'SurfaceView[%' OR track.name LIKE 'SurfaceTexture-%')
-            HAVING ms IS NOT NULL
-            """,
-        ).map { Measurement("firstVideoFrameMs", it.double("ms")) }.toList().ifEmpty { error("No video frame in the trace") }
+/** One for each swipe. The video before shows frames until the next one gets its decoder. */
+private object NextVideoFrame : TraceMetric() {
+    override fun getMeasurements(captureInfo: CaptureInfo, traceSession: TraceProcessor.Session) = traceSession.query(
+        """
+        WITH picture AS ($PICTURES '${captureInfo.targetPackageName}'),
+        turn AS (SELECT ts, (SELECT MIN(ts) FROM slice WHERE name LIKE 'createCodec:%' AND ts > tap.ts) AS decoder FROM slice tap WHERE name = '$TAP')
+        SELECT ((SELECT MIN(ts) FROM picture WHERE ts > decoder) - ts) / 1e6 AS ms FROM turn ORDER BY ts
+        """,
+    ).mapIndexed { index, row -> Measurement("nextVideoFrame%02dMs".format(index + 1), checkNotNull(row.nullableDouble("ms")) { "No video frame after swipe ${index + 1}" }) }.toList()
 }

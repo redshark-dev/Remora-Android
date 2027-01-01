@@ -32,8 +32,8 @@ class Finger : AutoCloseable {
         send(touch(3, 0x39, -1, 1, 330, 0))
     }
 
-    /** Rests for 48 ms before it moves, then takes 8 ms for each of the [steps]. */
-    fun swipe(from: Double, to: Double, steps: Int = 15, onLift: (() -> Unit)? = null) {
+    /** Rests for 48 ms before it moves, then takes 8 ms for each of the [steps]. Returns [rest] ms after the finger has left the screen. */
+    fun swipe(from: Double, to: Double, steps: Int = 15, rest: Long = 1_700, onLift: (() -> Unit)? = null) {
         send(touch(3, 0x39, 1, 1, 330, 1, 3, 0x35, FULL * 3 / 4, 3, 0x36, (FULL * from).toInt()) + delay(48))
         send((1..steps).joinToString("") { delay(8) + touch(3, 0x36, (FULL * (from + (to - from) * it / steps)).toInt()) })
         if (onLift != null) {
@@ -41,7 +41,7 @@ class Finger : AutoCloseable {
             onLift()
         }
         send(touch(3, 0x39, -1, 1, 330, 0))
-        SystemClock.sleep(1_700)
+        SystemClock.sleep(rest)
     }
 
     private fun touch(vararg events: Int) = """{"id":1,"command":"inject","events":${events.toList() + listOf(0, 0, 0)}}"""
