@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -102,6 +103,8 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     val player = playback.player
     val stage = shown(playback)
     val playing = playback.playing
+    val stopped = playback.stopped
+    val running = stage.wanted && stage.state != Player.STATE_ENDED
     val ratio = stage.ratio ?: (9f / 16)
     val density = LocalDensity.current
     val window = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
@@ -109,7 +112,7 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     // Without room for the title next to the video, it lies on it.
     val beside = !inPictureInPicture && window.width > window.height && whole.left > with(density) { 120.dp.toPx() }
     val video = if (beside || inPictureInPicture) whole else fill(window, ratio)
-    SmallWindow(playing, ratio, remember(video) { video.toAndroidRectF().toRect() })
+    SmallWindow(running && !stopped, ratio, remember(video) { video.toAndroidRectF().toRect() })
 
     val scope = rememberCoroutineScope()
     val sheet = remember(playback.id) { Sheet(scope) }
@@ -153,7 +156,7 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
             layout(constraints.maxWidth, constraints.maxHeight) { placed.place((video.left - pushed()).roundToInt(), (video.top + turn.offset).roundToInt()) }
         },
         onRelease = player::clearVideoSurfaceView,
-    ) { it.keepScreenOn = playing }
+    ) { it.keepScreenOn = running && !stopped }
     Pictures(playback, turn, window.height, { !playback.framed || playback.soundOnly }) { room, ratio -> (if (beside || inPictureInPicture) fit(room, ratio) else fill(room, ratio)).size }
     if (inPictureInPicture) return@BoxWithConstraints
 
@@ -161,8 +164,6 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     val rest by animateFloatAsState(if (scrubbing) 0f else 1f, blink)
     val settings = LocalSettings.current
     val haptics = LocalHapticFeedback.current
-    val running = stage.wanted && stage.state != Player.STATE_ENDED
-    val stopped = playback.stopped
     val tap = { if (playback.stopped) playback.retry() else playback.toggle() }
     val action = stringResource(if (running) R.string.pause else R.string.play)
     val asked = lists.asked
@@ -171,9 +172,11 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     val top = with(density) { safe.getTop(this).toDp() }
     val before = playback.before?.let { stringResource(R.string.previous_video) }
     val after = playback.after?.let { stringResource(R.string.next_video) }
+    val shown = remember(playback.id) { Animatable(0f) }
+    LaunchedEffect(shown) { shown.animateTo(1f, blink) }
     Box(
         Modifier.draggable(turn.drag, Orientation.Vertical, calm, onDragStopped = { turn.release(it) }).fillMaxSize().graphicsLayer {
-            alpha = (1 - abs(turn.offset) / (size.height / 10)).coerceAtLeast(0f)
+            alpha = (1 - abs(turn.offset) / (size.height / 10)).coerceIn(0f, shown.value)
             compositingStrategy = CompositingStrategy.ModulateAlpha
         },
     ) {

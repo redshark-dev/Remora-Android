@@ -1,6 +1,7 @@
 package io.github.redshark_dev.remora
 
 import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -42,19 +43,21 @@ class Turn(private val playback: Playback, private val height: Float, private va
         val towards = if (up) -velocity else velocity
         val turns = flips(abs(offset) / height, towards / density)
         val goes = turns && leads(if (up) -1f else 1f)
-        val turn = { if (up) playback.next() else playback.previous() }
         // Without a neighbour it says why, if loading failed.
-        if (turns && !goes) turn()
+        if (turns && !goes) turn(up)
         val way = if (!goes) 0f else if (up) -height else height
-        var turned = false
-        AnimationState(offset, velocity).animateTo(way, spring(stiffness = 500f, visibilityThreshold = 0.5f)) {
-            if (goes && !turned && abs(value) >= 0.9f * height) {
-                turned = true
-                turn()
+        try {
+            AnimationState(offset, velocity).animateTo(way, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium, 4f)) { offset = value }
+        } finally {
+            // The next Short takes a few frames to set up, so that waits for the end of the way or for the next finger.
+            if (goes && abs(offset) > height / 2 && leads(way)) {
+                turn(up)
+                offset -= way
             }
-            offset = if (turned) value - way else value
         }
     }
+
+    private fun turn(up: Boolean) = if (up) playback.next() else playback.previous()
 }
 
 /** The open Short lies under its picture until the first frame is there. */
