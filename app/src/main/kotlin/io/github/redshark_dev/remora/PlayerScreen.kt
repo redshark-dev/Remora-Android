@@ -129,7 +129,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     var loaded by remember(playback.id) { mutableStateOf(emptyList<LongRange>()) }
     LaunchedEffect(playback.id, playback.mini) {
         while (true) {
-            if (player.bufferedPosition > player.currentPosition) loaded = loaded.with(player.currentPosition..player.bufferedPosition)
+            if (player.bufferedPosition > player.currentPosition) loaded = (if (playback.live) emptyList() else loaded).with(player.currentPosition..player.bufferedPosition)
             delay(if (playback.mini) 5_000 else 250)
         }
     }
@@ -449,7 +449,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     val progress = {
                         val height = 2.dp.toPx()
                         seconds
-                        val played = if (player.duration > 0) player.currentPosition.toFloat() / player.duration else 0f
+                        val length = playback.length
+                        val played = if (length > 0 && playback.seekable) player.currentPosition.toFloat() / length else 0f
                         if (coming == null) drawRect(Color.White, Offset(at.left, at.bottom - height), Size(at.width * played, height), alpha = line)
                     }
                     if (mini.large) {

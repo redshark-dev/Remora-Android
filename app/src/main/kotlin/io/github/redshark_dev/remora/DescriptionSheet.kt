@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -139,15 +140,15 @@ private fun Numbers(playback: Playback, light: Light) = Row(Modifier.fillMaxWidt
     val waits = playback.asking != null
     Number(about?.likes, waits, R.string.likes, light)
     Number(playback.dislikes?.ifEmpty { null }, playback.dislikes == null, R.string.dislikes, light)
-    Number(about?.views?.substringBefore(' '), waits, R.string.views, light)
-    Number(about?.age, waits, R.string.age, light)
+    Number(about?.views?.substringBefore(' '), waits, if (playback.live) R.string.watching else R.string.views, light)
+    Number(about?.age, waits, if (playback.live) R.string.live else R.string.age, light)
 }
 
 @Composable
 private fun RowScope.Number(number: String?, waits: Boolean, unit: Int, light: Light) =
     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
         Part(!waits, waits, { Bar(light, buttonType, onSheet, Modifier.width(36.dp)) }, Alignment.TopCenter) {
-            BasicText(number ?: "–", style = buttonStyle, maxLines = 1)
+            BasicText(number ?: "–", Modifier.wrapContentWidth(unbounded = true), buttonStyle, maxLines = 1)
         }
         BasicText(stringResource(unit), style = metaType.copy(dark.secondary), maxLines = 1)
     }
@@ -167,7 +168,7 @@ fun Share(playback: Playback, modifier: Modifier) {
     Box(
         Modifier.clickable(role = Role.Button) {
             scope.launch { hop.hop() }
-            playback.id?.let { shared.value = Shared((playback.short?.title ?: playback.video?.title).orEmpty(), linkOf(it), playing = true) }
+            playback.id?.let { shared.value = Shared((playback.short?.title ?: playback.video?.title).orEmpty(), linkOf(it), playing = playback.video?.stream == null) }
         }.semantics { contentDescription = label }.then(modifier),
         Alignment.Center,
     ) {

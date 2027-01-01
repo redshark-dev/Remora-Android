@@ -38,6 +38,9 @@ class NotStarted(val video: Video, val start: Long?, reason: String) : Unplayabl
 /** Reached, but without the answer asked for. */
 class Refused(reason: String, val code: Int) : IOException(reason)
 
+/** What still runs or has just ended. Its places are not those of the video YouTube makes of it. */
+class Stream(val live: Boolean, val seekable: Boolean)
+
 class Video internal constructor(
     val title: String,
     val author: String,
@@ -58,6 +61,8 @@ class Video internal constructor(
     internal val formats: List<Format>,
     private val youtube: YouTube,
     internal val id: String,
+    /** Null once YouTube has files of it. */
+    val stream: Stream? = null,
 ) {
     private val streams = formats.map { it.url!! }
     private val fastest = AtomicReference<String>()

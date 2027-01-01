@@ -60,6 +60,7 @@ import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParser
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParserFactory
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylistTracker
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.source.ForwardingTimeline
 import androidx.media3.exoplayer.source.MediaSource
@@ -84,6 +85,7 @@ import io.github.redshark_dev.remora.youtube.streamOf
 import io.github.redshark_dev.remora.youtube.withoutHdrAndDubs
 import java.io.File
 import java.io.IOException
+import java.io.SequenceInputStream
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -137,7 +139,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     /** Times past the end belong to something else. */
     val chapters by derivedStateOf {
-        val seconds = video?.seconds ?: 0
+        val seconds = video?.takeIf { it.stream == null }?.seconds ?: 0
         about?.chapters.orEmpty().takeIf { it.lastOrNull()?.let { last -> last.second < seconds } == true }.orEmpty()
     }
 
@@ -154,7 +156,7 @@ class Playback(private val app: Remora) : Player.Listener {
     private var staying by mutableStateOf<Segment?>(null)
 
     /** Of the kinds that are not off. */
-    val parts by derivedStateOf { if (app.settings[Switch.SponsorBlock]) known.filter { app.settings[it.kind.choice] != Skipping.Off } else emptyList() }
+    val parts by derivedStateOf { if (app.settings[Switch.SponsorBlock] && video?.stream == null) known.filter { app.settings[it.kind.choice] != Skipping.Off } else emptyList() }
     private val unwanted by derivedStateOf { parts.filter { app.settings[it.kind.choice] == Skipping.Skip }.joined() - kept }
     private val passed by derivedStateOf { unwanted.filter { it != staying } }
     private val offered by derivedStateOf { parts.filter { app.settings[it.kind.choice] == Skipping.Button }.joined() }
@@ -222,6 +224,10 @@ class Playback(private val app: Remora) : Player.Listener {
         private set
 
     var playing by mutableStateOf(false)
+        private set
+
+    /** Until the stream ends, even if that is while it plays. */
+    var live by mutableStateOf(false)
         private set
 
     private var chosen by mutableStateOf<Float?>(null)
@@ -359,7 +365,7 @@ class Playback(private val app: Remora) : Player.Listener {
     private var visiting: Job? = null
     private var skipped = false
 
-    /** Whether the parts of this video in the cache were already dropped for an error. */
+    /** Whether this video was already loaded anew for an error. */
     private var mended = false
 
     /** Whether the queue brought the video, so that it goes on if this one has yet to start. */
@@ -383,6 +389,14 @@ class Playback(private val app: Remora) : Player.Listener {
     init {
         player.addListener(this)
         scope.launch { snapshotFlow { held ?: speed }.collect(player::setPlaybackSpeed) }
+        scope.launch {
+            snapshotFlow { if (live && playing) held ?: speed else 1f }.collectLatest { faster ->
+                if (faster <= 1) return@collectLatest
+                while (behind > 0) delay(CATCH_UP_MS)
+                held = null
+                speed = 1f
+            }
+        }
         player.addAnalyticsListener(object : AnalyticsListener {
             override fun onVideoInputFormatChanged(time: AnalyticsListener.EventTime, format: Format, reuse: DecoderReuseEvaluation?) {
                 shown = format
@@ -691,6 +705,7 @@ class Playback(private val app: Remora) : Player.Listener {
         place = null
         linked = null
         standing = false
+        live = false
         chosen = null
         quality = null
         rested = null
@@ -813,7 +828,7 @@ class Playback(private val app: Remora) : Player.Listener {
         scope.launch { loadSubscription(id) }
     }
 
-    private fun load(damaged: List<String> = emptyList()) {
+    private fun load(damaged: List<String> = emptyList(), over: Boolean = false) {
         val id = id ?: return
         error = null
         standing = false
@@ -826,13 +841,18 @@ class Playback(private val app: Remora) : Player.Listener {
                     cache.keys.filter { key -> damaged.any(key::startsWith) }.forEach(cache::removeResource)
                 }
                 val start = async { place?.let { Start(it) } ?: startOf(id) }
-                val (loaded, source) = streams(id)
+                val (loaded, source) = streams(id, over)
                 settle(loaded)
                 // Read only now: the finger may have moved on since the error.
-                val position = linked?.takeIf { it < loaded.seconds * 1_000 } ?: if (player.mediaItemCount == 0) (if (short != null) Start(0) else start.await()).also {
-                    other = it.other
-                    left = it.place
-                }.place else player.currentPosition
+                val position = linked?.takeIf { loaded.stream == null && it < loaded.seconds * 1_000 } ?: when {
+                    loaded.stream?.live == true && player.duration == C.TIME_UNSET -> C.TIME_UNSET
+                    // Negative once a stream no longer offers what was paused.
+                    player.mediaItemCount > 0 -> player.currentPosition.coerceAtLeast(0)
+                    else -> (if (short != null) Start(0) else start.await()).also {
+                        other = it.other
+                        left = it.place
+                    }.place
+                }
                 linked = null
                 upcoming = null
                 player.setMediaSource(if (position == left) FromKeyFrame(source, position) else source, position)
@@ -870,7 +890,7 @@ class Playback(private val app: Remora) : Player.Listener {
         start(app.storage.history().left(listOf(id)).first().firstOrNull(), settings.on(Switch.GoOn), settings.on(Switch.OfferOther))
     }
 
-    private suspend fun streams(id: String): Pair<Video, MediaSource> {
+    private suspend fun streams(id: String, over: Boolean = false): Pair<Video, MediaSource> {
         val copies = app.downloads.copies
         val (loaded, manifest, copy) = withContext(Dispatchers.IO) {
             val copy = copies.whole(id)
@@ -885,7 +905,7 @@ class Playback(private val app: Remora) : Player.Listener {
             .build()
         val item = MediaItem.Builder().setMediaId(id).setMediaMetadata(metadata).setUri(loaded.hls.takeIf { loaded.overHls }).build()
         return loaded to when {
-            manifest == null -> HlsMediaSource.Factory(streams).setPlaylistParserFactory(Playlists(id)).createMediaSource(item)
+            manifest == null -> HlsMediaSource.Factory(streams).setPlaylistParserFactory(Playlists(id, over)).createMediaSource(item)
             copy == null -> source(id, loaded).createMediaSource(manifest, item)
             else -> DashMediaSource.Factory(FileDataSource.Factory()).createMediaSource(manifest, item)
         }
@@ -893,6 +913,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private fun show(id: String, loaded: Video) {
         video = loaded
+        live = loaded.stream?.live == true
         val told = current?.run { copy(title = loaded.title, channel = loaded.author, seconds = loaded.seconds, thumbnail = loaded.thumbnail, short = short || loaded.short, channelId = loaded.channel) }
         if (short != null) short = told else change(queue.copy(current = told))
         if (loaded.short) scope.launch(storage) { app.storage.shorts().learn(id) }
@@ -946,6 +967,8 @@ class Playback(private val app: Remora) : Player.Listener {
             delay(left.toLong())
             try {
                 val (loaded, source) = streams(next.video)
+                // By its turn it would already be behind.
+                if (loaded.stream?.live == true) return@launch
                 // Another round of the video that still plays starts over.
                 val start = if (next.video == id) Start(0) else startOf(next.video)
                 val placed = StartingAt(source, start.place)
@@ -974,6 +997,10 @@ class Playback(private val app: Remora) : Player.Listener {
         other = arrived.other
         if (player.isPlaying) begin()
         loadAbout()
+    }
+
+    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+        if (!timeline.isEmpty && !player.isCurrentMediaItemDynamic) live = false
     }
 
     override fun onPlaybackStateChanged(state: Int) {
@@ -1035,7 +1062,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     override fun onPositionDiscontinuity(before: Player.PositionInfo, after: Player.PositionInfo, reason: Int) {
         if (from != null || before.mediaItemIndex != after.mediaItemIndex) record(before.positionMs)
-        if (from != null) from = after.positionMs
+        if (from != null) from = steady(after.positionMs)
         if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) left = 0
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
             if (!player.isScrubbingModeEnabled) staying = unwanted.around(after.positionMs, end)
@@ -1112,12 +1139,12 @@ class Playback(private val app: Remora) : Player.Listener {
     private fun begin() {
         val video = video ?: return
         val current = current ?: return
-        from = player.currentPosition
+        from = steady(player.currentPosition)
         check(video)
         other?.let { offer = Offer(it, SystemClock.uptimeMillis()) }
         other = null
         if (opening?.key == current.key) return
-        val new = Opening(UUID.randomUUID().toString(), current.video, video.title, video.channel, video.author, video.seconds, video.thumbnail, published(), now(), maxOf(player.currentPosition, left), short = video.short)
+        val new = Opening(UUID.randomUUID().toString(), current.video, video.title, video.channel, video.author, video.seconds, video.thumbnail, published(), now(), reached(player.currentPosition), short = video.short)
         opening = Recorded(current.key, new.id)
         write {
             history().add(new)
@@ -1138,13 +1165,18 @@ class Playback(private val app: Remora) : Player.Listener {
         }
     }
 
+    /** The places of a stream mean nothing later, and at live they stand still while it plays. */
+    private fun reached(place: Long) = if (video?.stream == null) maxOf(place, left) else 0
+    private fun steady(place: Long) = if (video?.stream == null) place else SystemClock.elapsedRealtime()
+
     private fun record(place: Long = player.currentPosition) {
         val opening = opening?.takeIf { it.key == current?.key } ?: return
         val length = video?.seconds ?: return
-        val more = from?.let { (place - it).coerceAtLeast(0) } ?: 0
+        val now = steady(place)
+        val more = from?.let { (now - it).coerceAtLeast(0) } ?: 0
         val published = published()
-        val reached = maxOf(place, left)
-        if (from != null) from = place
+        val reached = reached(place)
+        if (from != null) from = now
         write {
             val before = history().opening(opening.id) ?: return@write
             history().reach(opening.id, reached, more, watched(reached, length), published)
@@ -1311,6 +1343,7 @@ class Playback(private val app: Remora) : Player.Listener {
             while (true) {
                 delay(RECORD_MS)
                 record()
+                if (live) mended = false
             }
         }
         // Not earlier: creating the session delays the first picture.
@@ -1340,8 +1373,14 @@ class Playback(private val app: Remora) : Player.Listener {
                 offline = true
                 this.error = Message(app.getString(R.string.no_connection))
             }
-            youtube.refusing && video?.hls != null && causes.any { it is Refused } -> load()
-            isDamaged(error) && !mended -> {
+            error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> {
+                player.seekTo(0)
+                player.prepare()
+            }
+            !live && youtube.refusing && video?.hls != null && causes.any { it is Refused } -> load()
+            (mended || !live) && causes.any { it is HlsPlaylistTracker.PlaylistStuckException } -> load(over = true)
+            // The addresses of a stream hold for 6 h.
+            (live || isDamaged(error)) && !mended -> {
                 mended = true
                 // The player also reads ahead in the next video and does not tell which of them failed.
                 load(damaged = listOfNotNull(id, upcoming?.id))
@@ -1358,14 +1397,17 @@ class Playback(private val app: Remora) : Player.Listener {
             if (info.exception is Refused) C.TIME_UNSET else super.getRetryDelayMsFor(info)
     }
 
-    /** Names the pictures by their [video], so that a chosen quality finds them. */
-    private class Playlists(private val video: String) : HlsPlaylistParserFactory {
+    /** Names the pictures by their [video], so that a chosen quality finds them. YouTube marks the end of a stream that is [over] too late. */
+    private class Playlists(private val video: String, private val over: Boolean) : HlsPlaylistParserFactory {
         override fun createPlaylistParser() = ParsingLoadable.Parser<HlsPlaylist> { uri, input ->
             val playlist = HlsPlaylistParser().parse(uri, withoutHdrAndDubs(input.readBytes().decodeToString()).byteInputStream())
             if (playlist is HlsMultivariantPlaylist) named(playlist) else playlist
         }
 
-        override fun createPlaylistParser(playlist: HlsMultivariantPlaylist, previous: HlsMediaPlaylist?) = HlsPlaylistParser(playlist, previous)
+        override fun createPlaylistParser(playlist: HlsMultivariantPlaylist, previous: HlsMediaPlaylist?): ParsingLoadable.Parser<HlsPlaylist> {
+            val parser = HlsPlaylistParser(playlist, previous)
+            return if (over) ParsingLoadable.Parser { uri, input -> parser.parse(uri, SequenceInputStream(input, "\n#EXT-X-ENDLIST\n".byteInputStream())) } else parser
+        }
 
         private fun named(playlist: HlsMultivariantPlaylist) = playlist.run {
             HlsMultivariantPlaylist(
@@ -1382,6 +1424,7 @@ class Playback(private val app: Remora) : Player.Listener {
         const val BACK_BUFFER_MS = 30_000
         const val LEAST_BUFFER_MS = 15_000
         const val REST_MS = 300L
+        const val CATCH_UP_MS = 500L
         const val PREPARE_MS = 20_000
         const val FOLLOW_MS = 5_000
         const val RECORD_MS = 10_000L
