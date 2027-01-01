@@ -120,7 +120,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     val ratio = stage.ratio ?: (16f / 9)
     // Unknown until the next video has loaded, so the picture keeps its shape until then.
     val slot = remember { Animatable(ratio.coerceAtLeast(1f)) }
-    LaunchedEffect(size, playback.unloaded) { if (playback.unloaded || size != VideoSize.UNKNOWN) slot.animateTo(ratio.coerceAtLeast(1f), spring(stiffness = 400f)) }
+    val empty = playback.standing || playback.stopped
+    LaunchedEffect(size, empty) { if (empty || size != VideoSize.UNKNOWN) slot.animateTo(ratio.coerceAtLeast(1f), spring(stiffness = 400f)) }
     var bounds by remember { mutableStateOf(WindowRect()) }
     val activity = LocalActivity.current!!
     SmallWindow(playing, ratio, bounds)
@@ -637,8 +638,9 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
 }
 
 /** What the player shows of a video. */
-class Shown(player: Player) {
-    var size by mutableStateOf(player.videoSize)
+class Shown(player: Player, framed: Boolean) {
+    // Until then the player may still have the size of the video before.
+    var size by mutableStateOf(if (framed) player.videoSize else VideoSize.UNKNOWN)
     var state by mutableIntStateOf(player.playbackState)
     var wanted by mutableStateOf(player.playWhenReady)
     val ratio get() = size.run { if (this == VideoSize.UNKNOWN) null else width * pixelWidthHeightRatio / height }
@@ -647,9 +649,7 @@ class Shown(player: Player) {
 @Composable
 fun shown(playback: Playback): Shown {
     val player = playback.player
-    val stage = remember(playback.id) { Shown(player) }
-    // The player still has the size of the video before.
-    LaunchedEffect(stage, playback.unloaded) { if (playback.unloaded) stage.size = VideoSize.UNKNOWN }
+    val stage = remember(playback.id) { Shown(player, playback.framed) }
     DisposableEffect(stage) {
         val listener = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
