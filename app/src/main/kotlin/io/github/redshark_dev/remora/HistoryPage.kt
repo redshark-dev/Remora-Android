@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.redshark_dev.remora.youtube.Batch
 import io.github.redshark_dev.remora.youtube.SearchResult
 import java.time.Instant
 import java.time.LocalDate
@@ -38,9 +39,11 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 private const val PAGE = 50
 
@@ -78,6 +81,19 @@ class OpenHistory(private val history: History, private val shorts: Shorts) : Vi
         if (removed.isEmpty()) return@collect
         val ids = now.rows.mapTo(mutableSetOf(), Opening::id)
         removed = removed.filterNot { (id, it) -> it.back && id in ids }
+    }
+
+    /** Its [rows] follow the screen, so a swipe loads its own. */
+    fun reel(row: Opening): Reel {
+        val query = query.text.trim().toString()
+        val hide = shorts.on
+        val rows = shown.orEmpty().filter { it.id == row.id || it.video != row.video && !gone(it) }
+        val feed = Feed<SearchResult>(viewModelScope, R.string.loading_failed, { limit ->
+            val more = runBlocking { history.openings(query, limit.toInt(), hide).first() }
+            Batch(more.map { it.kept().result() }, "${more.size + PAGE}".takeIf { more.size == limit.toInt() })
+        })
+        feed.show(emptyList(), loaded?.run { "${this.rows.size + PAGE}".takeIf { more } })
+        return Reel(row.video, rows.map { it.kept().result() }, feed)
     }
 
     fun remove(rows: List<Opening>) {
@@ -127,7 +143,7 @@ fun List<Opening>.days(zone: ZoneId): Map<LocalDate, List<Opening>> {
 fun Opening.kept() = Kept(video, "", title, name, seconds, thumbnail, 0, published, short = short, channelId = channel.ifEmpty { null })
 
 @Composable
-fun HistoryPage(history: OpenHistory, colours: Colours, edges: PaddingValues, open: (SearchResult) -> Unit) {
+fun HistoryPage(history: OpenHistory, colours: Colours, edges: PaddingValues, open: (SearchResult, Reel?) -> Unit) {
     LaunchedEffect(history) { history.load() }
     LaunchedEffect(history) { snapshotFlow { history.query.text.toString() }.drop(1).collect { history.list.requestScrollToItem(0) } }
     val shown = history.shown ?: return
@@ -162,7 +178,7 @@ fun HistoryPage(history: OpenHistory, colours: Colours, edges: PaddingValues, op
 
 /** On its own, a row that stayed the same is skipped when the next page loads. */
 @Composable
-private fun HistoryRow(history: OpenHistory, row: Opening, colours: Colours, open: (SearchResult) -> Unit) {
+private fun HistoryRow(history: OpenHistory, row: Opening, colours: Colours, open: (SearchResult, Reel?) -> Unit) {
     val gone = history.gone(row)
     val selection = history.selection
     val selecting = selection.active
@@ -172,7 +188,7 @@ private fun HistoryRow(history: OpenHistory, row: Opening, colours: Colours, ope
             else SwipeAction(R.string.remove, { R.drawable.ic_trash }) { history.remove(listOf(row)) },
         ),
         colours,
-        { if (gone) history.bringBack(row) else if (!selecting) open(row.kept().result()) },
+        { if (gone) history.bringBack(row) else if (!selecting) open(row.kept().result(), history.reel(row)) },
         if (gone) emptyList() else swipesOf(row.video) { row.kept() }.right,
         marked = if (selecting && !gone) row.id in selection else null,
         mark = { selection.tap(row.id) }.takeUnless { gone },

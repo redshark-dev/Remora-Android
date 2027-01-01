@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 private val shelves = listOf(R.drawable.ic_new to R.string.new_videos, R.drawable.ic_folder to R.string.lists, R.drawable.ic_history to R.string.history)
 
 @Composable
-fun LibraryScreen(first: Int, news: News, history: OpenHistory, colours: Colours, leave: () -> Unit, open: (SearchResult) -> Unit) {
+fun LibraryScreen(first: Int, news: News, history: OpenHistory, colours: Colours, leave: () -> Unit, open: (SearchResult, Reel?) -> Unit) {
     val mine = LocalMyLists.current
     val pager = rememberPagerState(first) { shelves.size }
     val scope = rememberCoroutineScope()
@@ -117,9 +117,9 @@ fun LibraryScreen(first: Int, news: News, history: OpenHistory, colours: Colours
         CompositionLocalProvider(LocalOpenChannel provides openChannel) {
             HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !selecting && !new.naming && !history.searching) { shelf ->
                 if (shelf == 0) NewVideos(news, newest, channels ?: return@HorizontalPager, videos, colours, edges, sheet::show, open)
-                else if (shelf == 2) HistoryPage(history, colours, edges) {
+                else if (shelf == 2) HistoryPage(history, colours, edges) { video, reel ->
                     focus.clearFocus()
-                    open(it)
+                    open(video, reel)
                 }
                 else LibraryLists(lists, whole, colours, edges, new::start, {
                     focus.clearFocus()
@@ -166,7 +166,7 @@ fun ListOver(news: News, sheet: Sheet, colours: Colours, openChannel: (Owner) ->
 
 /** The page of the open channel, over [share] of the screen. */
 @Composable
-fun ChannelOver(news: News, channels: Channels?, sheet: Sheet, share: Float, colours: Colours, open: (SearchResult) -> Unit) {
+fun ChannelOver(news: News, channels: Channels?, sheet: Sheet, share: Float, colours: Colours, open: (SearchResult, Reel?) -> Unit) {
     val channel = news.channel ?: return
     val safe = WindowInsets.safeDrawing.asPaddingValues()
     LaunchedEffect(sheet.visible) { if (!sheet.visible) news.closeChannel() }

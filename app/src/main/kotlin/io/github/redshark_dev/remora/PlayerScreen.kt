@@ -134,7 +134,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         }
     }
     val thumbnail = remember(playback.id) { playback.queue.current?.thumbnail?.takeIf { playback.standing || playback.mini } }
-    val hidden = !stage.visible || playback.soundOnly
+    val hidden = !playback.framed || playback.soundOnly
     val still = playback.notStarted?.video?.thumbnail ?: if (playback.soundOnly) player.mediaMetadata.artworkUri else thumbnail
     val poster = if (still != null && hidden) rememberAsyncImagePainter(still) else null
     val following = playback.following
@@ -641,7 +641,6 @@ class Shown(player: Player) {
     var size by mutableStateOf(player.videoSize)
     var state by mutableIntStateOf(player.playbackState)
     var wanted by mutableStateOf(player.playWhenReady)
-    var visible by mutableStateOf(false)
     val ratio get() = size.run { if (this == VideoSize.UNKNOWN) null else width * pixelWidthHeightRatio / height }
 }
 
@@ -652,18 +651,12 @@ fun shown(playback: Playback): Shown {
     // The player still has the size of the video before.
     LaunchedEffect(stage, playback.unloaded) { if (playback.unloaded) stage.size = VideoSize.UNKNOWN }
     DisposableEffect(stage) {
-        // The next video follows without a gap, and its first frame may come before its id.
-        if (player.currentMediaItem?.mediaId == playback.id) stage.visible = true
         val listener = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
                 // Unknown for a moment when a refused stream is loaded again.
                 if (player.videoSize != VideoSize.UNKNOWN) stage.size = player.videoSize
                 stage.state = player.playbackState
                 stage.wanted = player.playWhenReady
-            }
-
-            override fun onRenderedFirstFrame() {
-                stage.visible = true
             }
         }
         player.addListener(listener)

@@ -287,7 +287,7 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
             video.gone,
             { if (downloads != null && row.stage != Stage.Done && !video.gone) Progress(downloads, row, !list.selection.active) },
         ) {
-            if (video.gone && shelf == null) back() else if (video.short) playback.open(result) else play(shown.dropWhile { it !== video }.filter { it === video || !it.gone })
+            if (video.gone && shelf == null) back() else if (video.short) playback.open(result, Reel(video.video, shown.filterNot { it.gone }.map(Kept::result))) else play(shown.dropWhile { it !== video }.filter { it === video || !it.gone })
         }
     }
 }
@@ -401,7 +401,7 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
     ) { video ->
         val named = video.copy(channel = video.channel ?: playlist.channel)
         SmallVideo(named, playlist.channel.orEmpty(), list.selection, colours) {
-            if (video.short) playback.open(named) else play(shown.dropWhile { it !== video }.map { it.kept(playlist.channel) })
+            if (video.short) playback.open(named, Reel(video.id, shown, feed)) else play(shown.dropWhile { it !== video }.map { it.kept(playlist.channel) })
         }
     }
 }
