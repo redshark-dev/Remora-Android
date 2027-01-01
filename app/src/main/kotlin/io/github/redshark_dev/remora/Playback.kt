@@ -208,6 +208,9 @@ class Playback(private val app: Remora) : Player.Listener {
     val after by derivedStateOf { short?.let { reel?.after(it.video) } }
     val before by derivedStateOf { short?.let { reel?.before(it.video) } }
 
+    /** As far as 2 swipes lead, the next one first. */
+    private val beside by derivedStateOf { listOfNotNull(after, before, after?.let { reel?.after(it.id) }, before?.let { reel?.before(it.id) }).map { it.id } }
+
     /** Only while a Short is open, or a video that may turn out as one. */
     private var below: Below? = null
 
@@ -364,9 +367,7 @@ class Playback(private val app: Remora) : Player.Listener {
         .setScrubbingModeParameters(ScrubbingModeParameters.Builder().setFractionalSeekTolerance(1.0, 1.0).build())
         .build()
 
-    private val nextShort = NextShort(app, scope, player, control, { limit.copy(video = null, chosen = null) }, {
-        !stopped && (loading || player.playbackState == Player.STATE_BUFFERING || player.isLoading && player.totalBufferedDuration < ENOUGH_MS)
-    }) { streams(it) }
+    private val nearShorts = NearShorts(scope, ::now, ::spare, { streams(it) }, Beginnings(app, player, control) { limit.copy(video = null, chosen = null) })
 
     private val service = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) = Unit
@@ -446,7 +447,7 @@ class Playback(private val app: Remora) : Player.Listener {
                 if (id != null) reel?.look(id) { scope.request { youtube.facts(it) }?.short == true }
             }
         }
-        scope.launch { snapshotFlow { after?.id }.collectLatest(nextShort::load) }
+        scope.launch { snapshotFlow { beside }.collectLatest(nearShorts::load) }
         scope.launch {
             snapshotFlow { sleep }.collectLatest {
                 prepareNext()
@@ -678,6 +679,14 @@ class Playback(private val app: Remora) : Player.Listener {
         prepareNext()
     }
 
+    private fun spare() = when {
+        stopped -> Spare.Enough
+        loading || player.playbackState == Player.STATE_BUFFERING -> Spare.Nothing
+        !player.isLoading || player.totalBufferedDuration >= ENOUGH_MS -> Spare.Enough
+        player.totalBufferedDuration < LITTLE_MS -> Spare.Nothing
+        else -> Spare.NothingNew
+    }
+
     private fun goOn() {
         queue.advance(now())?.let { play(it, passes = true) }
     }
@@ -737,7 +746,7 @@ class Playback(private val app: Remora) : Player.Listener {
         loadingAbout?.cancel()
         preparing?.cancel()
         upcoming = null
-        nextShort.release()
+        nearShorts.release()
         offer = null
         other = null
         from = null
@@ -882,7 +891,7 @@ class Playback(private val app: Remora) : Player.Listener {
                     cache.keys.filter { key -> damaged.any(key::startsWith) }.forEach(cache::removeResource)
                 }
                 val start = async { place?.let { Start(it) } ?: startOf(id) }
-                val (loaded, source) = nextShort.take(id) ?: streams(id, over)
+                val (loaded, source) = nearShorts.take(id) ?: streams(id, over)
                 settle(loaded)
                 // Read only now: the finger may have moved on since the error.
                 val position = linked?.takeIf { loaded.stream == null && it < loaded.seconds * 1_000 } ?: when {
@@ -1470,8 +1479,9 @@ class Playback(private val app: Remora) : Player.Listener {
         const val BACK_BUFFER_MS = 30_000
         const val LEAST_BUFFER_MS = 15_000
 
-        /** With so much loaded, the next Short may share the line. */
+        /** With so much loaded, the next Short may share the line, and with so little it gives it back. */
         const val ENOUGH_MS = 10_000
+        const val LITTLE_MS = 2_000
         const val REST_MS = 300L
         const val CATCH_UP_MS = 500L
         const val PREPARE_MS = 20_000
