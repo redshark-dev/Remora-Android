@@ -154,7 +154,7 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
         },
         onRelease = player::clearVideoSurfaceView,
     ) { it.keepScreenOn = playing }
-    Pictures(playback, turn, window.height, { !stage.visible || playback.soundOnly }) { room, ratio -> (if (beside || inPictureInPicture) fit(room, ratio) else fill(room, ratio)).size }
+    Pictures(playback, turn, window.height, { !playback.framed || playback.soundOnly }) { room, ratio -> (if (beside || inPictureInPicture) fit(room, ratio) else fill(room, ratio)).size }
     if (inPictureInPicture) return@BoxWithConstraints
 
     var scrubbing by remember(playback.id) { mutableStateOf(false) }
@@ -190,19 +190,22 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
                 .pointerInput(playback) { tapsAndHolds(playback, settings, haptics, {}) { tap() } },
         )
 
-        AnimatedVisibility(!running && !stopped && !scrubbing, Modifier.align(Alignment.Center), fadeIn(blink), fadeOut(blink)) {
-            val play = painterResource(R.drawable.ic_play_filled)
-            Box(
-                Modifier.size(128.dp).drawBehind {
-                    drawCircle(Brush.radialGradient(listOf(Color(0x66000000), Color.Transparent)))
-                    val edge = 40.dp.toPx()
-                    translate((size.width - edge) / 2, (size.height - edge) / 2) { with(play) { draw(Size(edge, edge)) } }
-                },
-            )
+        // Nothing of the Short before fades out over this one.
+        key(playback.id) {
+            AnimatedVisibility(!running && !stopped && !scrubbing, Modifier.align(Alignment.Center), fadeIn(blink), fadeOut(blink)) {
+                val play = painterResource(R.drawable.ic_play_filled)
+                Box(
+                    Modifier.size(128.dp).drawBehind {
+                        drawCircle(Brush.radialGradient(listOf(Color(0x66000000), Color.Transparent)))
+                        val edge = 40.dp.toPx()
+                        translate((size.width - edge) / 2, (size.height - edge) / 2) { with(play) { draw(Size(edge, edge)) } }
+                    },
+                )
+            }
+            val waiting = playback.video == null || stage.wanted && stage.state == Player.STATE_BUFFERING && !scrubbing
+            AnimatedVisibility(lasts(waiting) && !stopped, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner(64.dp, Color.White, shadow = 0.15f) }
+            Stopped(playback)
         }
-        val waiting = playback.video == null || stage.wanted && stage.state == Player.STATE_BUFFERING && !scrubbing
-        AnimatedVisibility(lasts(waiting) && !stopped, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner(64.dp, Color.White, shadow = 0.15f) }
-        Stopped(playback)
         Faster(playback.held != null, top)
 
         val caption = @Composable { if (!stopped && !scrubbing) playback.caption?.let { Caption(it, smallTitleType) } }

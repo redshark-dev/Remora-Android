@@ -181,6 +181,10 @@ class Playback(private val app: Remora) : Player.Listener {
     var notStarted by mutableStateOf<NotStarted?>(null)
         private set
 
+    /** Whether the player has drawn a picture of the video that is open. */
+    var framed by mutableStateOf(false)
+        private set
+
     /** Whether a tap on the video asks for it again. */
     val stopped get() = error != null || notStarted != null
 
@@ -675,6 +679,7 @@ class Playback(private val app: Remora) : Player.Listener {
         loading = true
         player.stop()
         player.clearMediaItems()
+        framed = false
         this.short = short
         this.reel = reel
         below = null
@@ -696,6 +701,7 @@ class Playback(private val app: Remora) : Player.Listener {
         below = null
         player.stop()
         player.clearMediaItems()
+        framed = false
         id = waiting?.let { queue.current?.video }
         if (waiting != null) {
             player.playWhenReady = false
@@ -1011,6 +1017,10 @@ class Playback(private val app: Remora) : Player.Listener {
         other = arrived.other
         if (player.isPlaying) begin()
         loadAbout()
+    }
+
+    override fun onRenderedFirstFrame() {
+        framed = true
     }
 
     override fun onPlaybackStateChanged(state: Int) {
