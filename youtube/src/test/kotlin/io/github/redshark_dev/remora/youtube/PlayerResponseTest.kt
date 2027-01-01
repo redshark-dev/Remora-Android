@@ -121,8 +121,6 @@ class PlayerResponseTest {
         assertEquals("This video is private", refusal("This video is private").message)
         assertEquals(listOf(false, true), listOf("This video is private", "Sign in to confirm you’re not a bot").map { refusal(it).passing })
         assertFailsWith<Unplayable> { videoIn(response()) }
-        val live = response("""{"itag":386,"mimeType":"text/mp4; codecs=\"unknown\"","url":"https://a"}""").replace("\"title", "\"isLive\":true,\"title")
-        assertEquals("Live streams do not play yet", assertFailsWith<Unplayable> { videoIn(live) }.message)
     }
 
     @Test
@@ -159,9 +157,22 @@ class PlayerResponseTest {
     fun `plays over HLS if the answer has no direct stream`() {
         val sabr = """{"itag":303,"mimeType":"video/webm; codecs=\"vp9\"","bitrate":1000,"width":1080,"height":1920,"fps":60}"""
         assertFailsWith<Unplayable> { videoIn(response(sabr)) }
-        val video = videoIn(response(sabr, seconds = 30).replace("\"adaptiveFormats", "\"hlsManifestUrl\":\"https://manifest.googlevideo.com/a.m3u8\",\"adaptiveFormats"))
+        val video = videoIn(response(sabr, seconds = 30).replace("\"adaptiveFormats", HLS))
         assertEquals(true, video.overHls)
         assertEquals(true, video.short)
+    }
+
+    @Test
+    fun `tells a live stream and its remains from a video`() {
+        val unranged = """{"itag":137,"mimeType":"video/mp4; codecs=\"avc1\"","bitrate":1000,"width":1920,"height":1080,"fps":30,"url":"https://rr2---sn-a.googlevideo.com/videoplayback"}"""
+        val ranged = """{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"",$STREAM}"""
+        fun stream(marks: String, format: String = unranged) =
+            videoIn(response(format).replace("\"adaptiveFormats", HLS).replace("\"title", "$marks\"title")).stream?.run { live to seekable }
+        assertEquals(true to true, stream(""""isLive":true,"isLiveDvrEnabled":true,"""))
+        assertEquals(true to false, stream(""""isLive":true,"""))
+        assertEquals(false to true, stream(""""isPostLiveDvr":true,"""))
+        assertEquals(null, stream(""""isPostLiveDvr":true,""", ranged))
+        assertEquals(null, stream(""))
     }
 
     @Test
@@ -196,6 +207,7 @@ class PlayerResponseTest {
 
     private companion object {
         val ABOUT = About(null, null, null, null, null, listOf(Passage("Hello", second = 3)), listOf(Chapter(0, "Intro")))
+        const val HLS = "\"hlsManifestUrl\":\"https://manifest.googlevideo.com/a.m3u8\",\"adaptiveFormats"
         const val STREAM = """"bitrate":1000,"initRange":{"start":"0","end":"228"},"indexRange":{"start":"229","end":"1334"},
             "url":"https://rr2---sn-a.googlevideo.com/videoplayback?mn=sn-a%2Csn-b&fvip=5""""
         const val HDR = """"colorInfo":{"transferCharacteristics":"COLOR_TRANSFER_CHARACTERISTICS_SMPTEST2084"}"""

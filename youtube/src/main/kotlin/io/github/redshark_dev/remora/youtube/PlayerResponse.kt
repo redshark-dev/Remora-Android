@@ -29,7 +29,6 @@ internal fun videoIn(response: String, id: String, visitor: String, youtube: You
         }
         throw Unplayable(reason, passing = "not a bot" in reason)
     }
-    if (details.isLive) throw Unplayable("Live streams do not play yet")
     val formats = player.streamingData?.adaptiveFormats.orEmpty().filter {
         it.url != null && it.initRange != null && it.indexRange != null &&
             !it.isHdr && !it.isDrc && it.audioTrack?.audioIsDefault != false
@@ -39,6 +38,11 @@ internal fun videoIn(response: String, id: String, visitor: String, youtube: You
     val overHls = hls != null && (formats.isEmpty() || youtube.refusing)
     val servers = if (overHls) emptyList() else servers(formats[0].url!!)
     connectTo(servers)
+    val stream = when {
+        details.isLive -> Stream(true, details.isLiveDvrEnabled)
+        details.isPostLiveDvr && overHls -> Stream(false, true)
+        else -> null
+    }
     val thumbnail = details.thumbnail.largest
     val storyboard = player.storyboards?.playerStoryboardSpecRenderer?.spec?.let(::storyboardIn)
     val picture = player.streamingData?.adaptiveFormats?.find { it.width != null }
@@ -48,7 +52,7 @@ internal fun videoIn(response: String, id: String, visitor: String, youtube: You
             val url = format.url.on(host).replace("&", "&amp;")
             """<BaseURL serviceLocation="$host" dvb:priority="${i + 1}">$url</BaseURL>"""
         }
-    }, formats.associate { it.nameIn(id) to (it.averageBitrate ?: it.bitrate) }, hls, overHls, visitor, servers, formats, youtube, id)
+    }, formats.associate { it.nameIn(id) to (it.averageBitrate ?: it.bitrate) }, hls, overHls, visitor, servers, formats, youtube, id, stream)
 }
 
 /** YouTube marks none in its answer. */
@@ -136,6 +140,8 @@ private class PlayerResponse(
         val channelId: String,
         val lengthSeconds: Long,
         val isLive: Boolean = false,
+        val isLiveDvrEnabled: Boolean = false,
+        val isPostLiveDvr: Boolean = false,
         val isUpcoming: Boolean = false,
         val thumbnail: Thumbnails = Thumbnails(),
     )
