@@ -34,14 +34,16 @@ class Reel(opened: String, private val videos: List<SearchResult>, private val f
 
     fun before(id: String) = beside(id, -1)?.ifShort()
 
-    /** Finds the 2 after this one and the one before it, as far as [isShort] and the next pages have to tell. */
+    /** Finds the 3 after this one and the one before it, as far as [isShort] and the next pages have to tell. */
     suspend fun look(id: String, isShort: suspend (String) -> Boolean) {
         broken = false
         (feed?.rest as? Feed.Rest.Failed)?.retry?.invoke()
         try {
             ahead(id, isShort)
             tell(id, -1, isShort)
-            after(id)?.let { ahead(it.id, isShort) }
+            val next = after(id) ?: return
+            ahead(next.id, isShort)
+            after(next.id)?.let { ahead(it.id, isShort) }
         } catch (_: IOException) {
             broken = true
         } catch (_: IllegalArgumentException) {

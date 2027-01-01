@@ -208,8 +208,8 @@ class Playback(private val app: Remora) : Player.Listener {
     val after by derivedStateOf { short?.let { reel?.after(it.video) } }
     val before by derivedStateOf { short?.let { reel?.before(it.video) } }
 
-    /** As far as 2 swipes lead, the next one first. */
-    private val beside by derivedStateOf { listOfNotNull(after, before, after?.let { reel?.after(it.id) }, before?.let { reel?.before(it.id) }).map { it.id } }
+    /** As far as 3 swipes on lead. */
+    private val ahead by derivedStateOf { generateSequence(after) { reel?.after(it.id) }.take(3).map { it.id }.toList() }
 
     /** Only while a Short is open, or a video that may turn out as one. */
     private var below: Below? = null
@@ -447,7 +447,7 @@ class Playback(private val app: Remora) : Player.Listener {
                 if (id != null) reel?.look(id) { scope.request { youtube.facts(it) }?.short == true }
             }
         }
-        scope.launch { snapshotFlow { beside }.collectLatest(nearShorts::load) }
+        scope.launch { snapshotFlow { ahead }.collectLatest(nearShorts::load) }
         scope.launch {
             snapshotFlow { sleep }.collectLatest {
                 prepareNext()
@@ -681,10 +681,10 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private fun spare() = when {
         stopped -> Spare.Enough
-        loading || player.playbackState == Player.STATE_BUFFERING -> Spare.Nothing
+        loading || player.playbackState == Player.STATE_BUFFERING || !framed && !soundOnly -> Spare.Nothing
         !player.isLoading || player.totalBufferedDuration >= ENOUGH_MS -> Spare.Enough
         player.totalBufferedDuration < LITTLE_MS -> Spare.Nothing
-        else -> Spare.NothingNew
+        else -> Spare.Addresses
     }
 
     private fun goOn() {
@@ -891,7 +891,7 @@ class Playback(private val app: Remora) : Player.Listener {
                     cache.keys.filter { key -> damaged.any(key::startsWith) }.forEach(cache::removeResource)
                 }
                 val start = async { place?.let { Start(it) } ?: startOf(id) }
-                val (loaded, source) = nearShorts.take(id) ?: streams(id, over)
+                val (loaded, source) = if (over || short == null && below == null) streams(id, over) else nearShorts.take(id)
                 settle(loaded)
                 // Read only now: the finger may have moved on since the error.
                 val position = linked?.takeIf { loaded.stream == null && it < loaded.seconds * 1_000 } ?: when {

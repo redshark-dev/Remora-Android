@@ -4,10 +4,10 @@ import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNull
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -48,21 +48,33 @@ class NearShortsTest {
         testScheduler.runCurrent()
     }
 
+    /** Opens one and leaves it as a swipe does. */
+    private suspend fun TestScope.swipe(near: NearShorts<String, String>, to: String, vararg ids: String) {
+        near.take(to)
+        look?.cancelAndJoin()
+        look = look(near, *ids)
+    }
+
+    private var look: Job? = null
+
     @Test
-    fun `1 loads after the other, and only once the open one has enough`() = runTest {
-        spare = Spare.NothingNew
-        val look = look(near(), "b", "a", "c")
+    fun `1 loads after the other, addresses before data`() = runTest {
+        spare = Spare.Nothing
+        val look = look(near(), "b", "c", "d")
         wait()
-        assertEquals(listOf("b"), asked)
+        assertEquals(emptyList(), asked)
+        spare = Spare.Addresses
+        wait()
+        assertEquals(listOf("b", "c", "d"), asked)
         assertEquals(emptyList(), held)
         spare = Spare.Enough
         wait()
         assertEquals(listOf("b"), held)
         loaded()
-        assertEquals(listOf("b", "a"), held)
+        assertEquals(listOf("b", "c"), held)
         loaded()
         loaded()
-        assertEquals(listOf("b", "a", "c"), asked)
+        assertEquals(listOf("b", "c", "d"), held)
         assertEquals(true, look.isCompleted)
     }
 
@@ -81,27 +93,51 @@ class NearShortsTest {
     }
 
     @Test
-    fun `swiping on and back asks for none twice and holds only those beside the open one`() = runTest {
+    fun `what a swipe makes useless stops, and the next one comes first`() = runTest {
+        val answer = CompletableDeferred<Nothing>()
+        ask = { if (it == "c") answer.await() else "video $it" to it }
         val near = near()
-        var look = look(near, "b", "c")
+        swipe(near, "a", "b", "c")
         loaded()
+        near.take("b")
+        near.take("d")
+        look?.cancelAndJoin()
+        look = look(near, "e", "f")
+        assertEquals(listOf("a", "b", "c", "d", "e", "f"), asked)
+        assertEquals(listOf("e"), held)
+        swipe(near, "b", "d", "e")
+        assertEquals(listOf("d"), held)
         loaded()
-        assertEquals("video b" to "b", near.take("b"))
-        look.cancelAndJoin()
-        look = look(near, "c", "a", "d")
+        assertEquals(listOf("d", "e"), held)
         loaded()
-        loaded()
-        assertEquals(listOf("b", "c", "a", "d"), held)
-        assertEquals("video a" to "a", near.take("a"))
-        look.cancelAndJoin()
-        look(near, "b", "c")
-        loaded()
-        assertEquals(setOf("a", "b", "c"), held.toSet())
-        assertEquals(listOf("b", "c", "a", "d"), asked)
+    }
+
+    @Test
+    fun `the last 10 played are not asked for again, and only their answers stay`() = runTest {
+        val near = near()
+        val ids = List(12) { "$it" }
+        for (id in ids) swipe(near, id)
+        assertEquals(ids, asked)
+        assertEquals("video 1" to "1", near.take("1"))
+        assertEquals(ids, asked)
+        assertEquals(emptyList(), held)
         near.release()
         look(near)
-        assertEquals(emptyList(), held)
-        assertEquals(List(begun.size) { 1 }, begun.map { it.released })
+        near.take("11")
+        near.take("0")
+        assertEquals(ids + "0", asked)
+    }
+
+    @Test
+    fun `closing releases all that has loaded`() = runTest {
+        val near = near()
+        swipe(near, "a", "b", "c")
+        loaded()
+        loaded()
+        near.take("b")
+        near.release()
+        look(near)
+        assertEquals(List(2) { 1 }, begun.map { it.released })
     }
 
     @Test
@@ -113,25 +149,30 @@ class NearShortsTest {
         begun.last().loaded.complete(false)
         wait()
         assertEquals(listOf("d"), held)
-        assertNull(near.take("b"))
-        assertNull(near.take("c"))
+        assertFailsWith<IOException> { near.take("b") }
+        near.take("c")
+        assertEquals(listOf("b", "c", "d", "b", "c"), asked)
         loaded()
     }
 
     @Test
-    fun `one that hangs can be left, and closing drops it`() = runTest {
+    fun `one that hangs can be left and is not remembered`() = runTest {
         val answer = CompletableDeferred<Nothing>()
-        var cancelled = false
-        ask = { try { answer.await() } finally { cancelled = true } }
+        var cancelled = 0
+        ask = { try { answer.await() } finally { cancelled++ } }
         val near = near()
-        val look = look(near, "b")
+        val look = look(near, "b", "c")
         val taking = launch { near.take("b") }
         wait()
         taking.cancelAndJoin()
-        look.cancelAndJoin()
         near.release()
+        wait()
+        assertEquals(1, cancelled)
+        assertEquals(listOf("b", "c"), asked)
+        look.cancelAndJoin()
         look(near)
-        assertEquals(true, cancelled)
+        wait()
+        assertEquals(2, cancelled)
     }
 
     @Test
@@ -141,23 +182,22 @@ class NearShortsTest {
         loaded()
         loaded()
         near.take("b")
-        assertNull(near.take("b"))
+        near.take("b")
+        assertEquals(listOf("b", "c", "b"), asked)
         time = HOUR + 1
-        assertNull(near.take("c"))
+        near.take("c")
+        near.take("b")
+        assertEquals(listOf("b", "c", "b", "c", "b"), asked)
         assertEquals(emptyList(), held)
     }
 
     @Test
     fun `an error while it is open comes through`() = runTest {
-        ask = { throw IOException() }
-        val near = near()
-        launch { near.load(listOf("b")) }
-        testScheduler.runCurrent()
-        assertNull(near.take("b"))
         val answer = CompletableDeferred<Pair<String, String>>()
         ask = { answer.await() }
-        look(near, "c")
+        val near = near()
+        look(near, "b")
         launch { answer.completeExceptionally(IOException()) }
-        assertFailsWith<IOException> { near.take("c") }
+        assertFailsWith<IOException> { near.take("b") }
     }
 }

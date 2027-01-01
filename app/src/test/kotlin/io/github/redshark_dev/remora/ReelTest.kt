@@ -42,16 +42,16 @@ class ReelTest {
     }
 
     @Test
-    fun `a list that does not mark Shorts is asked only as far as 2 ahead and 1 back`() {
-        val reel = Reel("short3", listOf("short1", "short2", "wide1", "short3", "wide2", "short4", "short5", "short6").map(::video))
+    fun `a list that does not mark Shorts is asked only as far as 3 ahead and 1 back`() {
+        val reel = Reel("short3", listOf("short1", "short2", "wide1", "short3", "wide2", "short4", "short5", "short6", "short7").map(::video))
         assertNull(reel.after("short3"))
         look(reel, "short3")
         assertEquals("short4", reel.after("short3")?.id)
         assertEquals(true, reel.after("short3")?.short)
         assertEquals("short2", reel.before("short3")?.id)
-        assertEquals(setOf("wide2", "short4", "wide1", "short2", "short5"), asked.toSet())
+        assertEquals(setOf("wide2", "short4", "wide1", "short2", "short5", "short6"), asked.toSet())
         look(reel, "short3")
-        assertEquals(5, asked.size)
+        assertEquals(6, asked.size)
     }
 
     @Test
