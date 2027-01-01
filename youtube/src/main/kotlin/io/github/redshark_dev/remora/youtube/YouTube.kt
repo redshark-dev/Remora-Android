@@ -285,6 +285,9 @@ class YouTube(
         },
     )
 
+    /** The newest messages, or those since the last answer. */
+    fun liveChat(token: String) = chatIn(post("live_chat/get_live_chat", null, CHAT_FIELDS, WEB) { put("continuation", token) })
+
     /** YouTube keeps this number to itself, so Return YouTube Dislike estimates it. */
     fun dislikes(id: String) = dislikesIn(answer("https://returnyoutubedislikeapi.com/votes?videoId=$id"))
 

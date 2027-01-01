@@ -27,6 +27,8 @@ data class About(
     @Transient val comments: Comments? = null,
     /** The token of the chat of a past stream. */
     @Transient val replay: String? = null,
+    /** The token of the chat of a stream that runs or has yet to start. */
+    @Transient val liveChat: String? = null,
 )
 
 @Serializable
@@ -60,7 +62,7 @@ internal const val ABOUT_FIELDS =
         ",onTap.innertubeCommand(urlEndpoint.url,watchEndpoint.videoId,browseEndpoint.browseId))" +
         ",attachmentRuns(startIndex,element.type.imageType.image.sources.url)))" +
         ",contents.twoColumnWatchNextResults.autoplay.autoplay.sets.autoplayVideo.watchEndpoint.videoId" +
-        ",$RELATED($RELATED_VIDEO,$NEXT),$COMMENTS,$REPLAY"
+        ",$RELATED($RELATED_VIDEO,$NEXT),$COMMENTS,$CHAT"
 
 internal fun aboutIn(response: String): About {
     val contents = json.parseToJsonElement(response)
@@ -80,7 +82,8 @@ internal fun aboutIn(response: String): About {
         relatedIn(contents),
         contents.find("autoplayVideo")?.find("watchEndpoint")?.text("videoId"),
         commentsOf(contents),
-        replayOf(contents),
+        chatOf(contents, replay = true),
+        chatOf(contents, replay = false),
     )
 }
 

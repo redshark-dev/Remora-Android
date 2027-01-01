@@ -3,7 +3,6 @@ package io.github.redshark_dev.remora.youtube
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNull
 import kotlinx.serialization.SerializationException
 
 class ChatResponseTest {
@@ -72,12 +71,30 @@ class ChatResponseTest {
     }
 
     @Test
-    fun `only a past stream has a replay`() {
-        fun replay(kind: String) = aboutIn(
+    fun `reads what a running stream adds and removes`() {
+        val chat = chatIn(
+            """{"continuationContents":{"liveChatContinuation":{"continuations":[{"invalidationContinuationData":{"timeoutMs":10000,"continuation":"next"}}],"actions":[
+            {"addChatItemAction":{"item":{"liveChatTextMessageRenderer":{"id":"a","authorExternalChannelId":"UCa",${who("ann")}${words("""{"text":"Hi"}""")}}}}},
+            {"addChatItemAction":{"item":{"giftMessageViewModel":{"id":"b","text":{"content":"sent Rose"},"authorName":{"content":"@bob "},
+            "authorAvatar":{"avatarViewModel":{"image":{"sources":[{"url":"bob","width":32}]}}}}}}},
+            {"addChatItemAction":{}},{"liveChatReportModerationStateCommand":{}},
+            {"removeChatItemAction":{"targetItemId":"c"}},{"removeChatItemByAuthorAction":{"externalChannelId":"UCd"}}]}}}""",
+        )
+        assertEquals("next" to 10_000L, chat.messages.next to chat.pause)
+        assertEquals(setOf("c", "UCd"), chat.removed)
+        assertEquals(
+            listOf(listOf("a", "ann", "large-ann", null, "Hi"), listOf("b", "bob", "bob", "sent Rose", "")),
+            chat.messages.items.map { listOf(it.id, it.author, it.picture, it.occasion, it.text.joinToString("") { part -> part.text }) },
+        )
+    }
+
+    @Test
+    fun `tells the chat of a past stream from that of a running one`() {
+        fun chats(kind: String) = aboutIn(
             """{"contents":{"twoColumnWatchNextResults":{"conversationBar":{"liveChatRenderer":{$kind"continuations":[{"reloadContinuationData":{"continuation":"start"}}]}}}}}""",
-        ).replay
-        assertEquals("start", replay(""""isReplay":true,"""))
-        assertNull(replay(""))
-        assertNull(aboutIn("{}").replay)
+        ).run { replay to liveChat }
+        assertEquals("start" to null, chats(""""isReplay":true,"""))
+        assertEquals(null to "start", chats(""))
+        assertEquals(null to null, aboutIn("{}").run { replay to liveChat })
     }
 }
