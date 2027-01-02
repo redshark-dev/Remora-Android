@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 
 /** What the icons in `whats_new.json` are called. */
 val changeIcons = mapOf(
+    "bell" to R.drawable.ic_bell,
     "channel" to R.drawable.ic_people,
     "comments" to R.drawable.ic_comments,
     "download" to R.drawable.ic_download,
