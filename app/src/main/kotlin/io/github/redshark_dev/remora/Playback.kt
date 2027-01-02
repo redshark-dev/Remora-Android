@@ -149,7 +149,7 @@ class Playback(private val app: Remora) : Player.Listener {
     val dislikes get() = if (app.settings[Switch.ShowDislikes]) counted else ""
     private var counted by mutableStateOf<String?>(null)
 
-    /** What viewers marked, empty until SponsorBlock has answered. */
+    /** What viewers marked, at first as far as a download kept it. */
     private var marked by mutableStateOf(emptyList<Part>())
     private val heeded by derivedStateOf {
         if (app.settings[Switch.SponsorBlock] && video?.let { it.stream == null && it.channel !in app.settings.inFull } == true) marked else emptyList()
@@ -1394,7 +1394,9 @@ class Playback(private val app: Remora) : Player.Listener {
         loadingAbout = scope.launch(Dispatchers.Main.immediate) {
             launch { counted = service(Switch.ShowDislikes) { compact(youtube.dislikes(id)) }.orEmpty() }
             launch {
-                marked = service(Switch.SponsorBlock) { youtube.parts(id, PartKind.entries.map { it.category } + HIGHLIGHT + CHAPTER) }.orEmpty()
+                val copies = app.downloads.copies
+                marked = service(Switch.SponsorBlock) { copies.parts(id) }.orEmpty()
+                launch { service(Switch.SponsorBlock) { copies.askParts(id) }?.let { marked = it } }
                 val mark = snapshotFlow { highlight.takeIf { playing && app.settings[highlighting] == Skipping.Button } }.filterNotNull().first()
                 if (player.currentPosition < mark) jump = Offer(mark, SystemClock.uptimeMillis())
             }

@@ -297,7 +297,11 @@ class YouTube(
     /** Of the given categories. SponsorBlock answers 404 if it knows none, and leaves out highlights and chapters unless their types are named. */
     fun parts(id: String, categories: List<String>): List<Part> {
         fun listed(names: List<String>) = URLEncoder.encode(names.joinToString(",", "[", "]") { "\"$it\"" }, "UTF-8")
-        return partsIn(answer("https://sponsor.ajay.app/api/skipSegments/${hashStart(id)}?categories=${listed(categories)}&actionTypes=${listed(listOf("skip", "poi", "chapter"))}"), id)
+        return try {
+            partsIn(answer("https://sponsor.ajay.app/api/skipSegments/${hashStart(id)}?categories=${listed(categories)}&actionTypes=${listed(listOf("skip", "poi", "chapter"))}"), id)
+        } catch (e: Refused) {
+            if (e.code == 404) emptyList() else throw e
+        }
     }
 
     /** Of the video [id]. An old address is refused, so its video names a new one. */

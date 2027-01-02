@@ -1,7 +1,7 @@
 package io.github.redshark_dev.remora
 
 import io.github.redshark_dev.remora.youtube.Copy
-import io.github.redshark_dev.remora.youtube.Line
+import io.github.redshark_dev.remora.youtube.Part
 import io.github.redshark_dev.remora.youtube.Refused
 import io.github.redshark_dev.remora.youtube.Track
 import io.github.redshark_dev.remora.youtube.Unplayable
@@ -9,6 +9,7 @@ import io.github.redshark_dev.remora.youtube.Video
 import io.github.redshark_dev.remora.youtube.YouTube
 import io.github.redshark_dev.remora.youtube.captionsIn
 import io.github.redshark_dev.remora.youtube.copy
+import io.github.redshark_dev.remora.youtube.partsIn
 import io.github.redshark_dev.remora.youtube.written
 import java.io.EOFException
 import java.io.File
@@ -30,6 +31,7 @@ class Copies(private val folder: File, private val youtube: YouTube, private val
 
     fun loaded(id: String) = file(id, Copy.PICTURE).length() + file(id, Copy.SOUND).length()
 
+    @Synchronized
     fun delete(id: String) {
         folder.listFiles()?.find { it.name == id }?.deleteRecursively()
     }
@@ -39,6 +41,16 @@ class Copies(private val folder: File, private val youtube: YouTube, private val
     /** By the ID of their track. */
     fun captions(id: String) = read(id, CAPTIONS, ::captionsIn).orEmpty()
 
+    /** What SponsorBlock had marked when it was last asked. */
+    fun parts(id: String) = read(id, PARTS, ::partsIn).orEmpty()
+
+    /** Asks SponsorBlock anew, and keeps the answer if the video is downloaded. */
+    fun askParts(id: String): List<Part> {
+        val parts = youtube.parts(id, PartKind.entries.map { it.category } + HIGHLIGHT + CHAPTER)
+        synchronized(this) { if (File(folder, id).exists()) put(id, PARTS) { it.writeText(written(parts)) } }
+        return parts
+    }
+
     private fun <T> read(id: String, name: String, parse: (String) -> T) = try {
         parse(file(id, name).readText())
     } catch (_: IOException) {
@@ -47,8 +59,8 @@ class Copies(private val folder: File, private val youtube: YouTube, private val
         null
     }
 
-    /** Asks YouTube anew, for addresses grow old. What is there stays as far as YouTube still sends the same streams. Of its captions it keeps those [chosen]. */
-    fun begin(id: String, quality: Int, chosen: (Video) -> List<Track>): Pair<Video, Copy> {
+    /** Asks YouTube anew, for addresses grow old. What is there stays as far as YouTube still sends the same streams. Of its captions it keeps those [chosen], and with [parts] what SponsorBlock marked. */
+    fun begin(id: String, quality: Int, parts: Boolean, chosen: (Video) -> List<Track>): Pair<Video, Copy> {
         val video = youtube.video(id)
         val copy = video.copy(quality, youtube.about(id))
         val before = read(id)?.files.orEmpty()
@@ -66,13 +78,14 @@ class Copies(private val folder: File, private val youtube: YouTube, private val
         }
         val there = captions(id)
         val missing = chosen(video).filter { it.id !in there }
-        if (missing.isNotEmpty()) put(id, CAPTIONS) { it.writeText(written(there + missing.mapNotNull { track -> lines(id, track)?.let { track.id to it } })) }
+        if (missing.isNotEmpty()) put(id, CAPTIONS) { it.writeText(written(there + missing.mapNotNull { track -> optional { youtube.lines(id, track) }?.let { track.id to it } })) }
+        if (parts) optional { askParts(id) }
         return video to copy
     }
 
-    /** A video without its captions is better than none. */
-    private fun lines(id: String, track: Track): List<Line>? = try {
-        youtube.lines(id, track)
+    /** A video without its captions or parts is better than none. */
+    private fun <T> optional(ask: () -> T) = try {
+        ask()
     } catch (_: IOException) {
         null
     } catch (_: Unplayable) {
@@ -82,7 +95,7 @@ class Copies(private val folder: File, private val youtube: YouTube, private val
     }
 
     private fun put(id: String, name: String, write: (File) -> Unit) {
-        val part = file(id, "part")
+        val part = file(id, "$name.part")
         write(part)
         if (!part.renameTo(file(id, name))) throw IOException("$part cannot be renamed")
     }
@@ -136,6 +149,7 @@ class Copies(private val folder: File, private val youtube: YouTube, private val
         const val PART = 10L * 1024 * 1024
         private const val COPY = "copy.json"
         private const val CAPTIONS = "captions.json"
+        private const val PARTS = "parts.json"
         private const val PIECE = 128 * 1024
         private const val TIMEOUT_MS = 10_000
     }
