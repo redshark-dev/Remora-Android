@@ -5,6 +5,10 @@ import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import io.github.redshark_dev.remora.youtube.Chapter
+import io.github.redshark_dev.remora.youtube.Part
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** What happens to the parts of a kind. */
 enum class Skipping(override val label: Int) : Option {
@@ -29,6 +33,28 @@ enum class PartKind(val category: String, @param:StringRes val label: Int, @para
 
     val choice = Choice("SponsorBlock$name", Skipping.entries)
 }
+
+/** The names of SponsorBlock for what is no part to skip. */
+const val HIGHLIGHT = "poi_highlight"
+const val CHAPTER = "chapter"
+
+/** What happens to the 1 moment most people look for. It has nothing to skip. */
+val highlighting = Choice("SponsorBlockHighlight", Skipping.entries - Skipping.Skip)
+
+/** The value of the highlight that goes with the one of all kinds. */
+val Skipping.ofHighlight get() = if (this == Skipping.Skip) Skipping.Button else this
+
+private const val FEWEST_CHAPTERS = 3
+
+/** Those viewers wrote. Like those of a description each one lasts until the next, so fewer than 3 would name what nobody marked. */
+fun List<Part>.chapters() = filter { it.category == CHAPTER && it.title.isNotBlank() }
+    .sortedBy { it.from }
+    .map { Chapter((it.from / 1000f).roundToInt(), it.title) }
+    .distinctBy { it.second }
+    .takeIf { it.size >= FEWEST_CHAPTERS }.orEmpty()
+
+/** The place [at] on the line, or [mark] if that is within [reach]. */
+fun snapped(at: Float, mark: Float?, reach: Float) = if (mark != null && abs(at - mark) <= reach) mark else at
 
 /** Both ends are ms. */
 data class Segment(val kind: PartKind, val from: Long, val until: Long) {

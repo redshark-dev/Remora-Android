@@ -73,6 +73,7 @@ import io.github.redshark_dev.remora.youtube.Copy
 import io.github.redshark_dev.remora.youtube.Line
 import io.github.redshark_dev.remora.youtube.NotStarted
 import io.github.redshark_dev.remora.youtube.Owner
+import io.github.redshark_dev.remora.youtube.Part
 import io.github.redshark_dev.remora.youtube.Refused
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.Track
@@ -94,6 +95,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -140,14 +142,28 @@ class Playback(private val app: Remora) : Player.Listener {
     /** Times past the end belong to something else. */
     val chapters by derivedStateOf {
         val seconds = video?.takeIf { it.stream == null }?.seconds ?: 0
-        about?.chapters.orEmpty().takeIf { it.lastOrNull()?.let { last -> last.second < seconds } == true }.orEmpty()
+        about?.let { listOf(it.chapters, heeded.chapters()) }.orEmpty().find { it.isNotEmpty() && it.last().second < seconds }.orEmpty()
     }
 
     /** Empty if there is no telling. */
     val dislikes get() = if (app.settings[Switch.ShowDislikes]) counted else ""
     private var counted by mutableStateOf<String?>(null)
 
-    private var known by mutableStateOf(emptyList<Segment>())
+    /** What viewers marked, empty until SponsorBlock has answered. */
+    private var marked by mutableStateOf(emptyList<Part>())
+    private val heeded by derivedStateOf {
+        if (app.settings[Switch.SponsorBlock] && video?.let { it.stream == null && it.channel !in app.settings.inFull } == true) marked else emptyList()
+    }
+
+    /** The place on the line, unless it is off. */
+    val highlight by derivedStateOf {
+        val length = (video?.seconds ?: 0) * 1000
+        heeded.find { it.category == HIGHLIGHT }?.from?.takeIf { it < length && app.settings[highlighting] != Skipping.Off }
+    }
+
+    /** The button for the [highlight]. */
+    var jump by mutableStateOf<Offer?>(null)
+        private set
 
     /** The parts the viewer brought back, which play from then on. */
     private var kept by mutableStateOf(emptySet<Segment>())
@@ -156,7 +172,9 @@ class Playback(private val app: Remora) : Player.Listener {
     private var staying by mutableStateOf<Segment?>(null)
 
     /** Of the kinds that are not off. */
-    val parts by derivedStateOf { if (app.settings[Switch.SponsorBlock] && video?.stream == null) known.filter { app.settings[it.kind.choice] != Skipping.Off } else emptyList() }
+    val parts by derivedStateOf {
+        heeded.mapNotNull { part -> PartKind.entries.find { it.category == part.category }?.let { Segment(it, part.from, part.until) } }.filter { app.settings[it.kind.choice] != Skipping.Off }
+    }
     private val unwanted by derivedStateOf { parts.filter { app.settings[it.kind.choice] == Skipping.Skip }.joined() - kept }
     private val passed by derivedStateOf { unwanted.filter { it != staying } }
     private val offered by derivedStateOf { parts.filter { app.settings[it.kind.choice] == Skipping.Button }.joined() }
@@ -816,7 +834,8 @@ class Playback(private val app: Remora) : Player.Listener {
         picture = null
         aboutError = null
         counted = null
-        known = emptyList()
+        marked = emptyList()
+        jump = null
         kept = emptySet()
         staying = null
         skippable = null
@@ -1241,6 +1260,15 @@ class Playback(private val app: Remora) : Player.Listener {
         if (this.skip === skip) this.skip = null
     }
 
+    fun toHighlight() {
+        jump?.let { player.seekTo(it.place) }
+        jump = null
+    }
+
+    fun forget(offer: Offer) {
+        if (jump === offer) jump = null
+    }
+
     private fun now() = System.currentTimeMillis()
 
     /** The video plays, for the first time or again. */
@@ -1366,8 +1394,9 @@ class Playback(private val app: Remora) : Player.Listener {
         loadingAbout = scope.launch(Dispatchers.Main.immediate) {
             launch { counted = service(Switch.ShowDislikes) { compact(youtube.dislikes(id)) }.orEmpty() }
             launch {
-                val kinds = PartKind.entries.associateBy { it.category }
-                known = service(Switch.SponsorBlock) { youtube.parts(id, kinds.keys.toList()) }.orEmpty().mapNotNull { part -> kinds[part.category]?.let { Segment(it, part.from, part.until) } }
+                marked = service(Switch.SponsorBlock) { youtube.parts(id, PartKind.entries.map { it.category } + HIGHLIGHT + CHAPTER) }.orEmpty()
+                val mark = snapshotFlow { highlight.takeIf { playing && app.settings[highlighting] == Skipping.Button } }.filterNotNull().first()
+                if (player.currentPosition < mark) jump = Offer(mark, SystemClock.uptimeMillis())
             }
             try {
                 val (loaded, first) = withContext(Dispatchers.IO) {

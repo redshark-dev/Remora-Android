@@ -175,6 +175,11 @@
     <string name="skip">Skip</string>
     <string name="button">Button</string>
     <string name="only_show">Only show</string>
+    <string name="highlight">Highlight</string>
+    <string name="about_highlight">The part most people look for</string>
+    <string name="highlight_at">Highlight at %s</string>
+    <string name="play_in_full">Channels that play in full</string>
+    <string name="search_channels">Search channels</string>
     <string name="length_without_parts">Length without skipped parts</string>
     <string name="part_skipped">%s skipped</string>
     <string name="skip_part">Skip %s</string>

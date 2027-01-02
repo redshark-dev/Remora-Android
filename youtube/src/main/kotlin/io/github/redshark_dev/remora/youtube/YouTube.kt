@@ -294,10 +294,10 @@ class YouTube(
     /** YouTube keeps this number to itself, so Return YouTube Dislike estimates it. */
     fun dislikes(id: String) = dislikesIn(answer("https://returnyoutubedislikeapi.com/votes?videoId=$id"))
 
-    /** Of the given categories. SponsorBlock answers 404 if it knows none. */
+    /** Of the given categories. SponsorBlock answers 404 if it knows none, and leaves out highlights and chapters unless their types are named. */
     fun parts(id: String, categories: List<String>): List<Part> {
-        val wanted = URLEncoder.encode(categories.joinToString(",", "[", "]") { "\"$it\"" }, "UTF-8")
-        return partsIn(answer("https://sponsor.ajay.app/api/skipSegments/${hashStart(id)}?categories=$wanted"), id)
+        fun listed(names: List<String>) = URLEncoder.encode(names.joinToString(",", "[", "]") { "\"$it\"" }, "UTF-8")
+        return partsIn(answer("https://sponsor.ajay.app/api/skipSegments/${hashStart(id)}?categories=${listed(categories)}&actionTypes=${listed(listOf("skip", "poi", "chapter"))}"), id)
     }
 
     /** Of the video [id]. An old address is refused, so its video names a new one. */

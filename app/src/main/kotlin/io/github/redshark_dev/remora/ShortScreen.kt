@@ -214,7 +214,7 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
                 overlay.width(video.left.toDp()).fillMaxHeight().windowInsetsPadding(safe).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 Arrangement.spacedBy(8.dp, Alignment.Bottom),
             ) {
-                Parts(playback)
+                Pills(playback, Modifier.align(Alignment.End))
                 Owner(playback, visit)
                 Title(playback, Modifier.fillMaxWidth(), describe)
             }
@@ -229,7 +229,7 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
             ) {
                 Column(Modifier.weight(1f)) {
                     Box(Modifier.fillMaxWidth(), Alignment.Center) { caption() }
-                    Parts(playback)
+                    Pills(playback, Modifier.align(Alignment.End))
                     Row(Modifier.heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         Owner(playback, visit)
                         Title(playback, Modifier.weight(1f), describe)
@@ -282,19 +282,6 @@ private fun Title(playback: Playback, modifier: Modifier, describe: () -> Unit) 
     val short = playback.short
     BasicText(short?.title.orEmpty(), style = shortNameStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
     BasicText(short?.channel.orEmpty(), style = shortChannelStyle, overflow = TextOverflow.Ellipsis, maxLines = 1)
-}
-
-@Composable
-private fun ColumnScope.Parts(playback: Playback) = AnimatedContent(
-    (playback.skip ?: playback.skippable).takeIf { !playback.stopped },
-    Modifier.align(Alignment.End),
-    { fadeIn(blink) togetherWith fadeOut(blink) using null },
-    Alignment.BottomEnd,
-) {
-    when (it) {
-        is Playback.Skip -> Skipped(it, playback)
-        is Segment -> Skippable(it, playback)
-    }
 }
 
 @Composable
