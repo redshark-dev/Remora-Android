@@ -105,6 +105,8 @@ private fun Details(playback: Playback, video: Video?, light: Light, standing: (
         val known = playback.queue.current?.kept()?.result()
         val about = playback.about
         val waits = playback.asking != null
+        // Opened by a link, nothing is known of a video that failed.
+        if (playback.stopped && !waits && known?.title.isNullOrEmpty()) return@Column
         val title = remember { MutableInteractionSource() }
         val pressed by title.collectIsPressedAsState()
         val strength by animateFloatAsState(if (pressed) 0.55f else 1f)

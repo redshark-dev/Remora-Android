@@ -29,6 +29,8 @@ data class About(
     @Transient val replay: String? = null,
     /** The token of the chat of a stream that runs or has yet to start. */
     @Transient val liveChat: String? = null,
+    @Transient val title: String = "",
+    @Transient val channel: String = "",
 )
 
 @Serializable
@@ -54,10 +56,10 @@ internal const val MORE_RELATED_FIELDS = "onResponseReceivedEndpoints.appendCont
 
 /** Without it the answer is far larger. */
 internal const val ABOUT_FIELDS =
-    "$ABOUT.videoPrimaryInfoRenderer(viewCount.videoViewCountRenderer(shortViewCount.simpleText,extraShortViewCount.simpleText,viewCount.runs.text),relativeDateText.simpleText,dateText.simpleText" +
+    "$ABOUT.videoPrimaryInfoRenderer(title.runs.text,viewCount.videoViewCountRenderer(shortViewCount.simpleText,extraShortViewCount.simpleText,viewCount.runs.text),relativeDateText.simpleText,dateText.simpleText" +
         ",videoActions.menuRenderer.topLevelButtons.segmentedLikeDislikeButtonViewModel.likeButtonViewModel.likeButtonViewModel" +
         ".toggleButtonViewModel.toggleButtonViewModel.defaultButtonViewModel.buttonViewModel.title)" +
-        ",$ABOUT.videoSecondaryInfoRenderer(owner.videoOwnerRenderer(thumbnail.thumbnails,subscriberCountText.simpleText)" +
+        ",$ABOUT.videoSecondaryInfoRenderer(owner.videoOwnerRenderer(title.runs.text,thumbnail.thumbnails,subscriberCountText.simpleText)" +
         ",attributedDescription(content,commandRuns(startIndex,length" +
         ",onTap.innertubeCommand(urlEndpoint.url,watchEndpoint.videoId,browseEndpoint.browseId))" +
         ",attachmentRuns(startIndex,element.type.imageType.image.sources.url)))" +
@@ -67,6 +69,7 @@ internal const val ABOUT_FIELDS =
 internal fun aboutIn(response: String): About {
     val contents = json.parseToJsonElement(response)
     fun text(name: String, key: String = "simpleText") = contents.find(name)?.get(key)?.jsonPrimitive?.content
+    fun titleOf(name: String) = contents.find(name)?.get("title")?.let { json.decodeFromJsonElement<Text>(it).toString() }.orEmpty()
     val avatar = contents.find("videoOwnerRenderer")?.get("thumbnail")?.let { json.decodeFromJsonElement<Thumbnails>(it).largest }
     val description = contents.find("attributedDescription")?.let { passagesIn(json.decodeFromJsonElement(it)) }.orEmpty()
     return About(
@@ -84,6 +87,8 @@ internal fun aboutIn(response: String): About {
         commentsOf(contents),
         chatOf(contents, replay = true),
         chatOf(contents, replay = false),
+        titleOf("videoPrimaryInfoRenderer"),
+        titleOf("videoOwnerRenderer"),
     )
 }
 

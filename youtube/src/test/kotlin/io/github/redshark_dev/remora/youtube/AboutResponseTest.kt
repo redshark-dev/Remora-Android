@@ -23,16 +23,16 @@ class AboutResponseTest {
         val logos = listOf(logo(start + 1, "instagram"), logo(start + shown[1].length + 2, "youtube"), logo(start + shown[1].length + shown[2].length + 2, "youtube"))
         val about = aboutIn(
             answer(
-                """"viewCount":{"videoViewCountRenderer":{"shortViewCount":{"simpleText":"23M views"}}},"relativeDateText":{"simpleText":"12 years ago"},
+                """"title":{"runs":[{"text":"Big Buck "},{"text":"#Bunny"}]},"viewCount":{"videoViewCountRenderer":{"shortViewCount":{"simpleText":"23M views"}}},"relativeDateText":{"simpleText":"12 years ago"},
                 "dateText":{"simpleText":"Nov 10, 2014"},"videoActions":${likes("111K")}""",
-                """"owner":{"videoOwnerRenderer":{"thumbnail":{"thumbnails":[{"url":"https://yt3.ggpht.com/a=s48","width":48,"height":48},
+                """"owner":{"videoOwnerRenderer":{"title":{"runs":[{"text":"Blender"}]},"thumbnail":{"thumbnails":[{"url":"https://yt3.ggpht.com/a=s48","width":48,"height":48},
                   {"url":"https://yt3.ggpht.com/a=s176","width":176,"height":176}]},"subscriberCountText":{"simpleText":"1.26M subscribers"}}},
                 ${description(text + shown.joinToString(""), listOf(link(0, 4, """"watchEndpoint":{"videoId":"this"}""")) + links, logos)}""",
             ),
         )
         assertEquals(
-            listOf("https://yt3.ggpht.com/a=s176", "1.26M subscribers", "111K", "23M views", "12 years"),
-            listOf(about.avatar, about.subscribers, about.likes, about.views, about.age),
+            listOf("Big Buck #Bunny", "Blender", "https://yt3.ggpht.com/a=s176", "1.26M subscribers", "111K", "23M views", "12 years"),
+            listOf(about.title, about.channel, about.avatar, about.subscribers, about.likes, about.views, about.age),
         )
         assertEquals(
             listOf(

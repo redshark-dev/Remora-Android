@@ -418,7 +418,10 @@ fun BoxScope.Stopped(playback: Playback) {
             }
             is Message -> {
                 ShowAtTop(it)
-                Retry(videoNoteStyle, playback::retry)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BasicText(it.text, Modifier.padding(horizontal = 24.dp), videoNoteStyle.copy(textAlign = TextAlign.Center), overflow = TextOverflow.Ellipsis, maxLines = 3)
+                    Retry(videoNoteStyle, playback::retry)
+                }
             }
         }
     }

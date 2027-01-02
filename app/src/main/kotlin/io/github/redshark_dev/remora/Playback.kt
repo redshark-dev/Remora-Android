@@ -1016,12 +1016,16 @@ class Playback(private val app: Remora) : Player.Listener {
         video = loaded
         live = loaded.stream?.live == true
         val told = current?.run { copy(title = loaded.title, channel = loaded.author, seconds = loaded.seconds, thumbnail = loaded.thumbnail, short = short || loaded.short, channelId = loaded.channel) }
-        if (short != null) short = told else change(queue.copy(current = told))
+        tell(told)
         if (loaded.short) scope.launch(storage) { app.storage.shorts().learn(id) }
         scope.launch(Dispatchers.Main.immediate) { loadSubscription(loaded.channel) }
         if (listed == null) listed = Listed(app.storage.library(), scope, listOf(id)) {
             listOf(Kept(id, "", loaded.title, loaded.author, loaded.seconds, loaded.thumbnail, 0, published(), short = loaded.short, channelId = loaded.channel))
         }
+    }
+
+    private fun tell(told: Queued?) {
+        if (short != null) short = told else change(queue.copy(current = told))
     }
 
     private fun published() = about?.age?.let(::millisOf)?.let { now() - it } ?: current?.published
@@ -1371,6 +1375,7 @@ class Playback(private val app: Remora) : Player.Listener {
                     about to app.watched.unopened(about.related)
                 }
                 about = loaded
+                current?.takeIf { it.title.isEmpty() }?.let { tell(it.copy(title = loaded.title, channel = loaded.channel)) }
                 related.show(first.items, first.next)
                 snapshotFlow { related.items.isNotEmpty() || related.rest !is Feed.Rest.Loading }.first { it }
                 if (player.playbackState == Player.STATE_ENDED && player.playWhenReady) suggest()
