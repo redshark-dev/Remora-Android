@@ -204,15 +204,27 @@ fun ChatSwitch(chat: OpenChat, colours: Colours) {
 
 /** In a replay that is the time of the video. */
 @Composable
-fun RowScope.ToNewest(chat: OpenChat, playback: Playback) = AnimatedVisibility(
-    chat.chosen && !chat.following,
-    Modifier.align(Alignment.CenterVertically),
+fun RowScope.ToNewest(chat: OpenChat, playback: Playback) {
+    val time by remember(chat) { derivedStateOf { if (chat is ChatReplay) clock(playback.running(chat.now)) else null } }
+    Return(chat.chosen && !chat.following, if (chat is ChatReplay) stringResource(R.string.to_time) else null, { chat.following = true }, Modifier.align(Alignment.CenterVertically)) {
+        BasicText(time ?: stringResource(R.string.newest), style = returnStyle, maxLines = 1)
+    }
+}
+
+val returnStyle = buttonType.copy(dark.background, fontFeatureSettings = DIGITS)
+
+/** Shows while a list does not follow, and leads back to where it would be. */
+@Composable
+fun Return(shown: Boolean, hint: String?, press: () -> Unit, modifier: Modifier, content: @Composable RowScope.() -> Unit) = AnimatedVisibility(
+    shown,
+    modifier,
     enter = fadeIn(spring(stiffness = 700f)) + scaleIn(spring(stiffness = 700f), 0.8f),
     exit = fadeOut(spring(stiffness = 700f)) + scaleOut(spring(stiffness = 700f), 0.8f),
 ) {
-    val time by remember(chat) { derivedStateOf { if (chat is ChatReplay) clock(playback.running(chat.now)) else null } }
-    Box(
-        Modifier.clickable(onClickLabel = if (chat is ChatReplay) stringResource(R.string.to_time) else null, role = Role.Button) { chat.following = true }.height(48.dp).pill { dark.text }.padding(horizontal = 16.dp),
-        Alignment.Center,
-    ) { BasicText(time ?: stringResource(R.string.newest), style = buttonType.copy(dark.background, fontFeatureSettings = DIGITS), maxLines = 1) }
+    Row(
+        Modifier.clickable(onClickLabel = hint, role = Role.Button, onClick = press).height(48.dp).pill { dark.text }.padding(horizontal = 16.dp),
+        Arrangement.spacedBy(8.dp),
+        Alignment.CenterVertically,
+        content,
+    )
 }

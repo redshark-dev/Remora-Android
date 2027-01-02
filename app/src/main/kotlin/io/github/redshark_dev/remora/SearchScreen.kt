@@ -412,13 +412,13 @@ private fun Suggestion(offer: Offer, typed: String, colours: Colours, modifier: 
 
 /** What was [typed] stands out. */
 @Composable
-fun Offered(offer: String, typed: String, colours: Colours) {
-    val text = buildAnnotatedString {
-        append(offer)
-        val at = offer.indexOf(typed, ignoreCase = true)
-        if (typed.isNotEmpty() && at >= 0) addStyle(SpanStyle(colours.text, fontWeight = FontWeight.SemiBold), at, at + typed.length)
-    }
-    BasicText(text, style = bodyType.copy(if (typed.isEmpty()) colours.text else colours.secondary), overflow = TextOverflow.StartEllipsis, maxLines = 1)
+fun Offered(offer: String, typed: String, colours: Colours) =
+    BasicText(marked(offer, typed, colours), style = bodyType.copy(if (typed.isEmpty()) colours.text else colours.secondary), overflow = TextOverflow.StartEllipsis, maxLines = 1)
+
+fun marked(text: String, typed: String, colours: Colours) = buildAnnotatedString {
+    append(text)
+    val at = text.indexOf(typed, ignoreCase = true)
+    if (typed.isNotEmpty() && at >= 0) addStyle(SpanStyle(colours.text, fontWeight = FontWeight.SemiBold), at, at + typed.length)
 }
 
 @Composable

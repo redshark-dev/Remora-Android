@@ -60,9 +60,16 @@ fun VideoSheet(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifier)
     val card = chosen.takeIf { it in cards } ?: Card.Speed
     var all by remember(playback.id) { mutableStateOf(false) }
     if (all && captioned) return Languages(playback, sheet, bottom, modifier) { all = false }
-    SheetFrame(sheet, stringResource(R.string.video_settings), bottom, modifier) { end ->
+    val track = trackToRead(playback)
+    var whole by remember(playback.id) { mutableStateOf(false) }
+    if (whole && track != null) return WholeTranscript(playback, track, sheet, bottom, modifier) { whole = false }
+    val below = track.takeIf { !sheet.beside }
+    SheetFrame(sheet, stringResource(R.string.video_settings), if (below != null) modifier.fillMaxHeight() else modifier, onSheet, {
+        if (below != null) Bar(onCard, R.drawable.ic_down, R.string.close, sheet::close, Modifier.padding(end = 12.dp, bottom = bottom + 12.dp), pill = null)
+        else Bar(onSheet, if (sheet.beside) R.drawable.ic_ahead else R.drawable.ic_down, R.string.close, sheet::close, Modifier.padding(bottom = bottom), pill = if (track != null) ({ ToTranscript { whole = true } }) else null)
+    }) {
         Column(
-            (if (sheet.beside) Modifier.fillMaxHeight() else Modifier).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = end),
+            (if (sheet.beside) Modifier.fillMaxHeight() else Modifier).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = if (below != null) 16.dp else bottom + underBar()),
             Arrangement.Center,
             Alignment.CenterHorizontally,
         ) {
@@ -88,6 +95,7 @@ fun VideoSheet(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifier)
                 }
             }
         }
+        if (below != null) SmallTranscript(playback, below, Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, bottom = bottom + 8.dp)) { whole = true }
     }
 }
 

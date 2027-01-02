@@ -80,6 +80,7 @@ import io.github.redshark_dev.remora.youtube.Track
 import io.github.redshark_dev.remora.youtube.Unplayable
 import io.github.redshark_dev.remora.youtube.Video
 import io.github.redshark_dev.remora.youtube.YouTube
+import io.github.redshark_dev.remora.youtube.sentences
 import io.github.redshark_dev.remora.youtube.streamOf
 import io.github.redshark_dev.remora.youtube.withoutHdrAndDubs
 import java.io.File
@@ -315,7 +316,11 @@ class Playback(private val app: Remora) : Player.Listener {
     /** What stands on the video now. */
     var caption by mutableStateOf<String?>(null)
         private set
-    private var lines = emptyList<Line>()
+
+    /** The last one that was asked for, whether its captions are on or not. */
+    var transcript by mutableStateOf<Transcript?>(null)
+        private set
+    private val lines get() = transcript?.takeIf { it.track.id == wanted }?.lines.orEmpty()
     private var reading: Job? = null
 
     /** Goes before [speed] while a finger holds the video. */
@@ -839,6 +844,8 @@ class Playback(private val app: Remora) : Player.Listener {
         rested = null
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
         choose(null)
+        reading?.cancel()
+        transcript = null
         video = null
         about = null
         picked = false
@@ -895,27 +902,39 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private fun choose(track: Track?) {
         if (track?.id == wanted) return
-        reading?.cancel()
         wanted = track?.id
-        lines = emptyList()
         caption = null
-        val id = id ?: return
-        if (track == null) return
+        if (track == null || id == null) return
         Steps.add(Step.CaptionsChosen)
-        fun failed() {
+        read(track)
+        watch()
+    }
+
+    /** Loads what a [track] says, unless that is there or on its way. */
+    fun read(track: Track) {
+        val id = id ?: return
+        if (transcript?.run { this.track.id == track.id && failed == null } == true) return
+        reading?.cancel()
+        val asked = Transcript(track)
+        transcript = asked
+        fun failed(reason: Int) {
+            asked.failed = Feed.Rest.Failed(reason) { read(track) }
+            if (wanted != track.id) return
             wanted = null
             message.value = Message(app.getString(R.string.captions_failed), { if (this.id == id) choose(track) })
         }
         reading = scope.launch {
             try {
-                lines = scope.request { app.downloads.copies.captions(id)[track.id] ?: youtube.lines(id, track) }
+                val lines = scope.request { app.downloads.copies.captions(id)[track.id] ?: youtube.lines(id, track) }
+                asked.sentences = withContext(Dispatchers.Default) { lines.sentences() }
+                asked.lines = lines
                 watch()
             } catch (_: IOException) {
-                failed()
+                failed(R.string.no_connection)
             } catch (_: Unplayable) {
-                failed()
+                failed(R.string.captions_failed)
             } catch (_: IllegalArgumentException) {
-                failed()
+                failed(R.string.captions_failed)
             }
         }
     }

@@ -165,6 +165,8 @@
     <string name="percent_60">60 %</string>
     <string name="full">Full</string>
     <string name="captions_failed">Captions failed to load</string>
+    <string name="transcript">Transcript</string>
+    <string name="no_transcript">No transcript</string>
     <string name="sleep_timer">Sleep timer</string>
     <string name="minutes">%d min</string>
     <string name="in_minutes">in %d min</string>

@@ -84,6 +84,10 @@ fun CaptionExample() = Box(Modifier.fillMaxWidth(), Alignment.Center) {
     }
 }
 
+/** With captions off the one they would have. */
+@Composable
+fun trackToRead(playback: Playback) = playback.track ?: usualOf(playback).firstOrNull()
+
 @Composable
 private fun usualOf(playback: Playback): List<Track> {
     val video = playback.video ?: return emptyList()
