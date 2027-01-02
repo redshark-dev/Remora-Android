@@ -4,9 +4,9 @@
 
 Every frame arrives on time at the display's highest refresh rate, and a tapped video starts at once.
 Flow is the baseline: we compare release builds on the same phone.
-`Comparison` in `benchmark` measures both apps. Its numbers count only while `adb shell dumpsys thermalservice` reports status 0: a hot phone runs its fast cores slower.
+`benchmark/compare.py` measures both apps. It stops when the phone gets hot, because a hot phone runs its fast cores slower.
 
-Targets on a Galaxy A71 (60 Hz, Android 13), set from Flow 3.0.5. A test runs 5 iterations; repeat it only when a value is far off:
+Targets on a Galaxy A71 (60 Hz, Android 13), set from Flow 3.0.5. A test runs 5 rounds; repeat it only when a value is far off:
 
 | Measured | Flow | Target |
 |---|---|---|
@@ -36,7 +36,7 @@ Flow always means the [upstream app](https://github.com/Flow-Tube/Flow).
 
 - `youtube`: talks to YouTube. Plain Kotlin without Android, so its tests need no emulator.
 - `app`: UI, playback and everything else that needs Android.
-- `benchmark`: startup, scrolling and mini player, measured on a real phone.
+- `benchmark`: the baseline profile, and the scripts that measure startup, scrolling and mini player on a real phone.
 
 A new module needs a reason such as build time or a platform boundary.
 
@@ -177,14 +177,15 @@ Offer the fix upstream as well, so the copy can go again.
 - The assigned stream server is sometimes unreachable, and waiting for the dead one costs 3 s per start. So the player's first requests go to all servers of a video at once, the first usable answer counts and the others are cancelled. A refusal never wins, but is reported once no server is left. The connections are opened as soon as the servers are known, because the player asks only about 60 to 100 ms later.
 - Android raises the CPU clock while an activity launches, but not for a tap inside the app. The same code takes about twice as long from the search results as from a link, so measure both.
 - YouTube repeats videos across result pages. A lazy list crashes on 2 equal keys, so repeated ones are dropped.
-- After a pause Android runs the app on its slow cores, where a frame takes 3 to 4 times as long. A finger on the screen raises the clocks; swipes from UiAutomator do not, so the benchmark scrolls with a touchscreen of its own (`Finger`).
-- A video played before starts from the cache, about 80 ms sooner. The benchmark opens the same video every time, so it empties the cache of the measured app before each start, Flow's too. It taps with `Finger` as well, because a click from UiAutomator alone takes about 50 ms to arrive.
-- An updated app runs uncompiled until the phone compiles it at night, and misses many more frames. Before measuring, run `adb shell cmd package compile -f -m speed-profile <app>`, for Flow too.
-- With `StartupMode.COLD` Macrobenchmark drops the shader cache before every start, like the first start after an install, about 100 ms slower on the A71. The target is for daily starts, so `Comparison` keeps the cache. An install empties it: open the app once for a few seconds before measuring.
+- After a pause Android runs the app on its slow cores, where a frame takes 3 to 4 times as long. A finger on the screen raises the clocks; swipes from `input` do not, so the benchmark scrolls with a touchscreen of its own (`uinput`).
+- A video played before starts from the cache, about 80 ms sooner. The benchmark opens the same video every time, so it empties the cache of the measured app before each start, Flow's too. A measured tap comes from the same touchscreen.
+- An updated app runs uncompiled until the phone compiles it at night, and misses many more frames. So `compare.py` compiles the app first, Flow too.
+- The first start after an install has no shader cache and is about 100 ms slower on the A71. The target is for daily starts, so every test begins with a round that does not count.
 - 1 late frame puts the rest of its fling 1 frame behind, so count missed frames ("App Deadline Missed" in the trace) instead of reading P99. The app cannot avoid these, seen on the A71: the first use of a shader after an install (once, 20 to 40 ms), except where a hidden frame can use it earlier as `Mini.rehearse` does, Android giving the fast cores to another process or running late with its own compositor, and the garbage collector freeing many pictures at once.
 - The A71 raises its GPU clock only 2 to 3 frames after a movement starts. At the lowest step (180 of 700 MHz) a frame takes more than twice as long, so the first frame of a movement has no room for what something else covers, nor for buffers as large as the window. A `graphicsLayer` with an alpha between 0 and 1 makes one unless it uses `CompositingStrategy.ModulateAlpha`.
 - The emulator cannot judge smoothness: even the system settings app misses every frame there.
 - Debug builds are much slower than release builds. Never compare them.
 - Blur costs GPU time on every frame. Keep it to small areas.
-- On Android 13, Macrobenchmark uninstalls the measured app unless it runs with `CompilationMode.Ignore()`, and Gradle's `connected…AndroidTest` tasks can uninstall it too. To keep the data on a phone, use `adb install -r` and `adb shell am instrument -e class`. `StartupProfile` belongs on an emulator.
-- The Galaxy A71 can restart with a kernel panic while a benchmark runs (#29). The fault is in Samsung's kernel and also hit a run that measured Flow. About 30 starts without Macrobenchmark went without it, which is not enough to call that a way around. Run one test at a time, and after a restart check WiFi and mobile data and run that test again.
+- On Android 13, `StartupProfile` uninstalls the app it runs, so it belongs on an emulator. To keep the data on a phone, install with `adb install -r`, never with Gradle's `connected…AndroidTest`.
+- Macrobenchmark makes the Galaxy A71 restart with a kernel panic (#29). The fault is in Samsung's kernel, when one of the many shells it starts closes a file. So `benchmark/phone.sh` runs all rounds of a test in 1 shell. After a restart check WiFi and mobile data and run that test again.
+- A queue is written as a whole on every change, so its length counts. `benchmark/long.py` makes a backup for that, with 2,000 videos and other swipes. It replaces the settings of the app, so import it into a build with an ID of its own and measure that last.

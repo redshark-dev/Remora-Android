@@ -21,5 +21,4 @@ android {
 dependencies {
     implementation(libs.benchmark.macro)
     implementation(libs.test.junit)
-    implementation(libs.uiautomator)
 }
