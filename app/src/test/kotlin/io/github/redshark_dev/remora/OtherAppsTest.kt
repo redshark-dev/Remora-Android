@@ -138,6 +138,16 @@ class OtherAppsTest {
     }
 
     @Test
+    fun `reads the subscriptions of Yattee on YouTube`() {
+        val (title, stock) = read(
+            """[{"channelID":"$a","name":"Anna","avatarURLString":"https://picture/a","subscribedAt":"2026-01-02T03:04:05Z"},
+                {"channelID":"ben@video.example","name":"Ben","subscribedAt":"2026-01-02T03:04:05Z"}]""",
+        )
+        assertEquals(R.string.import_from_yattee, title)
+        assertEquals(listOf(Triple(a, "Anna", "https://picture/a")), stock.subscriptions.map { Triple(it.channel, it.name, it.picture) })
+    }
+
+    @Test
     fun `reads the channels of an OPML file`() {
         fun read(opml: String) = textIn(opml.byteInputStream(), "feeds", NOW).let { (title, stock) -> title to stock.subscriptions.map { it.channel to it.name } }
         val outlines = """<opml version="1.1"><body><outline text="Videos" title="Videos">

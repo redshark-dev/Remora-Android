@@ -22,6 +22,7 @@ fun jsonIn(file: InputStream, now: Long): Pair<Int, Stock> {
         FREETUBE.any(json::containsKey) -> R.string.import_from_freetube to freeTubeIn(rows, now)
         "viewHistory" in json -> R.string.import_from_flow to flowIn(json, now)
         json["format"].text == "flow-playlist" -> R.string.import_from_flow to flowPlaylistIn(json, now)
+        "channelID" in json -> R.string.import_from_yattee to Stock(rows.mapNotNull { subscription(it["channelID"].text, it["name"].text, it["avatarURLString"].text, now) }.distinctBy(Subscription::channel))
         LIBRETUBE.any(json::containsKey) || json["subscriptions"].objects.any { "channelId" in it } -> R.string.import_from_libretube to libreTubeIn(json, now)
         else -> R.string.import_from_newpipe to subscriptionsIn(json, now)
     }
