@@ -8,16 +8,18 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.decodeToSequence
 import org.w3c.dom.Element
 
-/** With the title of the import page. */
+/** With the title of the import page. Most apps write 1 object, others 1 per line or an array of them. */
 @OptIn(ExperimentalSerializationApi::class)
 fun jsonIn(file: InputStream, now: Long): Pair<Int, Stock> {
-    val json = Json.decodeFromStream<JsonObject>(file)
+    val rows = Json.decodeToSequence<JsonObject>(file).toList()
+    val json = rows.firstOrNull() ?: return R.string.unknown_file to Stock()
     return when {
         "watch_history" in json -> R.string.import_from_invidious to invidiousIn(json, now)
         json["format"].text == "Piped" -> R.string.import_from_piped to pipedIn(json, now)
+        LIBRETUBE.any(json::containsKey) || json["subscriptions"].objects.any { "channelId" in it } -> R.string.import_from_libretube to libreTubeIn(json, now)
         else -> R.string.import_from_newpipe to subscriptionsIn(json, now)
     }
 }
@@ -27,7 +29,7 @@ fun textIn(file: InputStream, name: String, now: Long): Pair<Int, Stock> {
     // No text holds a NUL, so a large file of another kind is not read to its end.
     val lines = file.bufferedReader().lineSequence().takeWhile { '\u0000' !in it }.map { it.trim(' ', '\t', '\uFEFF') }.filter(String::isNotEmpty).toList()
     if (lines.firstOrNull()?.startsWith('<') == true) return R.string.import_from_opml to Stock(channelsIn(lines.joinToString("\n"), now))
-    return R.string.import_from_links to listed("links", listOf(name to lines.filter { it[0] !in "#;]" }.mapNotNull(::videoId)), now)
+    return R.string.import_from_links to listed("links", listOf(name to lines.filter { it[0] !in "#;]" }.mapNotNull { opening("links", videoId(it)) }), now)
 }
 
 private fun channelsIn(opml: String, now: Long): List<Subscription> {
@@ -38,40 +40,80 @@ private fun channelsIn(opml: String, now: Long): List<Subscription> {
     }.distinctBy(Subscription::channel)
 }
 
-/** IDs only. The history starts with the oldest and tells no times, so its rows count up from 1970. */
-private fun invidiousIn(json: JsonObject, now: Long) = listed("invidious", json["playlists"].objects.map { it["title"].text.orEmpty() to it["videos"].texts.filter(VIDEO::matches) }, now).copy(
-    subscriptions = json["subscriptions"].texts.filter(CHANNEL::matches).distinct().map { Subscription(it, "", now) },
-    history = json["watch_history"].texts.filter(VIDEO::matches).distinct().mapIndexed { index, it -> Opening("invidious:$it", it, "", "", "", 0, picture(it), null, index + 1L) },
+private fun invidiousIn(json: JsonObject, now: Long): Stock {
+    fun videos(ids: JsonElement?) = ids.texts.mapNotNull { opening("invidious", it) }
+    return listed("invidious", json["playlists"].objects.map { it["title"].text.orEmpty() to videos(it["videos"]) }, now).copy(
+        subscriptions = json["subscriptions"].texts.mapNotNull { subscription(it, null, null, now) }.distinctBy(Subscription::channel),
+        history = videos(json["watch_history"]).undated(),
+    )
+}
+
+/** Whoever exports chooses the fields of the history, and only the ID is always there. */
+private fun pipedIn(json: JsonObject, now: Long) = listed("piped", linked("piped", json), now).copy(
+    history = json["watchHistory"].objects.mapNotNull {
+        val place = it["currentTime"].text?.toDoubleOrNull()?.times(1_000)?.toLong()
+        opening("piped", it["videoId"].text, it["title"].text, it["uploaderUrl"].text, it["uploaderName"].text, it["duration"].number, opened = it["watchedAt"].number, place = place)
+    }.distinctBy(Opening::id),
 )
 
-private fun pipedIn(json: JsonObject, now: Long) = listed("piped", json["playlists"].objects.map { it["name"].text.orEmpty() to it["videos"].texts.mapNotNull(::videoId) }, now).copy(
-    history = json["watchHistory"].objects.mapNotNull(::opening).distinctBy(Opening::id),
-)
+/** The playlists of Piped, which hold links. */
+private fun linked(source: String, json: JsonObject) = json["playlists"].objects.map { list -> list["name"].text.orEmpty() to list["videos"].texts.mapNotNull { opening(source, videoId(it)) } }
 
-/** Whoever exports chooses the fields, and only the ID is always there. */
-private fun opening(row: JsonObject): Opening? {
-    val video = row["videoId"].text?.takeIf(VIDEO::matches) ?: return null
-    val seconds = maxOf(row["duration"].text?.toLongOrNull() ?: 0, 0)
-    val opened = row["watchedAt"].text?.toLongOrNull() ?: 1
-    val place = ((row["currentTime"].text?.toDoubleOrNull() ?: 0.0) * 1_000).toLong()
+/** Values that match a default are left out. */
+private fun libreTubeIn(json: JsonObject, now: Long): Stock {
+    val places = json["watchPositions"].objects.associate { it["videoId"].text to it["position"].number }
+    fun video(row: JsonObject) = opening(
+        "libretube", row["videoId"].text, row["title"].text, row["uploaderUrl"].text, row["uploader"].text, row["duration"].number,
+        instant("${row["uploadDate"].text}T00:00:00Z"), place = places[row["videoId"].text], short = row["isShort"].text == "true",
+    )
+    val lists = json["localPlaylists"].objects.map { (it["playlist"] as? JsonObject)?.get("name").text.orEmpty() to it["videos"].objects.mapNotNull(::video) }
+    return listed("libretube", lists.ifEmpty { linked("libretube", json) }, now).copy(
+        subscriptions = (json["subscriptions"] ?: json["localSubscriptions"]).objects.mapNotNull { subscription(it["channelId"].text, it["name"].text, it["avatar"].text, now) }.distinctBy(Subscription::channel),
+        history = json["watchHistory"].objects.mapNotNull(::video).undated(),
+        playlists = json["playlistBookmarks"].objects.mapNotNull { playlist(it["playlistId"].text, it["playlistName"].text, it["uploader"].text, it["videos"].number, it["thumbnailUrl"].text, now) }.distinctBy(KeptPlaylist::id),
+    )
+}
+
+fun subscription(link: String?, name: String?, picture: String?, now: Long) = channel(link.orEmpty())?.let { Subscription(it, name.orEmpty(), now, picture = picture) }
+
+fun playlist(link: String?, name: String?, channel: String?, count: Long?, picture: String?, now: Long) = PLAYLIST.matchEntire(link.orEmpty())?.let {
+    KeptPlaylist(it.groupValues[1], name.orEmpty(), channel, count?.takeIf { it > 0 }?.let { if (it == 1L) "1 video" else "$it videos" }, picture, now)
+}
+
+/** Null without the ID of a [video]. All else may be missing. [seconds] is its length, all other numbers are milliseconds. */
+fun opening(
+    source: String, video: String?, title: String? = null, channelLink: String? = null, name: String? = null, seconds: Long? = null,
+    published: Long? = null, opened: Long? = null, place: Long? = null, done: Boolean = false, short: Boolean = false,
+): Opening? {
+    if (video == null || !VIDEO.matches(video)) return null
+    val length = maxOf(seconds ?: 0, 0)
+    val left = maxOf(place ?: 0, 0)
     return Opening(
-        "piped:$video:${opened / 1_000}", video, row["title"].text.orEmpty(), channel(row["uploaderUrl"].text.orEmpty()).orEmpty(), row["uploaderName"].text.orEmpty(),
-        seconds, picture(video), null, opened, place, watched = watched(place, seconds),
+        "$source:$video:${(opened ?: 0) / 1_000}", video, title.orEmpty(), channel(channelLink.orEmpty()).orEmpty(), name.orEmpty(), length, picture(video),
+        published?.takeIf { it > 0 }, maxOf(opened ?: 0, UNDATED), left, watched = done || watched(left, length), short = short,
     )
 }
 
-/** The [playlists] of a [source] that knows their names and the IDs of their videos. Those of the same name become 1, and empty ones are left out. */
-private fun listed(source: String, playlists: List<Pair<String, List<String>>>, now: Long): Stock {
+/** For a history that starts with the oldest and tells no times: its rows count up from 1970. */
+fun List<Opening>.undated() = distinctBy(Opening::video).mapIndexed { index, it -> it.copy(opened = UNDATED + index) }
+
+/** As the rows of a [list], since they were opened or else [now]. */
+fun List<Opening>.on(list: String, now: Long) = distinctBy(Opening::video).mapIndexed { index, it ->
+    it.kept().copy(list = list, since = if (it.opened > UNDATED) it.opened else now, position = index.toLong())
+}
+
+/** The [playlists] of a [source] that knows their names. Those of the same name become 1, and empty ones are left out. */
+fun listed(source: String, playlists: List<Pair<String, List<Opening>>>, now: Long): Stock {
     val lists = playlists.filter { it.second.isNotEmpty() }.groupBy({ (name) -> OwnList("$source:$name", name, now) }) { it.second }
-    return Stock(
-        lists = lists.keys.toList(),
-        kept = lists.flatMap { (list, videos) ->
-            videos.flatten().distinct().mapIndexed { index, it -> Kept(it, list.id, "", "", 0, picture(it), now, position = index.toLong()) }
-        },
-    )
+    return Stock(lists = lists.keys.toList(), kept = lists.flatMap { (list, videos) -> videos.flatten().on(list.id, now) })
 }
 
-private val JsonElement?.objects get() = (this as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-private val JsonElement?.texts get() = (this as? JsonArray).orEmpty().mapNotNull { it.text }
+val JsonElement?.objects get() = (this as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+val JsonElement?.texts get() = (this as? JsonArray).orEmpty().mapNotNull { it.text }
+val JsonElement?.number get() = text?.toDoubleOrNull()?.toLong()
 
+/** When a video was opened, if nothing tells it. */
+private const val UNDATED = 1L
+private val LIBRETUBE = listOf("localPlaylists", "localSubscriptions", "playlistBookmarks", "playlists", "watchHistory", "watchPositions")
+private val PLAYLIST = Regex("""(?:https://www\.youtube\.com/playlist\?list=)?([\w-]+)""")
 private val FEED = Regex("""youtube\.com/feeds/videos\.xml\?channel_id=(UC[\w-]{22})""")

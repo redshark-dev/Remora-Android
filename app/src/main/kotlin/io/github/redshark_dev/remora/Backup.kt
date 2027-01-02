@@ -212,7 +212,7 @@ class Backup(private val app: Remora) {
         return when {
             from.all { starts(it, "PK\u0003\u0004") } -> single?.let(::newPipeIn)?.let { R.string.import_from_newpipe to it } ?: (R.string.import_from_takeout to takeoutIn(from))
             single == null -> throw Unreadable(R.string.unknown_file)
-            starts(single, "{") -> open(single).use { jsonIn(it, System.currentTimeMillis()) }
+            starts(single, "{") || starts(single, "[") -> open(single).use { jsonIn(it, System.currentTimeMillis()) }
             starts(single, "SQLite format 3") -> R.string.import_from_remora to open(single).use { copied(it, ::stockIn) }
             else -> open(single).use { textIn(it, app.nameOf(single).orEmpty().substringBeforeLast('.'), System.currentTimeMillis()) }
         }

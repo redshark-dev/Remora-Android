@@ -57,6 +57,34 @@ class OtherAppsTest {
     }
 
     @Test
+    fun `reads LibreTube, which leaves out what matches a default`() {
+        val (title, stock) = read(
+            """{"watchHistory":[{"videoId":"video-aaaaa","title":"Tea","uploadDate":"2025-03-01","uploader":"Anna","uploaderUrl":"$a","duration":600},
+                {"videoId":"video-bbbbb","title":"Walk","uploader":"Anna","uploaderUrl":"$a","duration":30,"isShort":true},{"videoId":"broken"}],
+                "watchPositions":[{"videoId":"video-aaaaa","position":240000},{"videoId":"video-bbbbb","position":29000}],
+                "subscriptions":[{"channelId":"$a","url":"https://www.youtube.com/channel/$a","name":"Anna","avatar":"https://picture/a"},{"channelId":"$b"}],
+                "localPlaylists":[{"playlist":{"id":3,"name":"Road"},"videos":[{"id":1,"playlistId":3,"videoId":"video-bbbbb","title":"Walk","uploader":"Anna","uploaderUrl":"/channel/$a","duration":30},{"id":2,"playlistId":3,"videoId":"video-aaaaa"}]}],
+                "playlists":[{"name":"Road","videos":["https://www.youtube.com/watch?v=video-bbbbb"]}],
+                "playlistBookmarks":[{"playlistId":"PLcourse","playlistName":"Course","uploader":"Anna","videos":15}]}""",
+        )
+        assertEquals(R.string.import_from_libretube, title)
+        assertEquals(listOf(Triple(a, "Anna", "https://picture/a"), Triple(b, "", null)), stock.subscriptions.map { Triple(it.channel, it.name, it.picture) })
+        assertEquals(
+            listOf(
+                Opening("libretube:video-aaaaa:0", "video-aaaaa", "Tea", a, "Anna", 600, picture("video-aaaaa"), 1_740_787_200_000, 1, 240_000),
+                Opening("libretube:video-bbbbb:0", "video-bbbbb", "Walk", a, "Anna", 30, picture("video-bbbbb"), null, 2, 29_000, watched = true, short = true),
+            ),
+            stock.history,
+        )
+        assertEquals(mapOf("Road" to listOf("video-bbbbb", "video-aaaaa")), stock.listed())
+        assertEquals(listOf("Walk" to a, "" to null), stock.kept.map { it.title to it.channelId })
+        assertEquals(listOf(Triple("PLcourse", "Anna", "15 videos")), stock.playlists.map { Triple(it.id, it.channel, it.count) })
+        assertEquals(Stock(), stock.newTo(stock))
+        for (old in listOf("""{"localSubscriptions":[{"channelId":"$a"}]}""", """{"subscriptions":[{"channelId":"$a"}]}""")) assertEquals(listOf(a), read(old).second.subscriptions.map(Subscription::channel))
+        assertEquals(mapOf("Road" to listOf("video-bbbbb")), read("""{"playlists":[{"name":"Road","videos":["https://www.youtube.com/watch?v=video-bbbbb"]}]}""").second.listed())
+    }
+
+    @Test
     fun `reads the channels of an OPML file`() {
         fun read(opml: String) = textIn(opml.byteInputStream(), "feeds", NOW).let { (title, stock) -> title to stock.subscriptions.map { it.channel to it.name } }
         val outlines = """<opml version="1.1"><body><outline text="Videos" title="Videos">
