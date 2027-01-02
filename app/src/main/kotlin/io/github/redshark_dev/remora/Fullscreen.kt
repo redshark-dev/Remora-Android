@@ -242,7 +242,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
 
     /** `atEnd` once brightness or volume cannot go further. */
     fun drag(by: Float, atEnd: () -> Unit) {
-        if (ignored || moving) return
+        if (ignored || moving || mini.lock.on) return
         if (levels.on) {
             if (levels.drag(-by / 3)) atEnd()
         } else if (on) drop = (drop + by).coerceIn(0f, 1f) else pull = (pull - by).coerceIn(0f, 1f)
