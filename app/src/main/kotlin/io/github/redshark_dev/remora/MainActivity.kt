@@ -148,6 +148,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (!inPictureInPicture) app.downloads.asked?.let { Box(Modifier.fillMaxSize()) { DownloadSheet(it, app.downloads, playback, large) } }
                 if (!inPictureInPicture) Messages(if (large) dark else systemColours())
+                if (!inPictureInPicture && mini.lock.on) Locked(mini.lock)
             }
         }
     }

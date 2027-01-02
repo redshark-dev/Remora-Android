@@ -20,6 +20,10 @@
     <string name="controls">Controls</string>
     <string name="fullscreen">Fullscreen</string>
     <string name="leave_fullscreen">Leave fullscreen</string>
+    <string name="lock">Lock</string>
+    <string name="locked">Locked</string>
+    <string name="unlock">Unlock</string>
+    <string name="hold_to_unlock">Hold to unlock</string>
     <string name="one_and_a_half_speed">1.5×</string>
     <string name="double_speed">2×</string>
     <string name="triple_speed">3×</string>
@@ -116,6 +120,7 @@
     <string name="fifteen_seconds">15 s</string>
     <string name="thirty_seconds">30 s</string>
     <string name="holding">Holding</string>
+    <string name="lock_in_fullscreen">Lock in fullscreen</string>
     <string name="speed">Speed</string>
     <string name="normal_speed">Back to 1×</string>
     <string name="time_left">%s left</string>

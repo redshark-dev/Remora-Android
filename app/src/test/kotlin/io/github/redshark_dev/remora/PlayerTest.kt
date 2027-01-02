@@ -10,9 +10,19 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class PlayerTest {
+    @Test
+    fun `controls a video shows while locked wait for unlocking`() {
+        val lock = Lock().apply { on = true }
+        val controls = Controls(lock, shown = false).apply { shown = true }
+        assertFalse(controls.shown)
+        lock.on = false
+        assertTrue(controls.shown)
+    }
+
     @Test
     fun `the picture fills one side of the window and is centred on the other`() {
         assertEquals(Rect(200f, 0f, 1800f, 900f), fit(Size(2000f, 900f), 16f / 9))
