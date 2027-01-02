@@ -23,6 +23,7 @@ fun jsonIn(file: InputStream, now: Long): Pair<Int, Stock> {
         "viewHistory" in json -> R.string.import_from_flow to flowIn(json, now)
         json["format"].text == "flow-playlist" -> R.string.import_from_flow to flowPlaylistIn(json, now)
         "channelID" in json -> R.string.import_from_yattee to Stock(rows.mapNotNull { subscription(it["channelID"].text, it["name"].text, it["avatarURLString"].text, now) }.distinctBy(Subscription::channel))
+        "streamtube_backup" in json -> R.string.import_from_streamtube to streamTubeIn(json, now)
         LIBRETUBE.any(json::containsKey) || json["subscriptions"].objects.any { "channelId" in it } -> R.string.import_from_libretube to libreTubeIn(json, now)
         else -> R.string.import_from_newpipe to subscriptionsIn(json, now)
     }
@@ -121,6 +122,18 @@ private fun flowPlaylistIn(json: JsonObject, now: Long): Stock {
         "liked" -> listed("flow", emptyList(), now, mapOf(Shelf.Liked to videos))
         else -> listed("flow", listOf(about?.get("name").text.orEmpty() to videos), now)
     }
+}
+
+private fun streamTubeIn(json: JsonObject, now: Long): Stock {
+    fun video(row: JsonElement?, about: JsonObject? = null) = (row as? JsonObject)?.let {
+        opening("streamtube", it["id"].text, it["title"].text, it["channelUrl"].text, it["channelName"].text, it["durationSec"].number, opened = about?.get("watchedAt").number, place = about?.get("positionMs").number, short = about?.get("isShort").yes)
+    }
+    val lists = json["playlists"].objects.groupBy({ it["system"].number ?: 0 }) { it["name"].text.orEmpty() to it["videos"].objects.mapNotNull(::video) }
+    return listed("streamtube", lists[0].orEmpty(), now, mapOf(Shelf.Liked to lists[1].orEmpty().flatMap { it.second }, Shelf.Saved to lists[2].orEmpty().flatMap { it.second })).copy(
+        subscriptions = json["subscriptions"].objects.mapNotNull { subscription(it["id"].text, it["name"].text, it["avatar"].text, now) }.distinctBy(Subscription::channel),
+        history = json["history"].objects.mapNotNull { video(it["video"], it) }.distinctBy(Opening::id),
+        playlists = json["saved"].objects.mapNotNull { playlist(it["url"].text, it["name"].text, it["uploader"].text, it["count"].number, it["thumbnail"].text, now) }.distinctBy(KeptPlaylist::id),
+    )
 }
 
 fun subscription(link: String?, name: String?, picture: String?, now: Long) = channel(link.orEmpty())?.let { Subscription(it, name.orEmpty(), now, picture = picture) }

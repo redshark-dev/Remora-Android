@@ -148,6 +148,23 @@ class OtherAppsTest {
     }
 
     @Test
+    fun `reads Stream Tube, which numbers the lists it has by itself`() {
+        fun video(id: String, title: String) = """{"id":"$id","title":"$title","channelName":"Anna","channelUrl":"https://www.youtube.com/channel/$a","thumbnail":null,"durationSec":600}"""
+        val (title, stock) = read(
+            """{"streamtube_backup":1,"subscriptions":[{"url":"https://www.youtube.com/channel/$a","id":"$a","name":"Anna","avatar":"https://picture/a","at":5}],
+                "history":[{"video":${video("video-aaaaa", "Tea")},"watchedAt":1780000000123,"positionMs":240000,"isShort":true}],
+                "playlists":[{"id":1,"name":"Liked","system":1,"videos":[${video("video-aaaaa", "Tea")}]},{"id":2,"name":"Watch later","system":2,"videos":[${video("video-bbbbb", "Walk")}]},{"id":7,"name":"Road","videos":[${video("video-ccccc", "Cake")}]}],
+                "saved":[{"url":"https://www.youtube.com/playlist?list=PLcourse","name":"Course","thumbnail":null,"uploader":"Anna","count":-1}],"settings":{}}""",
+        )
+        assertEquals(R.string.import_from_streamtube, title)
+        assertEquals(listOf(a), stock.subscriptions.map(Subscription::channel))
+        assertEquals(listOf(Opening("streamtube:video-aaaaa:1780000000", "video-aaaaa", "Tea", a, "Anna", 600, picture("video-aaaaa"), null, 1_780_000_000_123, 240_000, short = true)), stock.history)
+        assertEquals(listOf("streamtube:Road" to "Cake", Shelf.Liked.name to "Tea", Shelf.Saved.name to "Walk"), stock.kept.map { it.list to it.title })
+        assertEquals(listOf(Triple("PLcourse", "Anna", null)), stock.playlists.map { Triple(it.id, it.channel, it.count) })
+        assertEquals(Stock(), stock.newTo(stock))
+    }
+
+    @Test
     fun `reads the channels of an OPML file`() {
         fun read(opml: String) = textIn(opml.byteInputStream(), "feeds", NOW).let { (title, stock) -> title to stock.subscriptions.map { it.channel to it.name } }
         val outlines = """<opml version="1.1"><body><outline text="Videos" title="Videos">
