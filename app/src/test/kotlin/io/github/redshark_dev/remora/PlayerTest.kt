@@ -53,6 +53,14 @@ class PlayerTest {
     }
 
     @Test
+    fun `the glow takes the average of 3 by 2 fields`() {
+        val rows = listOf("RRGGBB", "RRGGBB", "KWKKWW", "KWKKWW")
+        val named = mapOf('R' to 0xFFFF0000, 'G' to 0xFF00FF00, 'B' to 0xFF0000FF, 'K' to 0xFF000000, 'W' to 0xFFFFFFFF)
+        val pixels = rows.joinToString("").map { named.getValue(it).toInt() }.toIntArray()
+        assertEquals(listOf(0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFF7F7F7F, 0xFF000000, 0xFFFFFFFF).map { it.toInt() }, fields(pixels, 6))
+    }
+
+    @Test
     fun `the cut shrinks at once and grows after 3 equal looks`() {
         val cases = listOf(
             Triple(0, listOf(12, 12), 0),

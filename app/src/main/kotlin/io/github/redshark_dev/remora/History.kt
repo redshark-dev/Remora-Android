@@ -141,6 +141,7 @@ enum class Switch(val initially: Boolean) {
     PauseHistory(false),
     HideWatched(true),
     SmallWindow(true),
+    Glow(false),
     OnlyOnce(false),
     HideShorts(false),
     ShowDislikes(true),

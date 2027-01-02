@@ -115,6 +115,10 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         private set
     val bars = Animatable(0f)
     val levels = Levels(activity)
+    val glow = Glow()
+
+    /** Whether somebody sees the glow. */
+    var glows = { false }
     var window by mutableStateOf(IntSize.Zero)
     var ratio = 16f / 9
     var top = 0f
@@ -210,14 +214,16 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         repeat(3) { withFrameNanos {} }
     }
 
-    /** Trailers often carry black bars inside a 16:9 video. */
-    suspend fun watchBars() {
+    /** Trailers often carry black bars inside a 16:9 video. The glow takes its colours from the same look. */
+    suspend fun watch() {
         val seen = mutableListOf<Int?>()
         var cut = (bars.value * LOOK_ROWS).roundToInt()
         val pixels = IntArray(LOOK_COLUMNS * LOOK_ROWS)
         while (true) {
-            if (ratio > 1 && !moving && mini.large) copy(LOOK_COLUMNS, LOOK_ROWS)?.let { look ->
-                look.getPixels(pixels, 0, LOOK_COLUMNS, 0, 0, LOOK_COLUMNS, LOOK_ROWS)
+            val glows = glows()
+            val look = if ((ratio > 1 || glows) && !moving && mini.large) copy(LOOK_COLUMNS, LOOK_ROWS) else null
+            look?.getPixels(pixels, 0, LOOK_COLUMNS, 0, 0, LOOK_COLUMNS, LOOK_ROWS)
+            if (look != null && ratio > 1) {
                 seen += blackBars(List(LOOK_ROWS) { row ->
                     (0 until LOOK_COLUMNS).maxOf { pixels[row * LOOK_COLUMNS + it].let { maxOf(it.red, it.green, it.blue) } }
                 })
@@ -225,7 +231,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
                 val to = cut.toFloat() / LOOK_ROWS
                 if (on) bars.animateTo(to) else bars.snapTo(to)
             }
-            delay(1_000)
+            if (look != null && glows) glow.fade(fields(pixels, LOOK_COLUMNS)) else delay(1_000)
         }
     }
 

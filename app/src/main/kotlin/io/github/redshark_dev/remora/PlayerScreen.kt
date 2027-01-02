@@ -12,7 +12,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -69,6 +71,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
@@ -138,6 +141,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     }
     val thumbnail = remember(playback.id) { playback.queue.current?.thumbnail?.takeIf { playback.standing || playback.mini } }
     val hidden = !playback.framed || playback.soundOnly
+    val glowing = LocalSettings.current[Switch.Glow]
     val still = playback.notStarted?.video?.thumbnail ?: if (playback.soundOnly) player.mediaMetadata.artworkUri else thumbnail
     val poster = if (still != null && hidden) rememberAsyncImagePainter(still) else null
     val following = playback.following
@@ -224,7 +228,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         if (sheet.beside || sheet.page != Page.Description) sheet.close()
     }
     LaunchedEffect(playback.id) { fullscreen.bars.snapTo(0f) }
-    LaunchedEffect(playback.id, playing, playback.mini) { if (playing && !playback.mini) fullscreen.watchBars() }
+    LaunchedEffect(playback.id, playing, playback.mini) { if (playing && !playback.mini) fullscreen.watch() }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
@@ -300,15 +304,26 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         val pinnedFill = { lerp(Color.Black, dark.fill, shrunk()) }
         val upper = { shrink(fullscreen.zoomed(rest()), small(), mini.way, ratio) }
         val picture = { if (inPictureInPicture) full else shrink(fullscreen.picture(rest(), panel()), small(), mini.way, ratio) }
+        val glows = glowing && !hidden && !fullscreen.moving && !inPictureInPicture
+        val lit = animateFloatAsState(if (glows) 1f else 0f, if (playback.mini || inPictureInPicture) snap() else tween(300))
+        val shine: DrawScope.(Rect, Float) -> Unit = { room, corner ->
+            if (lit.value > 0) with(fullscreen.glow) { shine(picture(), lit.value * leaving(), room, corner) }
+        }
+        SideEffect { fullscreen.glows = { glows && leaving() > 0 && picture().run { width < window.width - 1 || height < window.height - 1 } } }
         // It sinks behind the bar, which lies below it.
         val visible = { if (sunk() > 0) floor() else Float.POSITIVE_INFINITY }
 
         Box(
             Modifier.fillMaxSize().drawBehind {
-                if (mini.large || inPictureInPicture) return@drawBehind drawRect(Color.Black)
-                if (mini.rehearses) return@drawBehind rehearseShapes()
-                val at = card()
-                clipRect(bottom = minOf(this.size.height, visible())) { drawRoundRect(fill(), at.topLeft, at.size, CornerRadius((CARD_CORNER.toPx() * mini.way).coerceAtLeast(1f))) }
+                if (mini.covers && !inPictureInPicture) {
+                    val at = card()
+                    val corner = (CARD_CORNER.toPx() * mini.way).coerceAtLeast(1f)
+                    clipRect(bottom = minOf(this.size.height, visible())) { drawRoundRect(fill(), at.topLeft, at.size, CornerRadius(corner)) }
+                    shine(at, corner)
+                } else {
+                    if (mini.rehearses && !inPictureInPicture) rehearseShapes() else drawRect(Color.Black)
+                    shine(this.size.toRect(), 0f)
+                }
             },
         )
 
@@ -364,7 +379,10 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                                 Outline.Rounded(RoundRect(at, CornerRadius((CARD_CORNER - CARD_EDGE).toPx() * share)))
                         }
                     }
-                    .drawBehind { drawRect(pinnedFill()) }
+                    .drawBehind {
+                        drawRect(pinnedFill())
+                        shine(this.size.toRect(), 0f)
+                    }
                     .clickable(null, null, onClickLabel = stringResource(R.string.to_start)) { scope.launch { list.animateScrollToItem(0) } },
             ) {
                 MiniDetails(
