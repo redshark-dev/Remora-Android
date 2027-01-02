@@ -136,7 +136,7 @@ class NewsTest {
 
     @Test
     fun `the page of a channel is asked for only when a time or the picture is missing`() {
-        stored.replace("a", listOf(NewVideo("1", "a", "", 0, false, "Upcoming"), NewVideo("2", "a", "", 0, false, "2:00")), 0, "picture")
+        stored.replace("a", listOf(NewVideo("1", "a", "", 0, false, "Upcoming"), NewVideo("2", "a", "", 0, false, "2:00")), 0, "picture", null)
         answer = { if ("channel_id=a" in it) feed("1", "2") else if ("channel_id" in it) feed() else lengths("1" to "1:00") }
         news.reload()
         finish()
@@ -236,7 +236,7 @@ class NewsTest {
         override fun channels() = flowOf(emptyList<SubscribedChannel>())
         override fun subscription(channel: String) = Subscription(channel, "Name of $channel", 0, picture = pictures[channel])
         override fun loadedUntil(until: Long) = channels.toList()
-        override fun loaded(channel: String, now: Long, picture: String?) = 1
+        override fun loaded(channel: String, now: Long, picture: String?, name: String?) = 1
         override fun newVideos() = flowOf(listOf("1", "2").map { NewVideoOfChannel(it, "", "", "", 0, false, null, null, null) })
         override fun newVideos(channel: String) = replaced.value[channel].orEmpty()
         override fun forget(channel: String) = Unit
@@ -244,7 +244,7 @@ class NewsTest {
         override fun moveReminders() = error("")
 
         @Synchronized
-        override fun replace(channel: String, videos: List<NewVideo>, now: Long, picture: String?) {
+        override fun replace(channel: String, videos: List<NewVideo>, now: Long, picture: String?, name: String?) {
             replaced.value += channel to videos
             picture?.let { pictures[channel] = it }
         }

@@ -9,6 +9,7 @@ import kotlin.test.assertIs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 
@@ -75,5 +76,19 @@ class FeedTest {
         feed.show(emptyList(), "2")
         feed.more()
         assertEquals("3", assertIs<Feed.Rest.More>(feed.rest).token)
+    }
+
+    @Test
+    fun `a failed request can be caught without ending the coroutine that asked`() {
+        val answer = runBlocking {
+            async {
+                try {
+                    request { throw IOException() }
+                } catch (_: IOException) {
+                    "failed"
+                }
+            }.await()
+        }
+        assertEquals("failed", answer)
     }
 }

@@ -1,12 +1,8 @@
 package io.github.redshark_dev.remora
 
 import androidx.sqlite.SQLiteConnection
-import java.io.InputStream
-import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.decodeFromStream
 
 /** What the database of NewPipe and its forks holds of YouTube. A column that an old version lacks counts as null. */
 fun newPipeIn(database: SQLiteConnection, now: Long): Stock {
@@ -33,9 +29,8 @@ fun newPipeIn(database: SQLiteConnection, now: Long): Stock {
 }
 
 /** The file with subscriptions alone, which other apps write too. */
-@OptIn(ExperimentalSerializationApi::class)
-fun subscriptionsIn(file: InputStream, now: Long) = Stock(
-    (Json.decodeFromStream<JsonObject>(file)["subscriptions"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { it["service_id"].text == "0" }
+fun subscriptionsIn(json: JsonObject, now: Long) = Stock(
+    (json["subscriptions"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { it["service_id"].text == "0" }
         .mapNotNull { subscription(it["url"].text, it["name"].text, null, now) }.distinctBy(Subscription::channel),
 )
 

@@ -92,7 +92,7 @@ class NewPipeTest {
 
     @Test
     fun `reads the subscriptions of YouTube from the JSON file`() {
-        fun read(json: String) = subscriptionsIn(json.byteInputStream(), NOW).subscriptions.map { it.channel to it.name }
+        fun read(json: String) = jsonIn(json.byteInputStream(), NOW).second.subscriptions.map { it.channel to it.name }
         assertEquals(
             listOf(a to "Anna"),
             read("""{"app_version":"0.28.0","app_version_int":1005,"subscriptions":[{"service_id":0,"url":"https://www.youtube.com/channel/$a","name":"Anna"},{"service_id":1,"url":"https://soundcloud.com/ben","name":"Ben"}]}"""),

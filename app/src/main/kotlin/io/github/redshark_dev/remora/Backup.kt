@@ -245,7 +245,7 @@ class Backup(private val app: Remora) {
         return when {
             from.all { starts(it, "PK\u0003\u0004") } -> single?.let(::newPipeIn)?.let { R.string.import_from_newpipe to it } ?: (R.string.import_from_takeout to takeoutIn(from))
             single == null -> throw Unreadable(R.string.unknown_file)
-            starts(single, "{") -> R.string.import_from_newpipe to open(single).use { subscriptionsIn(it, System.currentTimeMillis()) }
+            starts(single, "{") -> open(single).use { jsonIn(it, System.currentTimeMillis()) }
             else -> R.string.import_from_remora to open(single).use { copied(it, ::stockIn) }
         }
     }
