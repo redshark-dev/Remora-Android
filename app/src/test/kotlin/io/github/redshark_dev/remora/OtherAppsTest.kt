@@ -85,6 +85,30 @@ class OtherAppsTest {
     }
 
     @Test
+    fun `reads the 3 files of FreeTube, which hold an object per line`() {
+        val (title, people) = read("""{"_id":"allChannels","name":"All Channels","bgColor":"#000000","subscriptions":[{"id":"$a","name":"Anna","thumbnail":"https://picture/a"}]}
+            {"_id":"tea","name":"Tea","subscriptions":[{"id":"$a","name":"Anna","thumbnail":"https://picture/a"},{"id":"$b","name":"Ben","thumbnail":null}]}
+        """)
+        assertEquals(R.string.import_from_freetube, title)
+        assertEquals(listOf(Triple(a, "Anna", "https://picture/a"), Triple(b, "Ben", null)), people.subscriptions.map { Triple(it.channel, it.name, it.picture) })
+        assertEquals(
+            listOf(Opening("freetube:video-aaaaa:1780000000", "video-aaaaa", "Tea", a, "Anna", 600, picture("video-aaaaa"), 5000, 1_780_000_000_123, 240_000)),
+            read("""{"videoId":"video-aaaaa","title":"Tea","author":"Anna","authorId":"$a","published":5000,"description":"","viewCount":7,"lengthSeconds":600,"watchProgress":240.5,"timeWatched":1780000000123,"isLive":false,"type":"video","_id":"x"}
+                """).second.history,
+        )
+        val playlists = listOf(
+            """{"playlistName":"Road","protected":false,"videos":[{"videoId":"video-bbbbb","title":"Walk","author":"Anna","authorId":"$a","lengthSeconds":100,"timeAdded":1780000000000,"playlistItemId":"1","type":"video"}],"_id":"ft-playlist--1"}""",
+            """{"playlistName":"Watch Later","protected":true,"videos":[{"videoId":"video-aaaaa","title":"Tea","lengthSeconds":"600"}],"_id":"watchLater"}""",
+        )
+        for (file in listOf(playlists.joinToString("\n"), playlists.toString())) {
+            val stock = read(file).second
+            assertEquals(mapOf("Road" to listOf("video-bbbbb")), stock.listed())
+            assertEquals(listOf(Triple("freetube:Road", "Walk", 1_780_000_000_000), Triple(Shelf.Saved.name, "Tea", NOW)), stock.kept.map { Triple(it.list, it.title, it.since) })
+            assertEquals(Stock(), stock.newTo(stock))
+        }
+    }
+
+    @Test
     fun `reads the channels of an OPML file`() {
         fun read(opml: String) = textIn(opml.byteInputStream(), "feeds", NOW).let { (title, stock) -> title to stock.subscriptions.map { it.channel to it.name } }
         val outlines = """<opml version="1.1"><body><outline text="Videos" title="Videos">

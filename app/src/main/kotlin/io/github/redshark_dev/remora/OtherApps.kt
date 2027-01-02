@@ -19,6 +19,7 @@ fun jsonIn(file: InputStream, now: Long): Pair<Int, Stock> {
     return when {
         "watch_history" in json -> R.string.import_from_invidious to invidiousIn(json, now)
         json["format"].text == "Piped" -> R.string.import_from_piped to pipedIn(json, now)
+        FREETUBE.any(json::containsKey) -> R.string.import_from_freetube to freeTubeIn(rows, now)
         LIBRETUBE.any(json::containsKey) || json["subscriptions"].objects.any { "channelId" in it } -> R.string.import_from_libretube to libreTubeIn(json, now)
         else -> R.string.import_from_newpipe to subscriptionsIn(json, now)
     }
@@ -74,6 +75,19 @@ private fun libreTubeIn(json: JsonObject, now: Long): Stock {
     )
 }
 
+/** Profiles, history and playlists are 3 files, each with 1 object per profile, video or playlist. */
+private fun freeTubeIn(rows: List<JsonObject>, now: Long): Stock {
+    fun video(row: JsonObject) = opening(
+        "freetube", row["videoId"].text, row["title"].text, row["authorId"].text, row["author"].text, row["lengthSeconds"].number, row["published"].number,
+        row["timeWatched"].number ?: row["timeAdded"].number, row["watchProgress"].number?.times(1_000),
+    )
+    val (later, own) = rows.filter { "playlistName" in it }.partition { it["_id"].text == "watchLater" }
+    return listed("freetube", own.map { it["playlistName"].text.orEmpty() to it["videos"].objects.mapNotNull(::video) }, now, mapOf(Shelf.Saved to later.flatMap { it["videos"].objects }.mapNotNull(::video))).copy(
+        subscriptions = rows.flatMap { it["subscriptions"].objects }.mapNotNull { subscription(it["id"].text, it["name"].text, it["thumbnail"].text, now) }.distinctBy(Subscription::channel),
+        history = rows.mapNotNull(::video).distinctBy(Opening::id),
+    )
+}
+
 fun subscription(link: String?, name: String?, picture: String?, now: Long) = channel(link.orEmpty())?.let { Subscription(it, name.orEmpty(), now, picture = picture) }
 
 fun playlist(link: String?, name: String?, channel: String?, count: Long?, picture: String?, now: Long) = PLAYLIST.matchEntire(link.orEmpty())?.let {
@@ -102,10 +116,10 @@ fun List<Opening>.on(list: String, now: Long) = distinctBy(Opening::video).mapIn
     it.kept().copy(list = list, since = if (it.opened > UNDATED) it.opened else now, position = index.toLong())
 }
 
-/** The [playlists] of a [source] that knows their names. Those of the same name become 1, and empty ones are left out. */
-fun listed(source: String, playlists: List<Pair<String, List<Opening>>>, now: Long): Stock {
+/** The [playlists] of a [source] that knows their names. Those of the same name become 1, and empty ones are left out. [shelves] are lists that Remora has too. */
+fun listed(source: String, playlists: List<Pair<String, List<Opening>>>, now: Long, shelves: Map<Shelf, List<Opening>> = emptyMap()): Stock {
     val lists = playlists.filter { it.second.isNotEmpty() }.groupBy({ (name) -> OwnList("$source:$name", name, now) }) { it.second }
-    return Stock(lists = lists.keys.toList(), kept = lists.flatMap { (list, videos) -> videos.flatten().on(list.id, now) })
+    return Stock(lists = lists.keys.toList(), kept = lists.flatMap { (list, videos) -> videos.flatten().on(list.id, now) } + shelves.flatMap { (shelf, videos) -> videos.on(shelf.name, now) })
 }
 
 val JsonElement?.objects get() = (this as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
@@ -114,6 +128,7 @@ val JsonElement?.number get() = text?.toDoubleOrNull()?.toLong()
 
 /** When a video was opened, if nothing tells it. */
 private const val UNDATED = 1L
+private val FREETUBE = listOf("_id", "playlistName", "videoId")
 private val LIBRETUBE = listOf("localPlaylists", "localSubscriptions", "playlistBookmarks", "playlists", "watchHistory", "watchPositions")
 private val PLAYLIST = Regex("""(?:https://www\.youtube\.com/playlist\?list=)?([\w-]+)""")
 private val FEED = Regex("""youtube\.com/feeds/videos\.xml\?channel_id=(UC[\w-]{22})""")
