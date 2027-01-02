@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -40,7 +41,7 @@ class NearShorts<V, S>(
 
     private fun Near<V, S>.useless() = answer.isCancelled || now() - since !in 0..HOUR
 
-    private fun near(id: String) = near.getOrPut(id) { Near(now(), scope.async { ask(id) }) }
+    private fun near(id: String) = near.getOrPut(id) { Near(now(), scope.async(start = CoroutineStart.UNDISPATCHED) { ask(id) }) }
 
     /** What still loads for others than these [ids] stops. The first one comes first. */
     suspend fun load(ids: List<String>) = coroutineScope {

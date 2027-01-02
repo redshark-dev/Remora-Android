@@ -6,6 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -113,6 +114,13 @@ class NearShortsTest {
         loaded()
         assertEquals(listOf("d", "e"), held)
         loaded()
+    }
+
+    @Test
+    fun `the one that opens is asked for at once`() = runTest {
+        val near = near()
+        launch(start = CoroutineStart.UNDISPATCHED) { near.take("a") }
+        assertEquals(listOf("a"), asked)
     }
 
     @Test
