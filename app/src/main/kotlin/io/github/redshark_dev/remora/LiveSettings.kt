@@ -131,6 +131,8 @@ val theme = Choice("Theme", Theme.entries)
 val startPage = Choice("StartPage", StartPage.entries)
 val doubleTap = Choice("DoubleTap", Jump.entries, Jump.Ten)
 val holding = Choice("Holding", Holding.entries, Holding.Double)
+val onLeft = Choice("OnLeft", Side.entries)
+val onRight = Choice("OnRight", Side.entries)
 val qualityOnWifi = Choice("QualityOnWifi", UpTo.entries)
 val qualityOnMobile = Choice("QualityOnMobile", UpTo.entries, UpTo.P720)
 val codec = Choice("Codec", Codec.entries)
@@ -183,6 +185,13 @@ enum class Holding(override val label: Int, val speed: Float) : Option {
     OneAndAHalf(R.string.one_and_a_half_speed, 1.5f),
     Double(R.string.double_speed, 2f),
     Triple(R.string.triple_speed, 3f),
+}
+
+/** What swiping up or down at a side of fullscreen changes. */
+enum class Side(override val label: Int) : Option {
+    Off(R.string.off),
+    Brightness(R.string.brightness),
+    Volume(R.string.volume),
 }
 
 /** The best [quality] that loads by itself. */
