@@ -233,6 +233,7 @@ private fun Line(text: AnnotatedString, logos: Map<String, InlineTextContent>) {
 fun links(playback: Playback, colours: Colours, openChannel: (id: String, name: String) -> Unit): (Passage) -> LinkAnnotation? {
     val scope = rememberCoroutineScope()
     val browser = LocalUriHandler.current
+    val searchFor = LocalSearchFor.current
     val styles = TextLinkStyles(SpanStyle(colours.text, fontWeight = FontWeight.SemiBold))
     return { passage ->
         val name = passage.text.substringAfterLast('/').trim().removePrefix("@")
@@ -243,6 +244,7 @@ fun links(playback: Playback, colours: Colours, openChannel: (id: String, name: 
         passage.url?.let { address -> LinkAnnotation.Url(address, styles, if (mayLeadToChannel(address)) { _ -> open(address) } else null) }
             ?: passage.video?.let { LinkAnnotation.Clickable(it, styles) { _ -> playback.open(linked(it)) } }
             ?: passage.channel?.let { LinkAnnotation.Clickable(it, styles) { _ -> openChannel(it, name) } }
+            ?: passage.search?.let { LinkAnnotation.Clickable(it, styles) { _ -> searchFor(it) } }
             ?: passage.second?.takeIf { it < (playback.video?.seconds ?: 0) }?.let { LinkAnnotation.Clickable(passage.text, styles) { _ -> playback.player.seekTo(it * 1_000L) } }
     }
 }

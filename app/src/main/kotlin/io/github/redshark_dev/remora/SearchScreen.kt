@@ -177,6 +177,11 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
         Steps.add(if (at == null) Step.LibraryClosed else Step.LibraryOpened)
         shelf = at
     }
+    LaunchedEffect(search.asked) {
+        if (search.asked == null) return@LaunchedEffect
+        if (shelf != null) library(null)
+        home.asking = false
+    }
     shelf?.let { return LibraryScreen(it, news(), history(), colours, { library(null) }, open) }
     if (home.asking) return Question(search, colours)
     val scope = rememberCoroutineScope()
@@ -208,6 +213,15 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
     val selection = remember(search) { selection { (if (search.results.rest == null) home.feed else search.results).items.map { it.kept(null) } } }
     val selecting = selection.active
     BackHandler(selecting, selection::end)
+    LaunchedEffect(search.asked) {
+        val text = search.asked ?: return@LaunchedEffect
+        settings.close()
+        page.close()
+        selection.end()
+        field.setTextAndPlaceCursorAtEnd(text)
+        submit()
+        search.asked = null
+    }
     Screen(
         colours,
         if (selecting) R.drawable.ic_close else R.drawable.ic_library,
