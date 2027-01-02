@@ -103,8 +103,8 @@ private fun smartTubeHistoryIn(states: String) = Stock(
     history = states.substringBefore("%OB%").split("&si;").mapNotNull { state ->
         val fields = state.split("&sf;")
         val video = fields[0].split("&vi;")
-        // "Anna • 7 views • 1 day ago", or with the kind of the video before the name.
-        val about = video.getOrNull(14)?.split("•").orEmpty()
+        // Name, views and age with bullets between them, or with the kind of the video before the name.
+        val about = video.getOrNull(14)?.split("\u2022").orEmpty()
         opening(
             "smarttube", video.getOrNull(3) ?: video[0], video.getOrNull(2)?.takeIf { it != "null" }, video.getOrNull(6), about.getOrNull(if (about.size < 4) 0 else 1)?.trim()?.takeIf { it != "null" },
             fields.getOrNull(2)?.toLongOrNull()?.div(1_000), place = fields.getOrNull(1)?.toLongOrNull(),
