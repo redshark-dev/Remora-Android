@@ -67,8 +67,8 @@ class DownloadsTest {
         folder.deleteRecursively()
     }
 
-    private fun load(parts: Int = Int.MAX_VALUE, quality: Int = 720, parts: Boolean = true) = runBlocking {
-        val (video, copy) = copies.begin("a", quality, parts) { it.captions }
+    private fun load(parts: Int = Int.MAX_VALUE, quality: Int = 720, marked: Boolean = true) = runBlocking {
+        val (video, copy) = copies.begin("a", quality, marked) { it.captions }
         for (part in 1..parts) if (!copies.part(video, copy, {}, {})) break
     }
 
@@ -126,7 +126,7 @@ class DownloadsTest {
     @Test
     fun `parts stay with the download until the service tells others`() {
         marked = marks(9)
-        load(parts = false)
+        load(marked = false)
         assertEquals(emptyList(), copies.parts("a"))
         load()
         val first = listOf(Part("sponsor", 1_000, 9_000))
