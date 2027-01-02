@@ -90,11 +90,11 @@ class Feed<T : Entry>(
     }
 }
 
-/** Waiting stops at once when cancelled, even where a blocking call ignores the interrupt. */
+/** Waiting stops at once when cancelled, even where a blocking call ignores the interrupt. A failure is only thrown here: a failed task would cancel the scope too. */
 suspend fun <T> CoroutineScope.request(call: () -> T): T {
-    val task = async(Dispatchers.IO) { runInterruptible(block = call) }
+    val task = async(Dispatchers.IO) { runCatching { runInterruptible(block = call) } }
     try {
-        return task.await()
+        return task.await().getOrThrow()
     } finally {
         task.cancel()
     }
