@@ -23,7 +23,6 @@ import java.io.InputStream
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.Callable
-import java.util.zip.ZipInputStream
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
@@ -210,7 +209,7 @@ class Backup(private val app: Remora) {
     private fun stockOf(from: List<Uri>): Pair<Int, Stock> {
         val single = from.singleOrNull()
         return when {
-            from.all { starts(it, "PK\u0003\u0004") } -> single?.let(::newPipeIn)?.let { R.string.import_from_newpipe to it } ?: (R.string.import_from_takeout to takeoutIn(from))
+            from.all { starts(it, "PK\u0003\u0004") } -> single?.let { open(it).buffered().use(::zipIn) } ?: (R.string.import_from_takeout to takeoutIn(from))
             single == null -> throw Unreadable(R.string.unknown_file)
             starts(single, "{") || starts(single, "[") -> open(single).use { jsonIn(it, System.currentTimeMillis()) }
             starts(single, "SQLite format 3") -> R.string.import_from_remora to open(single).use { copied(it, ::stockIn) }
@@ -218,11 +217,8 @@ class Backup(private val app: Remora) {
         }
     }
 
-    /** Null if it is another zip. The files of NewPipe lie in no folder, so the videos of a Takeout are not read here. */
-    private fun newPipeIn(zip: Uri) = ZipInputStream(open(zip).buffered()).use { files ->
-        generateSequence(files::getNextEntry).takeWhile { '/' !in it.name }.find { it.name == "newpipe.db" }?.let {
-            copied(files) { file -> AndroidSQLiteDriver().open(file.path).use { newPipeIn(it, System.currentTimeMillis()) } }
-        }
+    private fun zipIn(zip: InputStream) = zipIn(zip, System.currentTimeMillis()) { database, read ->
+        copied(database) { file -> AndroidSQLiteDriver().open(file.path).use(read) }
     }
 
     /** Google splits a large export. */
