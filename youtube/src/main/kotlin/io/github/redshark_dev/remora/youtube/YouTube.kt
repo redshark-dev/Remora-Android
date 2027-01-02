@@ -369,9 +369,15 @@ class YouTube(
     fun channelVideos(id: String, order: Order) =
         order.token?.let(::moreOfChannel) ?: channelVideosIn(browse(id, if (order.sort == Sort.Live) LIVE_TAB else VIDEOS_TAB)).named()
 
-    fun channelAt(address: String) = json.parseToJsonElement(
-        post("navigation/resolve_url", null, "endpoint.browseEndpoint.browseId", WEB) { put("url", address) },
-    ).find("browseEndpoint")?.text("browseId")?.takeIf { it.startsWith("UC") }
+    /** Some addresses only lead to another one of the same channel. */
+    fun channelAt(address: String): String? {
+        fun ask(address: String) = json.parseToJsonElement(
+            post("navigation/resolve_url", null, "endpoint(browseEndpoint.browseId,urlEndpoint.url)", WEB) { put("url", address) },
+        )
+        val first = ask(address)
+        val forwarded = first.find("urlEndpoint")?.text("url")?.takeIf(::mayLeadToChannel)
+        return (forwarded?.let(::ask) ?: first).find("browseEndpoint")?.text("browseId")?.takeIf { it.startsWith("UC") }
+    }
 
     fun channelShorts(id: String) = channelVideosIn(browse(id, SHORTS_TAB)).named()
 
