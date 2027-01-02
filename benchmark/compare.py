@@ -39,9 +39,9 @@ FROM_TAP = "SELECT (MIN(picture.ts) - lift.ts) / 1e6 FROM (SELECT MAX(ts) AS ts 
 # The next video moves once 2 pictures follow each other. It has a surface of its own, or that of the one before with a new decoder.
 TURNS = """WITH moving AS (SELECT * FROM (SELECT ts, surface, LEAD(ts) OVER (PARTITION BY surface ORDER BY ts) - ts AS pause FROM picture) WHERE pause < 100e6)
     SELECT (MIN(moving.ts) - lift.ts) / 1e6 FROM lift LEFT JOIN moving ON moving.ts > IIF(
-        surface = (SELECT surface FROM moving WHERE ts < lift.ts ORDER BY ts DESC LIMIT 1),
-        (SELECT MIN(ts) FROM slice WHERE name GLOB 'createCodec:*' AND ts > lift.ts),
-        lift.ts)
+        surface != (SELECT surface FROM moving WHERE ts < lift.ts ORDER BY ts DESC LIMIT 1),
+        lift.ts,
+        (SELECT MIN(ts) FROM slice WHERE name GLOB 'createCodec:*' AND ts > lift.ts))
     GROUP BY lift.ts ORDER BY lift.ts"""
 # A write changes threads, and those can be too new for the trace to know their app.
 WRITES = """SELECT ((SELECT MIN(ts + dur) FROM slice WHERE ts > clear.ts AND name GLOB 'execute COMMIT*') - ts) / 1e6

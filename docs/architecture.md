@@ -187,5 +187,5 @@ Offer the fix upstream as well, so the copy can go again.
 - Debug builds are much slower than release builds. Never compare them.
 - Blur costs GPU time on every frame. Keep it to small areas.
 - On Android 13, `StartupProfile` uninstalls the app it runs, so it belongs on an emulator. To keep the data on a phone, install with `adb install -r`, never with Gradle's `connected…AndroidTest`.
-- Macrobenchmark makes the Galaxy A71 restart with a kernel panic (#29). The fault is in Samsung's kernel, when one of the many shells it starts closes a file. So `benchmark/phone.sh` runs all rounds of a test in 1 shell. After a restart check WiFi and mobile data and run that test again.
+- Macrobenchmark makes the Galaxy A71 restart with a kernel panic (#29). The fault is in Samsung's kernel, when one of the many shells it starts closes a file. So `benchmark/phone.sh` runs all rounds of a test in 1 shell; that this is enough is not proven yet. After a restart check WiFi and mobile data and run that test again.
 - A queue is written as a whole on every change, so its length counts. `benchmark/long.py` makes a backup for that, with 2,000 videos and other swipes. It replaces the settings of the app, so import it into a build with an ID of its own and measure that last.
