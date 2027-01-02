@@ -51,6 +51,7 @@ class AboutResponseTest {
             about.description.map { listOf(it.text, it.url, it.video, it.second, it.logo) },
         )
         assertEquals("UCX6", about.description.mapNotNull { it.channel }.single())
+        assertEquals("#blender", about.description.mapNotNull { it.search }.single())
     }
 
     @Test

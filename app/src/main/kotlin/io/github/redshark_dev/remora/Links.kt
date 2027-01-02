@@ -68,12 +68,19 @@ class Links(private val app: Remora) : ViewModel() {
     }
 
     private fun open(show: () -> Unit) {
-        if (playback.short != null) playback.close()
-        playback.mini = true
-        pages.closeChannel()
-        pages.closeList()
+        makeRoom()
         show()
         opened++
+    }
+
+    /** Only the mini player stays over the search. */
+    fun makeRoom() {
+        asking?.cancel()
+        if (playback.short != null) playback.close()
+        playback.mini = true
+        if (opened == 0) return
+        pages.closeChannel()
+        pages.closeList()
     }
 
     private fun nowhere(text: String): Message {
