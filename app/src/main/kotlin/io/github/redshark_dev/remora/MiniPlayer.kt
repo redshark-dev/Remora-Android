@@ -74,6 +74,8 @@ class Mini(private val playback: Playback, private val scope: CoroutineScope, pr
     val arriving get() = if (rehearses) 1.01f / 255 else arriving(way)
     val arrives by derivedStateOf { arriving > 0 }
 
+    val lock = Lock()
+
     /** On a phone held sideways the large player is fullscreen. */
     var sideways = false
 

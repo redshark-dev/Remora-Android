@@ -78,10 +78,12 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -143,7 +145,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     LaunchedEffect(following) { following?.run { runDown(time.last - time.first, time.first) { left = it } } }
     val ended = stage.state == Player.STATE_ENDED
     val running = stage.wanted && !ended
-    val controls = remember { Controls(shown = !stage.wanted) }
+    val controls = remember { Controls(mini.lock, shown = !stage.wanted) }
     val waiting = playback.video == null && !playback.standing || stage.wanted && stage.state == Player.STATE_BUFFERING && !controls.scrubbing
     val loading = lasts(waiting)
     val dim by animateFloatAsState(if (controls.shown || playback.stopped || playback.asks) 1f else 0f, blink)
@@ -159,6 +161,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         fullscreen.start()
         onDispose(fullscreen::stop)
     }
+    LaunchedEffect(inPictureInPicture) { fullscreen.light(inPictureInPicture) }
     val sheet = remember(playback.id) { Sheet(scope) }
     val commentSheet = remember(playback.id) { Sheet(scope) }
     val channelSheet = remember(playback.id) { Sheet(scope) }
@@ -213,8 +216,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             delay(1_000)
         }
     }
-    LaunchedEffect(sheet, fullscreen.moving) {
-        if (!fullscreen.moving) return@LaunchedEffect
+    LaunchedEffect(sheet, fullscreen.moving, mini.lock.on) {
+        if (!fullscreen.moving && !mini.lock.on) return@LaunchedEffect
         shared.value = null
         queueSheet.close()
         commentSheet.close()
@@ -513,14 +516,19 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             layout(constraints.maxWidth, constraints.maxHeight) { placed.place(0, 0) }
         }
         else with(density) { Modifier.offset { inline.topLeft.round() }.size(inline.width.toDp(), inline.height.toDp()) }
+        val haptics = LocalHapticFeedback.current
+        val settings = LocalSettings.current
         Box(
             Modifier.showWhile { !mini.small && shrunk() < 0.2f }.then(room).notes(controls).draggable(
                 rememberDraggableState {
                     val shrinks = !fullscreen.on && !fullscreen.moving && (!mini.large || it > 0 && fullscreen.pull == 0f)
-                    if (shrinks) mini.drag(it) else fullscreen.drag(it / reach)
+                    if (shrinks) mini.drag(it) else fullscreen.drag(it / reach) { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
                 },
                 Orientation.Vertical,
-                onDragStarted = { fullscreen.grab(it.y) },
+                onDragStarted = {
+                    fullscreen.grab(it.y, sideAt(it.x / (window.width - panel()), settings[onLeft], settings[onRight]))
+                    if (fullscreen.levels.on) controls.shown = false
+                },
                 onDragStopped = { if (mini.large) fullscreen.release(it, reach) else mini.release(it, density.density) },
             ),
         ) {

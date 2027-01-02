@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -183,8 +184,15 @@ fun Modifier.notes(controls: Controls) = pointerInput(controls) {
 }
 
 /** The dimming and the play icon belong to the picture, so the player draws them and they turn with it. */
-class Controls(shown: Boolean) {
-    var shown by mutableStateOf(shown)
+class Controls(private val lock: Lock, shown: Boolean) {
+    private var wanted by mutableStateOf(shown)
+
+    /** Once unlocked, they are as they would have been. */
+    var shown
+        get() = wanted && !lock.on
+        set(shown) {
+            wanted = shown
+        }
     var scrubbing by mutableStateOf(false)
     var tappedAt = 0L
     /** Whether the finger came down so soon after the last tap that both belong together. */
@@ -198,6 +206,8 @@ class Controls(shown: Boolean) {
 fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, mini: Mini, loaded: () -> List<LongRange>, covered: () -> Float, beside: Boolean, showDescription: (() -> Unit)?, showComments: (() -> Unit)?, showQueue: () -> Unit, showChapters: () -> Unit, showSettings: () -> Unit) {
     val player = playback.player
     val settings = LocalSettings.current
+    val locks = fullscreen.on && settings[Switch.LockInFullscreen]
+    val icons = if (fullscreen.on) 2 + listOf(locks, showComments != null).count { it } else 1
     var skipped by remember { mutableIntStateOf(0) }
     LaunchedEffect(ended, playback.following == null) { if (ended) controls.shown = playback.following == null }
     LaunchedEffect(playback.offer) { if (playback.offer != null) controls.shown = false }
@@ -320,6 +330,11 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                     .padding(end = 4.dp, bottom = 8.dp)
                     .graphicsLayer { alpha = rest },
             ) {
+                if (locks) Corner(R.drawable.ic_lock, R.string.lock) {
+                    if (fullscreen.moving) return@Corner
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    mini.lock.on = true
+                }
                 if (fullscreen.on) {
                     showComments?.let {
                         val chat = playback.chat.takeIf { playback.comments == null }
@@ -331,7 +346,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             }
         }
     }
-    if (!stopped && (controls.shown || !fullscreen.on)) playback.video?.let { Progress(playback, it, playing, mini, controls, fullscreen.on, loaded, covered, beside, showChapters) }
+    if (!stopped && (controls.shown || !fullscreen.on)) playback.video?.let { Progress(playback, it, playing, mini, controls, fullscreen.on, icons, loaded, covered, beside, showChapters) }
 
     if (skipped != 0) {
         val back = skipped < 0
@@ -358,16 +373,17 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         }
     }
     Faster(playback.held != null)
+    LevelBar(fullscreen.levels)
 
     // Above the buttons, or in their place.
-    val raised by animateFloatAsState(if (controls.shown) 1f else 0f, blink)
+    val raised by animateFloatAsState(if (controls.shown) 40f else if (mini.lock.on && mini.lock.shown) 96f else 0f, blink)
     Column(
         Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
             .then(if (fullscreen.on) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)).padding(bottom = 24.dp + 8.dp) else Modifier)
             .padding(bottom = 8.dp)
-            .graphicsLayer { translationY = -40.dp.toPx() * raised },
+            .graphicsLayer { translationY = -raised.dp.toPx() },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (!stopped && !controls.scrubbing) playback.caption?.let { Caption(it, if (fullscreen.on) titleType else smallTitleType) }
@@ -383,7 +399,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         if (it != null) Offered(it, playback)
     }
     AnimatedContent(playback.following, Modifier.align(Alignment.Center), { fadeIn(blink) togetherWith fadeOut(blink) using null }, Alignment.Center) {
-        if (it != null) Following(it, playback)
+        if (it != null) Following(it, playback, !mini.lock.on)
     }
     Stopped(playback)
 }
@@ -444,8 +460,7 @@ suspend fun PointerInputScope.tapsAndHolds(playback: Playback, settings: LiveSet
 )
 
 @Composable
-fun BoxScope.Faster(held: Boolean, top: Dp = 0.dp) = AnimatedVisibility(held, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
-    val time by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = LinearEasing)))
+fun BoxScope.TopNote(shown: Boolean, top: Dp = 0.dp, content: @Composable RowScope.() -> Unit) = AnimatedVisibility(shown, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -453,10 +468,15 @@ fun BoxScope.Faster(held: Boolean, top: Dp = 0.dp) = AnimatedVisibility(held, Mo
             .padding(top = top + 12.dp, bottom = 24.dp + 16.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         Alignment.CenterVertically,
-    ) {
-        BasicText(stringResource(LocalSettings.current[holding].label), style = videoNoteStyle)
-        Chevrons(2, back = false) { 0.5f + 0.5f * cos(2 * PI.toFloat() * (time - it / 3f)) }
-    }
+        content,
+    )
+}
+
+@Composable
+fun BoxScope.Faster(held: Boolean, top: Dp = 0.dp) = TopNote(held, top) {
+    val time by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = LinearEasing)))
+    BasicText(stringResource(LocalSettings.current[holding].label), style = videoNoteStyle)
+    Chevrons(2, back = false) { 0.5f + 0.5f * cos(2 * PI.toFloat() * (time - it / 3f)) }
 }
 
 /** How much of the time since an offer came is left, from 1 to 0, and then its [end]. */
@@ -537,7 +557,7 @@ private fun Pill(text: String, @DrawableRes icon: Int, @StringRes action: Int, l
 
 /** Above and below the ring is the same room, so it stands in the middle of the video. */
 @Composable
-private fun Following(following: Playback.Following, playback: Playback) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Following(following: Playback.Following, playback: Playback, free: Boolean) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
     Column(
         Modifier.heightIn(min = 56.dp).padding(start = 16.dp, end = 16.dp, bottom = 8.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         Arrangement.Bottom,
@@ -550,7 +570,7 @@ private fun Following(following: Playback.Following, playback: Playback) = Colum
         Image(painterResource(R.drawable.ic_next), stringResource(R.string.next_video))
     }
     Box(Modifier.heightIn(min = 56.dp)) {
-        BasicText(stringResource(R.string.cancel), Modifier.clickable(role = Role.Button, onClick = playback::decline).padding(horizontal = 24.dp, vertical = 12.dp), videoNoteStyle)
+        if (free) BasicText(stringResource(R.string.cancel), Modifier.clickable(role = Role.Button, onClick = playback::decline).padding(horizontal = 24.dp, vertical = 12.dp), videoNoteStyle)
     }
 }
 
@@ -629,6 +649,7 @@ private fun BoxScope.Progress(
     mini: Mini,
     controls: Controls,
     fullscreen: Boolean,
+    icons: Int,
     loaded: () -> List<LongRange>,
     covered: () -> Float,
     beside: Boolean,
@@ -683,7 +704,7 @@ private fun BoxScope.Progress(
         Row(
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = if (fullscreen) 0.dp else 16.dp, end = (if (fullscreen) 48.dp * 2 else 48.dp) + 8.dp, bottom = if (fullscreen) 48.dp + 8.dp else 24.dp)
+                .padding(start = if (fullscreen) 0.dp else 16.dp, end = 48.dp * icons + 8.dp, bottom = if (fullscreen) 48.dp + 8.dp else 24.dp)
                 .graphicsLayer { alpha = strength * (1 - preview) }
                 .then(open)
                 .height(48.dp),

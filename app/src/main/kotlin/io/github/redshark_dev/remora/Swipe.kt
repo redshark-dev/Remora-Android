@@ -440,10 +440,10 @@ private fun BoxScope.Inside(swipe: Swipe) {
     }
 }
 
-fun DrawScope.ring(filled: Float, colours: Colours) {
+fun DrawScope.ring(filled: Float, colours: Colours, track: Color = colours.chosen) {
     val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
     inset(stroke.width / 2) {
-        drawCircle(colours.chosen, style = stroke)
+        drawCircle(track, style = stroke)
         if (filled > 0) drawArc(colours.text, -90f, 360 * filled, useCenter = false, style = stroke)
     }
 }

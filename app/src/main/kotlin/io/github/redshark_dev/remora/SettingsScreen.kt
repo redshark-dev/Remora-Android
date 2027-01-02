@@ -96,7 +96,7 @@ import kotlinx.coroutines.withContext
 class Entry(@param:StringRes val label: Int, val words: List<Int> = emptyList(), val row: @Composable (colours: Colours, open: (SettingsPage) -> Unit) -> Unit)
 
 /** The pages a row opens. */
-enum class SettingsPage { Countries, Channels, InFull, Licences }
+enum class SettingsPage { Countries, Languages, Channels, InFull, Licences }
 
 fun switch(@StringRes label: Int, switch: Switch, @StringRes about: Int? = null) = Entry(label) { colours, _ ->
     val settings = LocalSettings.current
@@ -208,6 +208,9 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         switch(R.string.small_window, Switch.SmallWindow),
         choice(R.string.double_tap, doubleTap),
         choice(R.string.holding, holding),
+        choice(R.string.on_left, onLeft),
+        choice(R.string.on_right, onRight),
+        switch(R.string.lock_in_fullscreen, Switch.LockInFullscreen),
         Entry(R.string.speed) { colours, _ ->
             val settings = LocalSettings.current
             var open by remember { mutableStateOf(false) }
@@ -219,7 +222,23 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         choice(R.string.quality_on_wifi, qualityOnWifi),
         choice(R.string.quality_on_mobile, qualityOnMobile),
         choice(R.string.codec, codec, R.string.about_codec),
-        cuts = listOf(6),
+        cuts = listOf(9),
+    ),
+    Captions(
+        R.string.captions,
+        R.string.about_captions,
+        Entry(R.string.captions) { _, _ -> CaptionExample() },
+        switch(R.string.always_on, Switch.CaptionsOn),
+        Entry(R.string.language, listOf(R.string.like_the_phone)) { colours, open ->
+            Line(stringResource(R.string.language), colours, Modifier.clickable(role = Role.Button) { open(SettingsPage.Languages) }) {
+                val language = LocalSettings.current.language
+                Value(if (language.isEmpty()) stringResource(R.string.like_the_phone) else languageName(language), colours)
+                Icon(R.drawable.ic_forward, null, colours.secondary)
+            }
+        },
+        choice(R.string.size, captionSize),
+        choice(R.string.background, captionGround),
+        cuts = listOf(1),
     ),
     SponsorBlock(
         R.string.sponsorblock,
@@ -358,6 +377,10 @@ private fun moment(time: Long) =
 
 private fun countryName(code: String) = Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.ENGLISH)
 
+private fun languageName(code: String) = Locale.forLanguageTag(code).getDisplayName(Locale.ENGLISH)
+
+private fun named(codes: List<String>, name: (String) -> String) = codes.map { it to name(it) }.sortedWith(compareBy(Collator.getInstance(Locale.ENGLISH)) { it.second })
+
 /** The bar stays while the pages slide below it. */
 @Composable
 fun SettingsScreen(page: Sheet, colours: Colours) {
@@ -370,6 +393,7 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
     val searching = typing || field.text.isNotEmpty()
     val inGroup = rememberPage()
     val inCountries = rememberPage()
+    val inLanguages = rememberPage()
     val inChannels = rememberPage()
     val inLicences = rememberPage()
     val inText = rememberPage()
@@ -381,11 +405,12 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
         ofChannels.clearText()
     }
     val (inImport, imported) = rememberImport(::endSearch)
-    val front = listOf(inImport, inText, inLicences, inFull, inChannels, inCountries, inGroup).find { it.open } ?: page
+    val front = listOf(inImport, inText, inLicences, inFull, inChannels, inLanguages, inCountries, inGroup).find { it.open } ?: page
     fun open(inner: SettingsPage) {
         endSearch()
         when (inner) {
             SettingsPage.Countries -> inCountries
+            SettingsPage.Languages -> inLanguages
             SettingsPage.Channels -> inChannels
             SettingsPage.InFull -> inFull
             SettingsPage.Licences -> inLicences
@@ -403,7 +428,7 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
         },
     ) { edges ->
         val shade = edges.calculateTopPadding() + 8.dp
-        Named(stringResource(R.string.settings), colours, edges, Modifier.below(inGroup, inCountries, inChannels, inFull, inLicences, inImport)) {
+        Named(stringResource(R.string.settings), colours, edges, Modifier.below(inGroup, inCountries, inLanguages, inChannels, inFull, inLicences, inImport)) {
             wide("card") {
                 GreyCard(colours) {
                     Group.entries.forEach {
@@ -418,27 +443,25 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
         InnerPage(inGroup, colours, shade) {
             val settings = LocalSettings.current
             val crashed = LocalCrashes.current.last != null
-            Named(stringResource(group.label), colours, edges, Modifier.below(inCountries, inChannels, inFull, inLicences, inImport)) {
+            Named(stringResource(group.label), colours, edges, Modifier.below(inCountries, inLanguages, inChannels, inFull, inLicences, inImport)) {
                 group.cards(settings, crashed).forEach { wide("card") { GreyCard(colours) { it.forEach { it.row(colours, ::open) } } } }
             }
         }
         InnerPage(inCountries, colours, shade) {
             val settings = LocalSettings.current
-            val named = remember { countries.map { it to countryName(it) }.sortedWith(compareBy(Collator.getInstance(Locale.ENGLISH)) { it.second }) }
-            // 2 others stay above the chosen one.
-            val list = rememberLazyGridState(remember { (named.indexOfFirst { it.first == settings.country } - 1).coerceAtLeast(0) })
-            Named(stringResource(R.string.country), colours, edges, list = list, between = 0.dp) {
-                itemsIndexed(named, { _, (code) -> code }, { _, _ -> GridItemSpan(maxLineSpan) }, { _, _ -> "country" }) { index, (code, name) ->
-                    val chosen = code == settings.country
-                    Line(
-                        name,
-                        colours,
-                        Modifier.inCard(index, named.lastIndex, colours).selectable(chosen, role = Role.RadioButton) {
-                            settings.country = code
-                            inCountries.close()
-                        },
-                    ) { if (chosen) Icon(R.drawable.ic_check, null, colours.text) }
-                }
+            val named = remember { named(countries, ::countryName) }
+            Picking(R.string.country, named, settings.country, colours, edges) {
+                settings.country = it
+                inCountries.close()
+            }
+        }
+        InnerPage(inLanguages, colours, shade) {
+            val settings = LocalSettings.current
+            val phone = stringResource(R.string.like_the_phone)
+            val named = remember { listOf("" to phone) + named(languages, ::languageName) }
+            Picking(R.string.language, named, settings.language, colours, edges) {
+                settings.language = it
+                inLanguages.close()
             }
         }
         InnerPage(inChannels, colours, shade) {
@@ -578,6 +601,19 @@ private fun Named(name: String, colours: Colours, edges: PaddingValues, modifier
         rows()
     }
     Floated(list, name, 1, colours, top) {}
+}
+
+/** Too many for a menu. 2 others stay above the [chosen] one. */
+@Composable
+private fun Picking(@StringRes title: Int, named: List<Pair<String, String>>, chosen: String, colours: Colours, edges: PaddingValues, choose: (String) -> Unit) {
+    val list = rememberLazyGridState(remember { (named.indexOfFirst { it.first == chosen } - 1).coerceAtLeast(0) })
+    Named(stringResource(title), colours, edges, list = list, between = 0.dp) {
+        itemsIndexed(named, { _, (code) -> code }, { _, _ -> GridItemSpan(maxLineSpan) }, { _, _ -> "name" }) { index, (code, name) ->
+            Line(name, colours, Modifier.inCard(index, named.lastIndex, colours).selectable(code == chosen, role = Role.RadioButton) { choose(code) }) {
+                if (code == chosen) Icon(R.drawable.ic_check, null, colours.text)
+            }
+        }
+    }
 }
 
 @Composable

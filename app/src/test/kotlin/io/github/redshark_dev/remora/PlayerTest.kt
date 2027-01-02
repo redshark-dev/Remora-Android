@@ -10,9 +10,19 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class PlayerTest {
+    @Test
+    fun `controls a video shows while locked wait for unlocking`() {
+        val lock = Lock().apply { on = true }
+        val controls = Controls(lock, shown = false).apply { shown = true }
+        assertFalse(controls.shown)
+        lock.on = false
+        assertTrue(controls.shown)
+    }
+
     @Test
     fun `the picture fills one side of the window and is centred on the other`() {
         assertEquals(Rect(200f, 0f, 1800f, 900f), fit(Size(2000f, 900f), 16f / 9))
@@ -86,6 +96,12 @@ class PlayerTest {
         assertEquals(emptyList(), turns(28, 33, 29, 31, 30, 32))
         assertEquals(listOf(-1), turns(58, 61, 59, 60, 57, 62))
         assertEquals(listOf(0), turns(32, 29, 31, 30, 33, 28))
+    }
+
+    @Test
+    fun `only the quarter at a side changes what is set for it`() {
+        val cases = listOf(0f to Side.Volume, 0.24f to Side.Volume, 0.26f to Side.Off, 0.5f to Side.Off, 0.74f to Side.Off, 0.76f to Side.Brightness, 1f to Side.Brightness)
+        for ((x, side) in cases) assertEquals(side, sideAt(x, Side.Volume, Side.Brightness), "$x")
     }
 
     @Test

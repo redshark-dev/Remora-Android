@@ -114,6 +114,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
     var still by mutableStateOf<ImageBitmap?>(null)
         private set
     val bars = Animatable(0f)
+    val levels = Levels(activity)
     var window by mutableStateOf(IntSize.Zero)
     var ratio = 16f / 9
     var top = 0f
@@ -134,7 +135,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
     private fun follow() {
         val now = posture.turned(moving) ?: return
         val free = Settings.System.getInt(activity.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
-        if (!free || !turns || !mini.large) return
+        if (!free || !turns || !mini.large || mini.lock.on && now == 0) return
         if (on && now != 0) {
             side = now
             orient()
@@ -178,6 +179,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
 
     /** A link can make the player small without a way back through the large one. */
     fun leave() {
+        mini.lock.on = false
         on = false
         turn = 0f
         activity.showBars()
@@ -185,7 +187,20 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
 
     private fun begin() {
         side = if (posture.side == 0) 1 else posture.side
+        levels.reset()
         activity.hideBars()
+    }
+
+    /** The brightness of a window counts for the whole phone, even beside another app. */
+    suspend fun light(small: Boolean) {
+        fun set(light: Float) {
+            activity.window.attributes = activity.window.attributes.apply { screenBrightness = light }
+        }
+        try {
+            snapshotFlow { if (on && !small) levels.light else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }.collect(::set)
+        } finally {
+            set(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+        }
     }
 
     private suspend fun rotate(to: Boolean) {
@@ -218,20 +233,26 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
     val shift get() = drop * turn * room
 
     /** A swipe from the upper edge of fullscreen belongs to the status bar. */
-    fun grab(fromTop: Float) {
+    fun grab(fromTop: Float, side: Side) {
         ignored = moving || on && fromTop < EDGE * activity.resources.displayMetrics.density
-        if (!ignored) touch?.cancel()
+        if (ignored) return
+        levels.grab(if (on) side else Side.Off)
+        if (!levels.on) touch?.cancel()
     }
 
-    fun drag(by: Float) {
-        if (ignored || moving) return
-        if (on) drop = (drop + by).coerceIn(0f, 1f) else pull = (pull - by).coerceIn(0f, 1f)
+    /** `atEnd` once brightness or volume cannot go further. */
+    fun drag(by: Float, atEnd: () -> Unit) {
+        if (ignored || moving || mini.lock.on) return
+        if (levels.on) {
+            if (levels.drag(-by / 3)) atEnd()
+        } else if (on) drop = (drop + by).coerceIn(0f, 1f) else pull = (pull - by).coerceIn(0f, 1f)
     }
 
     fun release(velocity: Float, reach: Float) {
+        if (levels.on) return levels.release()
         if (ignored || moving) return
         val forward = (if (on) velocity else -velocity) / activity.resources.displayMetrics.density
-        if (flips(if (on) drop else pull, forward)) return toggle()
+        if (!mini.lock.on && flips(if (on) drop else pull, forward)) return toggle()
         touch = scope.launch {
             if (on) animate(drop, 0f, velocity / reach, LET_GO) { value, _ -> drop = value }
             else animate(pull, 0f, -velocity / reach, LET_GO) { value, _ -> pull = value }
