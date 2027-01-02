@@ -27,13 +27,14 @@ class NearShortsTest {
 
     private val asked = mutableListOf<String>()
     private val begun = mutableListOf<Loading>()
+    private val waiting = mutableListOf<String>()
     private val held get() = begun.filter { it.released == 0 }.map { it.source }
     private var spare = Spare.Enough
     private var time = 0L
     private var ask: suspend (String) -> Pair<String, String> = { "video $it" to it }
 
     private fun TestScope.near() = NearShorts(
-        CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob()), { time }, { spare }, { asked += it; ask(it) },
+        CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob()), { time }, { spare }, { asked += it; ask(it) }, { it in waiting }, { id, _ -> waiting += id },
     ) { source: String -> Loading(source).also(begun::add) }
 
     /** As the player does it. */
@@ -78,6 +79,42 @@ class NearShortsTest {
         loaded()
         assertEquals(listOf("b", "c", "d"), held)
         assertEquals(true, look.isCompleted)
+    }
+
+    @Test
+    fun `the next one waits in a player once it has loaded, the one before if it is remembered`() = runTest {
+        val near = near()
+        swipe(near, "a", "b", "c")
+        assertEquals(emptyList(), waiting)
+        spare = Spare.Nothing
+        loaded()
+        assertEquals(emptyList(), waiting)
+        spare = Spare.Enough
+        wait()
+        assertEquals(listOf("b"), waiting)
+        loaded()
+        assertEquals(listOf("b"), waiting)
+        waiting.clear()
+        near.release(remember = true)
+        near.take("d")
+        look(near, "0").cancelAndJoin()
+        launch { near.load(listOf("e"), before = "a") }
+        wait()
+        assertEquals(listOf("a"), waiting)
+        loaded()
+        assertEquals(listOf("a", "e"), waiting)
+        launch { near.load(emptyList(), before = "unknown") }
+        wait()
+        assertEquals(listOf("a", "e"), waiting)
+    }
+
+    @Test
+    fun `what waits in a player loads no second time`() = runTest {
+        waiting += "b"
+        look(near(), "b", "c")
+        assertEquals(listOf("c"), held)
+        loaded()
+        assertEquals(listOf("b"), waiting)
     }
 
     @Test

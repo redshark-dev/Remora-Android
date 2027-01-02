@@ -19,6 +19,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,7 +29,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
@@ -48,11 +48,8 @@ import androidx.media3.datasource.HttpDataSource.HttpDataSourceException
 import androidx.media3.datasource.HttpEngineDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.SimpleCache
-import androidx.media3.exoplayer.DecoderReuseEvaluation
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ScrubbingModeParameters
-import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -186,8 +183,7 @@ class Playback(private val app: Remora) : Player.Listener {
         private set
 
     /** Whether the player has drawn a picture of the video that is open. */
-    var framed by mutableStateOf(false)
-        private set
+    val framed get() = scene.framed
 
     /** Whether a tap on the video asks for it again. */
     val stopped get() = error != null || notStarted != null
@@ -262,13 +258,12 @@ class Playback(private val app: Remora) : Player.Listener {
 
     /** A download without a picture. */
     val soundOnly by derivedStateOf { !tracks.isEmpty && !tracks.containsType(C.TRACK_TYPE_VIDEO) }
-    private var shown by mutableStateOf<Format?>(null)
 
     /** What the chosen quality loads, or the one that plays, together with the sound. */
     val bitsPerSecond by derivedStateOf {
         val rates = video?.rates.orEmpty()
         val chosen = tracks.streams().filter { it.quality == quality }
-        val picture = if (quality == null) shown else (chosen.find { it.group.isTrackSelected(it.index) } ?: chosen.firstOrNull())?.format
+        val picture = if (quality == null) scene.format else (chosen.find { it.group.isTrackSelected(it.index) } ?: chosen.firstOrNull())?.format
         val sound = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.firstNotNullOfOrNull { group -> (0 until group.length).find(group::isTrackSelected)?.let(group::getTrackFormat) }
         rates[picture?.id]?.plus(rates[sound?.id] ?: 0)
     }
@@ -327,9 +322,11 @@ class Playback(private val app: Remora) : Player.Listener {
             if (standing && !value) load()
         }
 
-    var visible = false
+    private var seen by mutableStateOf(false)
+    var visible
+        get() = seen
         set(value) {
-            field = value
+            seen = value
             loadVideoWhileVisible()
             if (value) watch() else follow()
         }
@@ -354,10 +351,21 @@ class Playback(private val app: Remora) : Player.Listener {
     private val evictor = Evictor { if (app.settings.known) app.settings[forPlayed].bytes else Long.MAX_VALUE }
     private val cache = SimpleCache(File(app.cacheDir, "streams"), evictor, StandaloneDatabaseProvider(app))
 
-    // Media3 takes a manifest without an address for a local file and would load only once 1 s is left.
-    private val control = DefaultLoadControl.Builder().setBackBuffer(BACK_BUFFER_MS, true).setBufferDurationsMsForLocalPlayback(LEAST_BUFFER_MS, 50_000, 1_000, 1_000).build()
+    private val control = Loading()
 
-    val player = ExoPlayer.Builder(app, Renderers(app))
+    /** The one that is open, and up to 2 more for the Shorts beside it. */
+    val scenes = mutableStateListOf<Scene>()
+    var scene by mutableStateOf(newScene())
+        private set
+    val player get() = scene.player
+
+    /** Only what the finger can move on the screen gets a player of its own. */
+    private val sideBySide get() = short != null && visible && !floating
+
+    private var turned = 0L
+
+    private fun newScene() = ExoPlayer.Builder(app, Renderers(app))
+        .setName("${scenes.size}")
         .setTrackSelector(DefaultTrackSelector(app, QualitySelection.Factory { limit }))
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .setHandleAudioBecomingNoisy(true)
@@ -365,9 +373,15 @@ class Playback(private val app: Remora) : Player.Listener {
         .setLoadControl(control)
         // While a finger drags, key frames are enough and arrive several times faster.
         .setScrubbingModeParameters(ScrubbingModeParameters.Builder().setFractionalSeekTolerance(1.0, 1.0).build())
+        .apply { scenes.firstOrNull()?.let { setPlaybackLooper(it.player.playbackLooper) } }
         .build()
+        .let { Scene("${scenes.size}", it, ::failed) }
+        .also(scenes::add)
 
-    private val nearShorts = NearShorts(scope, ::now, ::spare, { streams(it) }, Beginnings(app, player, control) { limit.copy(video = null, chosen = null) })
+    private val nearShorts = NearShorts(
+        scope, ::now, ::spare, { streams(it) }, { id -> scenes.any { it.waiting == id } }, ::ready,
+        Beginnings(app, player, control) { limit.copy(video = null, chosen = null) },
+    )
 
     private val service = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) = Unit
@@ -404,8 +418,9 @@ class Playback(private val app: Remora) : Player.Listener {
     private var watching: Job? = null
 
     init {
+        control.open = scene.name
         player.addListener(this)
-        scope.launch { snapshotFlow { held ?: speed }.collect(player::setPlaybackSpeed) }
+        scope.launch { snapshotFlow { held ?: speed }.collect { speed -> scenes.forEach { it.player.setPlaybackSpeed(speed) } } }
         scope.launch {
             snapshotFlow { if (live && playing) held ?: speed else 1f }.collectLatest { faster ->
                 if (faster <= 1) return@collectLatest
@@ -414,11 +429,6 @@ class Playback(private val app: Remora) : Player.Listener {
                 speed = 1f
             }
         }
-        player.addAnalyticsListener(object : AnalyticsListener {
-            override fun onVideoInputFormatChanged(time: AnalyticsListener.EventTime, format: Format, reuse: DecoderReuseEvaluation?) {
-                shown = format
-            }
-        })
         scope.launch {
             snapshotFlow { quality }.collectLatest {
                 if (it != null) delay(REST_MS)
@@ -437,8 +447,8 @@ class Playback(private val app: Remora) : Player.Listener {
             }
         }
         scope.launch {
-            snapshotFlow { app.settings[codec].mime?.takeIf { it in hardware } }.collect {
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredVideoMimeType(it).build()
+            snapshotFlow { app.settings[codec].mime?.takeIf { it in hardware } }.collect { mime ->
+                scenes.forEach { it.player.trackSelectionParameters = it.player.trackSelectionParameters.buildUpon().setPreferredVideoMimeType(mime).build() }
             }
         }
         scope.launch { snapshotFlow { passed to offered }.collect { watch() } }
@@ -447,7 +457,12 @@ class Playback(private val app: Remora) : Player.Listener {
                 if (id != null) reel?.look(id) { scope.request { youtube.facts(it) }?.short == true }
             }
         }
-        scope.launch { snapshotFlow { ahead }.collectLatest(nearShorts::load) }
+        scope.launch {
+            snapshotFlow { Triple(ahead, before?.id, sideBySide) }.collectLatest { (ahead, before) ->
+                if (!sideBySide) scenes.forEach { if (it !== scene) it.clear() }
+                nearShorts.load(ahead, before)
+            }
+        }
         scope.launch {
             snapshotFlow { sleep }.collectLatest {
                 prepareNext()
@@ -681,7 +696,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private fun spare() = when {
         stopped -> Spare.Enough
-        loading || player.playbackState == Player.STATE_BUFFERING || !framed && !soundOnly -> Spare.Nothing
+        loading || player.playbackState == Player.STATE_BUFFERING || !framed && !soundOnly || SystemClock.uptimeMillis() - turned < START_MS -> Spare.Nothing
         !player.isLoading || player.totalBufferedDuration >= ENOUGH_MS -> Spare.Enough
         player.totalBufferedDuration < LITTLE_MS -> Spare.Nothing
         else -> Spare.Addresses
@@ -699,16 +714,53 @@ class Playback(private val app: Remora) : Player.Listener {
         reset()
         // Before the player is emptied: without anything to play the service would leave the foreground.
         loading = true
-        player.stop()
-        player.clearMediaItems()
-        framed = false
+        val swiped = sideBySide && short != null
         this.short = short
         this.reel = reel
+        if (swiped) turnTo(short.video) else scene.clear()
         below = null
         change(now)
         id = current?.video
-        player.playWhenReady = true
         load()
+        player.playWhenReady = true
+    }
+
+    /** What is open stays where it is, in case the finger comes back. */
+    private fun turnTo(short: String) {
+        val to = scenes.find { it.waiting == short } ?: free().also(Scene::clear)
+        player.pause()
+        player.removeListener(this)
+        if (framed && player.playerError == null) scene.waiting = id else scene.clear()
+        to.player.volume = player.volume
+        scene = to
+        turned = SystemClock.uptimeMillis()
+        control.open = to.name
+        player.addListener(this)
+        tracks = player.currentTracks
+        app.downloads.yields.value = player.isLoading
+    }
+
+    private fun free() = scenes.find { it !== scene && (it.waiting == null || it.waiting != after?.id && it.waiting != before?.id) } ?: newScene().also {
+        it.player.trackSelectionParameters = player.trackSelectionParameters
+        it.player.playbackParameters = player.playbackParameters
+    }
+
+    /** Draws the first picture of a Short beside the open one. */
+    private fun ready(id: String, source: MediaSource) {
+        if (!sideBySide) return
+        val scene = free()
+        scene.waiting = id
+        scene.framed = false
+        scene.player.setMediaSource(source, 0)
+        scene.player.prepare()
+    }
+
+    /** The phone may have too few decoders: the next Short gets that of the one before, which keeps its picture. */
+    private fun failed(scene: Scene) {
+        val before = scenes.find { it.waiting != null && it !== scene && it.player.playbackState != Player.STATE_IDLE }
+        if (scene.waiting != after?.id || before == null) return scene.clear()
+        before.player.stop()
+        scene.player.prepare()
     }
 
     /** The video that waits below a Short stays. */
@@ -721,9 +773,7 @@ class Playback(private val app: Remora) : Player.Listener {
         short = null
         reel = null
         below = null
-        player.stop()
-        player.clearMediaItems()
-        framed = false
+        scene.clear()
         id = waiting?.let { queue.current?.video }
         if (waiting != null) {
             player.playWhenReady = false
@@ -905,11 +955,13 @@ class Playback(private val app: Remora) : Player.Listener {
                 }
                 linked = null
                 upcoming = null
-                player.setMediaSource(if (position == left) FromKeyFrame(source, position) else source, position)
+                if (scene.waiting != id) player.setMediaSource(if (position == left) FromKeyFrame(source, position) else source, position)
+                scene.waiting = null
                 player.prepare()
                 loading = false
                 notStarted = null
                 show(id, loaded)
+                if (player.isPlaying) begin()
                 if (reel == null && !app.shorts.on) reel = short?.let { reelOf(it, loaded) }
                 prepareNext()
             } catch (e: NotStarted) {
@@ -1050,10 +1102,6 @@ class Playback(private val app: Remora) : Player.Listener {
         loadAbout()
     }
 
-    override fun onRenderedFirstFrame() {
-        framed = true
-    }
-
     override fun onTimelineChanged(timeline: Timeline, reason: Int) {
         if (!timeline.isEmpty && !player.isCurrentMediaItemDynamic) live = false
     }
@@ -1082,7 +1130,7 @@ class Playback(private val app: Remora) : Player.Listener {
             // The phone itself slept through the end, so what plays now was started after it.
             if (sleep.left < -MINUTE_MS) this.sleep = null else fallAsleep()
         } finally {
-            player.volume = 1f
+            scenes.forEach { it.player.volume = 1f }
             if (warning != null && message.value === warning) message.value = null
         }
     }
@@ -1432,6 +1480,10 @@ class Playback(private val app: Remora) : Player.Listener {
                 player.seekTo(0)
                 player.prepare()
             }
+            error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED && scenes.any { it !== scene && it.player.playbackState != Player.STATE_IDLE } -> {
+                scenes.forEach { if (it !== scene) it.player.stop() }
+                player.prepare()
+            }
             !live && youtube.refusing && video?.hls != null && causes.any { it is Refused } -> load()
             (mended || !live) && causes.any { it is HlsPlaylistTracker.PlaylistStuckException } -> load(over = true)
             // The addresses of a stream hold for 6 h.
@@ -1476,8 +1528,9 @@ class Playback(private val app: Remora) : Player.Listener {
     private companion object {
         const val CONNECT_TIMEOUT_MS = 3_000
         const val ADDRESS_TIMEOUT_MS = 3_000L
-        const val BACK_BUFFER_MS = 30_000
-        const val LEAST_BUFFER_MS = 15_000
+
+        /** So long the decoder of the next Short would hold up the start of the open one, both are on 1 thread. */
+        const val START_MS = 400
 
         /** With so much loaded, the next Short may share the line, and with so little it gives it back. */
         const val ENOUGH_MS = 10_000

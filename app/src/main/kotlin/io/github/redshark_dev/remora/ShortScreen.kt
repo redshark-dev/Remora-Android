@@ -1,11 +1,9 @@
 package io.github.redshark_dev.remora
 
-import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -59,12 +57,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -80,19 +76,17 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.toRect
 import androidx.media3.common.Player
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 private val shade = Color(0xB3000000)
+private const val TALL = 9f / 16
 private val shortNameStyle = onVideoStyle.copy(fontSize = smallTitleType.fontSize, lineHeight = smallTitleType.lineHeight)
 private val shortChannelStyle = videoNoteStyle.copy(fontSize = metaType.fontSize, lineHeight = metaType.lineHeight, fontWeight = metaType.fontWeight)
 private val shortTimeStyle = onVideoStyle.copy(fontFeatureSettings = DIGITS)
@@ -100,14 +94,13 @@ private val shortTimeStyle = onVideoStyle.copy(fontFeatureSettings = DIGITS)
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-    val player = playback.player
     val stage = shown(playback)
     val playing = playback.playing
     val stopped = playback.stopped
     val running = stage.wanted && stage.state != Player.STATE_ENDED
-    val ratio = stage.ratio ?: (9f / 16)
     val density = LocalDensity.current
     val window = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+    val ratio = playback.scene.ratio ?: TALL
     val whole = fit(window, ratio)
     // Without room for the title next to the video, it lies on it.
     val beside = !inPictureInPicture && window.width > window.height && whole.left > with(density) { 120.dp.toPx() }
@@ -149,15 +142,10 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     // A panel pushes the video only as far as it would cover it.
     val pushed = { (video.right - window.width + panel * opened()).coerceAtLeast(0f) }
     val turn = remember(playback, window, density) { Turn(playback, window.height, density.density) }
-    AndroidView(
-        { SurfaceView(it).also(player::setVideoSurfaceView) },
-        Modifier.layout { measurable, constraints ->
-            val placed = measurable.measure(Constraints.fixed(video.width.roundToInt(), video.height.roundToInt()))
-            layout(constraints.maxWidth, constraints.maxHeight) { placed.place((video.left - pushed()).roundToInt(), (video.top + turn.offset).roundToInt()) }
-        },
-        onRelease = player::clearVideoSurfaceView,
-    ) { it.keepScreenOn = running && !stopped }
-    Pictures(playback, turn, window.height, { !playback.framed || playback.soundOnly }) { room, ratio -> (if (beside || inPictureInPicture) fit(room, ratio) else fill(room, ratio)).size }
+    Scenes(playback, turn, window.height, running && !stopped) {
+        val own = it.ratio ?: TALL
+        (if (beside || inPictureInPicture) fit(window, own) else fill(window, own)).translate(-pushed(), 0f)
+    }
     if (inPictureInPicture) return@BoxWithConstraints
 
     var scrubbing by remember(playback.id) { mutableStateOf(false) }
@@ -172,14 +160,7 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
     val top = with(density) { safe.getTop(this).toDp() }
     val before = playback.before?.let { stringResource(R.string.previous_video) }
     val after = playback.after?.let { stringResource(R.string.next_video) }
-    val shown = remember(playback.id) { Animatable(0f) }
-    LaunchedEffect(shown) { shown.animateTo(1f, blink) }
-    Box(
-        Modifier.draggable(turn.drag, Orientation.Vertical, calm, onDragStopped = { turn.release(it) }).fillMaxSize().graphicsLayer {
-            alpha = (1 - abs(turn.offset) / (size.height / 10)).coerceIn(0f, shown.value)
-            compositingStrategy = CompositingStrategy.ModulateAlpha
-        },
-    ) {
+    Box(Modifier.draggable(turn.drag, Orientation.Vertical, calm, onDragStopped = { turn.release(it) }).fillMaxSize()) {
         Box(
             Modifier.fillMaxSize()
                 .semantics {
@@ -205,7 +186,7 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
                     },
                 )
             }
-            val waiting = playback.video == null || stage.wanted && stage.state == Player.STATE_BUFFERING && !scrubbing
+            val waiting = (playback.framed || playback.soundOnly) && stage.wanted && stage.state == Player.STATE_BUFFERING && !scrubbing
             AnimatedVisibility(lasts(waiting) && !stopped, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner(64.dp, Color.White, shadow = 0.15f) }
             Stopped(playback)
         }
@@ -285,7 +266,7 @@ fun ShortScreen(playback: Playback, inPictureInPicture: Boolean) = BoxWithConstr
 }
 
 @Composable
-private fun Owner(playback: Playback, visit: () -> Unit) = key(playback.id) {
+private fun Owner(playback: Playback, visit: () -> Unit) = key(playback.short?.channelId ?: playback.id) {
     val channel = stringResource(R.string.channel)
     RoundedImage(
         playback.picture ?: playback.about?.avatar, 20.dp, { hairline },
@@ -320,14 +301,15 @@ private fun Icons(playback: Playback, comment: () -> Unit, modifier: Modifier) =
     key(playback.id) {
         Thumb(Shelf.Liked, playback.shelves, playback::tap, playback.about?.likes, playback.asking != null, dark)
         Thumb(Shelf.Disliked, playback.shelves, playback::tap, playback.dislikes?.ifEmpty { null }, playback.dislikes == null, dark)
-        playback.comments?.let {
+        val comments = playback.comments
+        if (comments != null || playback.asking != null && LocalSettings.current[Switch.ShowComments]) {
             Column(
-                Modifier.clickable(role = Role.Button, onClick = comment).size(48.dp, 56.dp),
+                Modifier.clickable(comments != null, role = Role.Button, onClick = comment).size(48.dp, 56.dp),
                 Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 Alignment.CenterHorizontally,
             ) {
                 Icon(R.drawable.ic_comments, stringResource(R.string.comments), dark.text)
-                BasicText(it.count, style = labelType.copy(dark.text, fontWeight = FontWeight.SemiBold), maxLines = 1)
+                BasicText(comments?.count.orEmpty(), style = labelType.copy(dark.text, fontWeight = FontWeight.SemiBold), maxLines = 1)
             }
         }
         val save = stringResource(R.string.save)
