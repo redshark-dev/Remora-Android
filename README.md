@@ -23,7 +23,7 @@
 - Suggestions, subscriptions, history and lists without an account, all on your phone
 - Shorts, live streams and their chat
 - Notifications for new videos of chosen channels, and reminders
-- Downloads, background play and a queue
+- Downloads of videos, lists and channels, export as mp4, background play and a queue
 - SponsorBlock, chapters, comments and a sleep timer
 - Captions, transcripts and audio languages
 - Zoom, lock, brightness and volume by touch in fullscreen
