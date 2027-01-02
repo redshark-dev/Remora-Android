@@ -1,54 +1,50 @@
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "changes": [
     {
-      "icon": "download",
-      "name": "Downloads",
-      "about": "Save videos over Wi-Fi in 720p and watch them without a connection."
+      "icon": "short",
+      "name": "Shorts",
+      "about": "Fill the screen, and a swipe plays the next one at once. A long video waits below."
     },
     {
-      "icon": "skip",
-      "name": "SponsorBlock",
-      "about": "Skips sponsors, intros and more. Turn it on in the settings."
+      "icon": "play",
+      "name": "Live streams",
+      "about": "Watch live and go back to what you missed."
     },
     {
       "icon": "comments",
-      "name": "Comments",
-      "about": "Read comments and replies while the video goes on."
+      "name": "Live chat",
+      "about": "Read along, and replay the chat of past streams."
     },
     {
-      "icon": "speed",
-      "name": "Speed, quality and captions",
-      "about": "All in 1 sheet for the video."
+      "icon": "bell",
+      "name": "New videos and reminders",
+      "about": "Tap the bell of a channel to hear about new videos, or \"Remind me\" when one starts later."
     },
     {
-      "icon": "sleep",
-      "name": "Sleep timer",
-      "about": "Fades the sound out and pauses, after a time or at the end of the video."
+      "icon": "share",
+      "name": "Sharing",
+      "about": "A link, its QR code, and the time in the video if you like."
     },
     {
-      "icon": "library",
-      "name": "Backup",
-      "about": "Save everything to a file, by itself if you like, and restore it."
+      "icon": "video",
+      "name": "YouTube links",
+      "about": "Channels, playlists, posts and times open here too."
     },
     {
-      "icon": "channel",
-      "name": "Import",
-      "about": "Bring your data from Google Takeout or NewPipe. This is new, tell us if something is missing."
+      "icon": "post",
+      "name": "More comments",
+      "about": "Also below Shorts and the posts of channels."
     },
     {
-      "icon": "search",
-      "name": "Search",
-      "about": "Remembers what you looked for."
-    },
-    {
-      "icon": "fullscreen",
-      "name": "Full screen",
-      "about": "Tap the title to read the description beside the video."
+      "icon": "download",
+      "name": "Downloads",
+      "about": "Choose the quality, sound only or captions, and see the space they take."
     }
   ],
   "fixed": [
-    "The app crashed at start on some phones with Android 13.",
-    "Some videos stopped with \"Playback failed\"."
+    "Going on with a video in the middle starts faster.",
+    "A damaged part in the storage for played videos kept a video from playing.",
+    "The app could crash when the titles of a list did not load."
   ]
 }

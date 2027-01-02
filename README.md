@@ -21,6 +21,8 @@
 ## What it does
 
 - Suggestions, subscriptions, history and lists without an account, all on your phone
+- Shorts, live streams and their chat
+- Notifications for new videos of chosen channels, and reminders
 - Downloads, background play and a queue
 - SponsorBlock, captions, comments and a sleep timer
 - Backup, and import from Google Takeout and NewPipe
