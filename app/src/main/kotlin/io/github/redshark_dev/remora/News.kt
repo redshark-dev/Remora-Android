@@ -16,6 +16,7 @@ import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.UPCOMING
 import io.github.redshark_dev.remora.youtube.Upload
 import io.github.redshark_dev.remora.youtube.YouTube
+import io.github.redshark_dev.remora.youtube.thumbnail
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -198,9 +199,6 @@ fun NewVideoOfChannel.result(now: Long) = SearchResult(video, title, name, views
 
 /** Worded like the views YouTube tells elsewhere. What has yet to start has none. */
 fun views(count: Long) = if (count == 0L) null else "${compact(count)} ${if (count == 1L) "view" else "views"}"
-
-/** Unlike the sharper pictures this one exists for every new video. */
-fun thumbnail(video: String) = "https://i.ytimg.com/vi_webp/$video/sddefault.webp"
 
 /** Old videos have no WebP in this size. */
 fun smallThumbnail(video: String) = "https://i.ytimg.com/vi/$video/mqdefault.jpg"

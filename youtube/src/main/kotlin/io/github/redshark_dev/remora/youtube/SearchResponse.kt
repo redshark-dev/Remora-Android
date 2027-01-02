@@ -21,6 +21,9 @@ class Batch<out T : Entry>(val items: List<T>, val next: String?)
  */
 data class SearchResult(override val id: String, val title: String, val channel: String?, val views: String?, val age: String?, val length: String?, val thumbnail: String?, val picture: String? = null, val channelId: String? = null, val short: Boolean = false, val start: Long? = null) : Entry
 
+/** Unlike the sharper pictures this one exists for every new video, but not for every old one. */
+fun thumbnail(video: String) = "https://i.ytimg.com/vi_webp/$video/sddefault.webp"
+
 internal fun searchPageIn(response: String): Batch<SearchResult> {
     val answer = json.decodeFromString<SearchResponse>(response)
     val sections = answer.contents?.list?.contents?.mapNotNull { it.section }

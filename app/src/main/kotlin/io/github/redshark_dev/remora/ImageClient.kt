@@ -20,18 +20,24 @@ class ImageClient(private val connect: (URL) -> URLConnection) : NetworkClient {
 
     override suspend fun <T> executeRequest(request: NetworkRequest, block: suspend (NetworkResponse) -> T): T {
         val response = runInterruptible(threads) {
-            val connection = connect(URI(request.url).toURL()) as HttpURLConnection
-            try {
-                connection.connectTimeout = TIMEOUT_MS
-                connection.readTimeout = TIMEOUT_MS
-                val body = Buffer()
-                if (connection.responseCode == 200) connection.inputStream.use(body::readFrom)
-                NetworkResponse(connection.responseCode, body = NetworkResponseBody(body))
-            } finally {
-                connection.disconnect()
-            }
+            val first = load(request.url)
+            val video = request.url.substringAfterLast("/vi_webp/", "").substringBefore('/')
+            if (first.code == 404 && video != "") load(picture(video)) else first
         }
         return block(response)
+    }
+
+    private fun load(url: String): NetworkResponse {
+        val connection = connect(URI(url).toURL()) as HttpURLConnection
+        return try {
+            connection.connectTimeout = TIMEOUT_MS
+            connection.readTimeout = TIMEOUT_MS
+            val body = Buffer()
+            if (connection.responseCode == 200) connection.inputStream.use(body::readFrom)
+            NetworkResponse(connection.responseCode, body = NetworkResponseBody(body))
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private companion object {

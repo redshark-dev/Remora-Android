@@ -126,7 +126,7 @@ private fun relatedVideoIn(video: JsonObject): SearchResult? {
         },
         facts.mapNotNull { it.text("accessibilityLabel") }.lastOrNull { it.endsWith(" ago") }?.let(::ageOf),
         length,
-        "https://i.ytimg.com/vi_webp/$id/sddefault.webp",
+        thumbnail(id),
         video.find("lockupMetadataViewModel")?.image,
         video.find("decoratedAvatarViewModel")?.find("browseEndpoint")?.text("browseId"),
         start = if (length == UPCOMING) facts.firstNotNullOfOrNull { it.find("text")?.text("content")?.let(::startOf) } else null,
