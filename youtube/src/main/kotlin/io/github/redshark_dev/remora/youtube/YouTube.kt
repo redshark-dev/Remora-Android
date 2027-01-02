@@ -68,6 +68,8 @@ class Video internal constructor(
     internal val id: String,
     /** Null once YouTube has files of it. */
     val stream: Stream? = null,
+    /** The quality of the files it plays from, null if it streams. */
+    val copy: Int? = null,
 ) {
     private val streams = formats.map { it.url!! }
     private val fastest = AtomicReference<String>()
@@ -226,7 +228,7 @@ class YouTube(
     }
 
     fun video(copy: Copy) = copy.run {
-        Video(title, author, channel, seconds, short, thumbnail, storyboard, captions, language, dash, emptyMap(), emptyList(), null, false, "", emptyList(), emptyList(), this@YouTube, id)
+        Video(title, author, channel, seconds, short, thumbnail, storyboard, captions, language, dash, emptyMap(), emptyList(), null, false, "", emptyList(), emptyList(), this@YouTube, id, copy = quality)
     }
 
     fun video(id: String): Video {
