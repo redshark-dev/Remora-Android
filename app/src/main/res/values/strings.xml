@@ -239,6 +239,7 @@
     <string name="import_from_takeout">Import from Google Takeout</string>
     <string name="import_from_newpipe">Import from NewPipe</string>
     <string name="import_from_invidious">Import from Invidious</string>
+    <string name="import_from_piped">Import from Piped</string>
     <string name="import_note">Nothing here is deleted. What exists stays as it is.</string>
     <string name="import_failed">Importing failed</string>
     <string name="subscriptions">Subscriptions</string>
