@@ -3,6 +3,7 @@ package io.github.redshark_dev.remora
 import io.github.redshark_dev.remora.youtube.SearchResult
 import io.github.redshark_dev.remora.youtube.UPCOMING
 import io.github.redshark_dev.remora.youtube.YouTube
+import io.github.redshark_dev.remora.youtube.thumbnail
 import java.io.IOException
 import java.util.Random
 import kotlin.math.ln
