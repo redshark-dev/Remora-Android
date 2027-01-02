@@ -144,6 +144,19 @@ class AboutResponseTest {
         assertEquals(emptyList(), chapters("0:00", "1:00", "2:00"))
     }
 
+    @Test
+    fun `reads the chapters that YouTube generates`() {
+        fun chapters(key: String) = aboutIn(
+            """{"playerOverlays":{"playerOverlayRenderer":{"decoratedPlayerBarRenderer":{"decoratedPlayerBarRenderer":{"playerBar":{"multiMarkersPlayerBarRenderer":{"markersMap":[
+              {"key":"ANIMATION_ANNOTATION_MARKERS","value":{}},
+              {"key":"$key","value":{"chapters":[{"chapterRenderer":{"title":{"simpleText":"Red Light"},"timeRangeStartMillis":0}},
+                {"chapterRenderer":{"title":{"simpleText":"Honeycomb"},"timeRangeStartMillis":240000}}]}}]}}}}}}}""",
+        ).generated.map { it.second to it.title }
+
+        assertEquals(listOf(0 to "Red Light", 240 to "Honeycomb"), chapters("AUTO_CHAPTERS"))
+        assertEquals(emptyList(), chapters("DESCRIPTION_CHAPTERS"))
+    }
+
     private fun link(start: Int, length: Int, target: String) = """{"startIndex":$start,"length":$length,"onTap":{"innertubeCommand":{$target}}}"""
 
     private fun logo(start: Int, url: String) =

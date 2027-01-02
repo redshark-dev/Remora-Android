@@ -10,6 +10,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 
 /** What YouTube shows around a video but leaves out of the answer that plays it. */
 @Serializable
@@ -21,6 +22,8 @@ data class About(
     val age: String?,
     val description: List<Passage>,
     val chapters: List<Chapter>,
+    /** What YouTube made up itself, if the description names none. */
+    val generated: List<Chapter> = emptyList(),
     @Transient val related: Batch<SearchResult> = Batch(emptyList(), null),
     /** The id of what YouTube would play next. It is one of [related]. */
     val suggested: String? = null,
@@ -64,6 +67,8 @@ internal const val ABOUT_FIELDS =
         ",onTap.innertubeCommand(urlEndpoint.url,watchEndpoint.videoId,browseEndpoint.browseId))" +
         ",attachmentRuns(startIndex,element.type.imageType.image.sources.url)))" +
         ",contents.twoColumnWatchNextResults.autoplay.autoplay.sets.autoplayVideo.watchEndpoint.videoId" +
+        ",playerOverlays.playerOverlayRenderer.decoratedPlayerBarRenderer.decoratedPlayerBarRenderer.playerBar.multiMarkersPlayerBarRenderer" +
+        ".markersMap(key,value.chapters.chapterRenderer(title.simpleText,timeRangeStartMillis))" +
         ",$RELATED($RELATED_VIDEO,$NEXT),$COMMENTS,$CHAT"
 
 internal fun aboutIn(response: String): About {
@@ -82,6 +87,7 @@ internal fun aboutIn(response: String): About {
         (text("relativeDateText") ?: text("dateText"))?.let(::ageOf),
         description,
         chaptersIn(description.joinToString("") { it.text }),
+        generatedIn(contents),
         relatedIn(contents),
         contents.find("autoplayVideo")?.find("watchEndpoint")?.text("videoId"),
         commentsOf(contents),
@@ -170,7 +176,7 @@ private fun atEdge(text: String, time: IntRange) =
 
 private fun secondsIn(time: String) = time.split(':').fold(0) { sum, part -> sum * 60 + part.toInt() }
 
-/** This client is not told the chapters. YouTube reads them from the description too: at least 3 in order, the first at 0:00. */
+/** YouTube reads them from the description too: at least 3 in order, the first at 0:00. */
 private fun chaptersIn(description: String): List<Chapter> {
     val marks = description.lines().mapNotNull { line ->
         val match = time.find(line)?.takeIf { atEdge(line, it.range) } ?: return@mapNotNull null
@@ -182,6 +188,10 @@ private fun chaptersIn(description: String): List<Chapter> {
     val end = (1..marks.lastIndex).firstOrNull { marks[it].second <= marks[it - 1].second } ?: marks.size
     return marks.take(end).takeIf { it.size >= 3 }.orEmpty()
 }
+
+private fun generatedIn(answer: JsonElement) = answer.find("multiMarkersPlayerBarRenderer")?.get("markersMap")?.jsonArray.orEmpty()
+    .find { it.text("key") == "AUTO_CHAPTERS" }?.all("chapterRenderer").orEmpty()
+    .map { Chapter((it.getValue("timeRangeStartMillis").jsonPrimitive.long / 1000).toInt(), it.getValue("title").text("simpleText").orEmpty()) }.toList()
 
 private fun withTimes(text: String) = buildList {
     var end = 0

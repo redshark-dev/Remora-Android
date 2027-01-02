@@ -147,7 +147,7 @@ class Playback(private val app: Remora) : Player.Listener {
     /** Times past the end belong to something else. */
     val chapters by derivedStateOf {
         val seconds = video?.takeIf { it.stream == null }?.seconds ?: 0
-        about?.let { listOf(it.chapters, heeded.chapters()) }.orEmpty().find { it.isNotEmpty() && it.last().second < seconds }.orEmpty()
+        about?.let { listOf(it.chapters, heeded.chapters(), it.generated) }.orEmpty().find { it.isNotEmpty() && it.last().second < seconds }.orEmpty()
     }
 
     /** Empty if there is no telling. */
