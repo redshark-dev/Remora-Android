@@ -103,3 +103,26 @@ class DownloadService : JobService() {
         const val AWAKE_MS = 30_000L
     }
 }
+
+/** Android runs it without the app. A download that takes longer than such a job goes on in the next one. */
+class FindService : JobService() {
+    private val scope = MainScope()
+
+    override fun onStartJob(job: JobParameters): Boolean {
+        scope.launch {
+            (application as Remora).downloads.find()
+            jobFinished(job, false)
+        }
+        return true
+    }
+
+    override fun onStopJob(job: JobParameters): Boolean {
+        scope.cancel()
+        return true
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+}

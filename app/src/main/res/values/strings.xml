@@ -432,6 +432,9 @@
     <string name="size_in_quality">%1$s in %2$dp</string>
     <string name="size_sound_only">%1$s, sound only</string>
     <string name="about_size">About %1$s</string>
+    <string name="count_about_size">%1$s, about %2$s</string>
+    <string name="download_list">Download %1$s</string>
+    <string name="new_videos_too">New videos too</string>
     <string name="sound_only">Sound only</string>
     <string name="p144">144p</string>
     <string name="p240">240p</string>
