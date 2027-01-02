@@ -50,17 +50,19 @@ private val leftStyle = metaType.copy(dark.secondary, fontFeatureSettings = DIGI
 
 private const val IN_ROW = 3
 
-private enum class Card { Speed, Quality, Captions, Sleep }
+private enum class Card { Speed, Quality, Audio, Captions, Sleep }
 
 /** What is set here holds for this video only, except for the sleep timer. */
 @Composable
 fun VideoSheet(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifier) {
     val captioned = playback.video?.captions.orEmpty().isNotEmpty()
+    val dubbed = playback.video?.sounds.orEmpty().size > 1
     var chosen by remember { mutableStateOf(Card.Speed) }
-    val cards = listOfNotNull(Card.Speed, Card.Quality.takeIf { playback.qualities.isNotEmpty() }, Card.Captions.takeIf { captioned }, Card.Sleep)
+    val cards = listOfNotNull(Card.Speed, Card.Quality.takeIf { playback.qualities.isNotEmpty() }, Card.Audio.takeIf { dubbed }, Card.Captions.takeIf { captioned }, Card.Sleep)
     val card = chosen.takeIf { it in cards } ?: Card.Speed
     var all by remember(playback.id) { mutableStateOf(false) }
-    if (all && captioned) return Languages(playback, sheet, bottom, modifier) { all = false }
+    if (all && card == Card.Audio) return AllSounds(playback, sheet, bottom, modifier) { all = false }
+    if (all && card == Card.Captions) return AllCaptions(playback, sheet, bottom, modifier) { all = false }
     val track = playback.toRead
     var whole by remember(playback.id) { mutableStateOf(false) }
     if (whole && track != null) return WholeTranscript(playback, track, sheet, bottom, modifier) { whole = false }
@@ -82,6 +84,7 @@ fun VideoSheet(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifier)
             when (card) {
                 Card.Speed -> SpeedChoice(playback)
                 Card.Quality -> QualityChoice(playback)
+                Card.Audio -> SoundChoice(playback) { all = true }
                 Card.Captions -> CaptionChoice(playback) { all = true }
                 Card.Sleep -> SleepChoice(playback)
             }
@@ -93,6 +96,7 @@ fun VideoSheet(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifier)
                         when (it) {
                             Card.Speed -> Card(R.drawable.ic_speed, R.string.speed, speedName(playback.speed), it == card, low, choose)
                             Card.Quality -> Card(R.drawable.ic_quality, R.string.quality, qualityName(playback.quality), it == card, low, choose)
+                            Card.Audio -> Card(R.drawable.ic_audio, R.string.audio, playback.sound?.name.orEmpty(), it == card, low, choose)
                             Card.Captions -> Card(R.drawable.ic_captions, R.string.captions, playback.track?.name ?: stringResource(R.string.off), it == card, low, choose)
                             Card.Sleep -> Card(R.drawable.ic_sleep, R.string.sleep_timer, sleepName(playback.sleep, R.string.end), it == card, low, choose)
                         }

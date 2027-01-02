@@ -24,14 +24,14 @@ internal fun videoIn(response: String, id: String, visitor: String, youtube: You
     if (player.playabilityStatus.status != "OK" || details == null) {
         val reason = player.playabilityStatus.reason ?: "This video is unavailable"
         if (details?.isUpcoming == true) {
-            val video = Video(details.title, details.author, details.channelId, 0, false, details.thumbnail.largest, null, emptyList(), null, "", emptyMap(), null, false, visitor, emptyList(), emptyList(), youtube, id)
+            val video = Video(details.title, details.author, details.channelId, 0, false, details.thumbnail.largest, null, emptyList(), null, "", emptyMap(), emptyList(), null, false, visitor, emptyList(), emptyList(), youtube, id)
             throw NotStarted(video, player.playabilityStatus.liveStreamability?.scheduled, reason)
         }
         throw Unplayable(reason, passing = "not a bot" in reason)
     }
     val formats = player.streamingData?.adaptiveFormats.orEmpty().filter {
         it.url != null && it.initRange != null && it.indexRange != null &&
-            !it.isHdr && !it.isDrc && it.audioTrack?.audioIsDefault != false
+            !it.isHdr && !it.isDrc
     }
     val hls = player.streamingData?.hlsManifestUrl
     if (formats.isEmpty() && hls == null) throw Unplayable("YouTube sent no stream this app can play")
@@ -47,22 +47,28 @@ internal fun videoIn(response: String, id: String, visitor: String, youtube: You
     val storyboard = player.storyboards?.playerStoryboardSpecRenderer?.spec?.let(::storyboardIn)
     val picture = player.streamingData?.adaptiveFormats?.find { it.width != null }
     val captions = player.captions?.playerCaptionsTracklistRenderer
-    return Video(details.title, details.author, details.channelId, details.lengthSeconds, short(picture?.width, picture?.height, details.lengthSeconds), thumbnail, storyboard, captions?.tracks.orEmpty(), captions?.language, dash(id, formats, details.lengthSeconds) { format ->
+    val sounds = formats.ifEmpty { player.streamingData?.adaptiveFormats.orEmpty() }.mapNotNull { it.audioTrack }.distinctBy { it.id }.map { Sound(it.id, it.displayName.removeSuffix(" original"), it.audioIsDefault) }
+    return Video(details.title, details.author, details.channelId, details.lengthSeconds, short(picture?.width, picture?.height, details.lengthSeconds), thumbnail, storyboard, captions?.tracks.orEmpty(), captions?.language, dash(id, formats, details.lengthSeconds, sounds.usual(youtube.dubbed())) { format ->
         servers(format.url!!).withIndex().joinToString("") { (i, host) ->
             val url = format.url.on(host).replace("&", "&amp;")
             """<BaseURL serviceLocation="$host" dvb:priority="${i + 1}">$url</BaseURL>"""
         }
-    }, formats.associate { it.nameIn(id) to (it.averageBitrate ?: it.bitrate) }, hls, overHls, visitor, servers, formats, youtube, id, stream)
+    }, formats.associate { it.nameIn(id) to (it.averageBitrate ?: it.bitrate) }, sounds, hls, overHls, visitor, servers, formats, youtube, id, stream)
 }
 
 /** YouTube marks none in its answer. */
 internal fun short(width: Int?, height: Int?, seconds: Long) = width != null && height != null && width <= height && seconds in 1..180
 
-internal fun dash(id: String, formats: List<Format>, seconds: Long, addresses: (Format) -> String) = buildString {
+/** Of several sounds the player takes the [usual] one by itself, and another by its label. */
+internal fun dash(id: String, formats: List<Format>, seconds: Long, usual: Sound?, addresses: (Format) -> String) = buildString {
     append("""<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:dvb="urn:dvb:dash:dash-extensions:2014-1" """)
     append("""type="static" mediaPresentationDuration="PT${seconds}S" minBufferTime="PT1S"><Period>""")
-    formats.groupBy { it.mimeType.substringBefore('.') }.values.forEach { set ->
+    formats.groupBy { it.mimeType.substringBefore('.') to it.audioTrack?.id }.values.forEach { set ->
         append("""<AdaptationSet mimeType="${set[0].mimeType.substringBefore(';')}">""")
+        set[0].audioTrack?.let {
+            append("<Label>${labelOf(id, it.id)}</Label>")
+            if (it.id != usual?.id) append("""<Role schemeIdUri="urn:mpeg:dash:role:2011" value="dub"/>""")
+        }
         set.forEach { format ->
             append("""<Representation id="${format.nameIn(id)}" codecs="${format.codecs}" bandwidth="${format.bitrate}"""")
             format.width?.let { append(""" width="$it" height="${format.height}" frameRate="${format.fps}"""") }
@@ -77,18 +83,20 @@ internal fun dash(id: String, formats: List<Format>, seconds: Long, addresses: (
     append("</Period></MPD>")
 }
 
-/** What [videoIn] leaves out of the direct streams. Of a dubbed video no sound is the default, but the ID of the original ends in 4. */
-fun withoutHdrAndDubs(playlist: String): String {
+/** By which the player finds a sound. That of the next video is another one, even in the same language. */
+fun labelOf(video: String, sound: String) = "$video $sound"
+
+/** Without HDR, and each sound named by its ID: the player knows nothing else of it. */
+fun playable(playlist: String): String {
     val lines = playlist.lines()
-    val marked = lines.any(ORIGINAL::containsMatchIn)
-    return lines.filterIndexed { i, line ->
-        !HDR_PICTURE.containsMatchIn(line) && !HDR_PICTURE.containsMatchIn(lines.getOrElse(i - 1) { "" }) &&
-            !(marked && line.startsWith("#EXT-X-MEDIA:") && !ORIGINAL.containsMatchIn(line))
-    }.joinToString("\n")
+    return lines.filterIndexed { i, line -> !HDR_PICTURE.containsMatchIn(line) && !HDR_PICTURE.containsMatchIn(lines.getOrElse(i - 1) { "" }) }.joinToString("\n") { line ->
+        SOUND_ID.find(line)?.let { line.replace(NAME, Regex.escapeReplacement("""NAME="${it.groupValues[1]}"""")) } ?: line
+    }
 }
 
 private val HDR_PICTURE = Regex("^#EXT-X-STREAM-INF:.*VIDEO-RANGE=(PQ|HLG)")
-private val ORIGINAL = Regex("""YT-EXT-AUDIO-CONTENT-ID="[^"]*\.4"""")
+private val SOUND_ID = Regex("""^#EXT-X-MEDIA:.*YT-EXT-AUDIO-CONTENT-ID="([^"]+)"""")
+private val NAME = Regex("""(?<=[:,])NAME="[^"]*"""")
 
 /**
  * The assigned server can be unreachable. `mn` lists the servers that hold the file, and every one
@@ -182,7 +190,7 @@ internal class Format(
     val size get() = queryOf(url!!)["clen"]?.toLongOrNull()
 
     /** The player knows a stream by nothing else. */
-    fun nameIn(video: String) = listOfNotNull(video, itag, width?.let { quality }).joinToString(" ")
+    fun nameIn(video: String) = listOfNotNull(video, itag, width?.let { quality }, audioTrack?.id).joinToString(" ")
 
     val isHdr get() = colorInfo?.transferCharacteristics in HDR
 
@@ -192,7 +200,7 @@ internal class Format(
     }
 
     @Serializable
-    class AudioTrack(val audioIsDefault: Boolean = false)
+    class AudioTrack(val id: String, val displayName: String, val audioIsDefault: Boolean = false)
 
     @Serializable
     class Color(val transferCharacteristics: String? = null)

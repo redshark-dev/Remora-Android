@@ -149,6 +149,11 @@
     <string name="h264">H.264</string>
     <string name="vp9">VP9</string>
     <string name="av1" tools:ignore="Typos">AV1</string>
+    <string name="audio">Audio</string>
+    <string name="original">original</string>
+    <string name="dubbed">dubbed</string>
+    <string name="dubbed_audio">Dubbed audio</string>
+    <string name="about_dubbed_audio">In the language of the phone</string>
     <string name="captions">Captions</string>
     <string name="by_the_channel">by the channel</string>
     <string name="automatic">automatic</string>

@@ -32,7 +32,11 @@ class Remora : Application(), SingletonImageLoader.Factory {
 
     /** Asks before it reads [engine]: where the class is missing, a null in there crashes, too. */
     val http get() = if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7) engine.value else null
-    val youtube by lazy { YouTube(country = settings::country, memory = KeptVisitor(this), connect = ::connect) }
+    val youtube by lazy { YouTube(country = settings::country, memory = KeptVisitor(this), dubbed = ::dubbed, connect = ::connect) }
+
+    /** The language of the phone, if it goes before the original sound of a video. */
+    fun dubbed() = if (settings[Switch.DubbedAudio]) resources.configuration.locales[0] else null
+
     /** Whether the app never ran before. Known once [storage] is. */
     private var first = false
     val storage by lazy {

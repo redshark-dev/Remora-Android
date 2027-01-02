@@ -1,5 +1,6 @@
 package io.github.redshark_dev.remora.youtube
 
+import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,8 +41,7 @@ class PlayerResponseTest {
                 """{"itag":299,"mimeType":"video/mp4; codecs=\"avc1.64002A\"","width":1920,"height":1080,"fps":60,$STREAM}""",
                 """{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"","audioSampleRate":"48000",$STREAM}""",
                 """{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"","isDrc":true,$STREAM}""",
-                """{"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","audioTrack":{"audioIsDefault":true},$STREAM}""",
-                """{"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","audioTrack":{"audioIsDefault":false},$STREAM}""",
+                """{"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"",$STREAM}""",
             ),
         )
         assertEquals("https://i.ytimg.com/large.jpg", video.thumbnail)
@@ -176,18 +176,57 @@ class PlayerResponseTest {
     }
 
     @Test
-    fun `HLS keeps neither HDR nor dubbed sound`() {
-        fun sound(id: String) = """#EXT-X-MEDIA:URI="$id",TYPE=AUDIO,GROUP-ID="234",YT-EXT-AUDIO-CONTENT-ID="$id",DEFAULT=NO"""
+    fun `plays the original of a dubbed video, not what YouTube marks as default`() {
+        fun sound(itag: Int, id: String, name: String, size: Int, default: Boolean = false) =
+            """{"itag":$itag,"mimeType":"audio/webm; codecs=\"opus\"","audioTrack":{"id":"$id","displayName":"$name","audioIsDefault":$default},${stream(itag, size)}}"""
+        val answer = response(
+            sound(251, "de-DE.10", "German (DE)", 9, default = true),
+            sound(250, "de-DE.10", "German (DE)", 8, default = true),
+            sound(251, "en-US.4", "English (US) original", 3),
+            sound(250, "en-US.4", "English (US) original", 2),
+        )
+        fun sets(video: Video) = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(video.dash.byteInputStream()).elements("AdaptationSet").map { set ->
+            Triple(set.elements("Label").single().textContent, set.elements("Role").map { it.getAttribute("value") }, set.elements("Representation").map { it.getAttribute("id") })
+        }
+        fun german(dubbed: Boolean) = listOf(
+            Triple("aqz-KE-bpKQ de-DE.10", listOf("dub").filter { !dubbed }, listOf("aqz-KE-bpKQ 251 de-DE.10", "aqz-KE-bpKQ 250 de-DE.10")),
+            Triple("aqz-KE-bpKQ en-US.4", listOf("dub").filter { dubbed }, listOf("aqz-KE-bpKQ 251 en-US.4", "aqz-KE-bpKQ 250 en-US.4")),
+        )
+        for ((wish, dubbed, size) in listOf(Triple(null, false, 3L), Triple(Locale.GERMAN, true, 9L), Triple(Locale.FRENCH, false, 3L))) {
+            val video = videoIn(answer, "aqz-KE-bpKQ", "v", YouTube(dubbed = { wish })) {}
+            assertEquals(listOf("German (DE)" to false, "English (US)" to true), video.sounds.map { it.name to it.original })
+            assertEquals(german(dubbed), sets(video), "$wish")
+            assertEquals(size, video.copy(Copy.SOUND_ONLY, ABOUT).size, "$wish")
+        }
+    }
+
+    @Test
+    fun `finds the sound in the wished language, otherwise the original`() {
+        val cases = listOf(
+            Triple(listOf("de.3", "en-US.4"), null, "en-US.4"),
+            Triple(listOf("de.3", "en-US.4"), "de-AT", "de.3"),
+            Triple(listOf("de.3", "en-US.4"), "it", "en-US.4"),
+            Triple(listOf("en-GB.3", "en-US.4"), "en-GB", "en-US.4"),
+            Triple(listOf("pt-PT.10", "pt-BR.10", "en.4"), "pt-BR", "pt-BR.10"),
+            Triple(listOf("zh-Hans.10", "zh-Hant.10", "en.4"), "zh-Hant-TW", "zh-Hant.10"),
+            Triple(listOf("fr.3", "de.3"), null, "fr.3"),
+            Triple(emptyList(), "de", null),
+        )
+        for ((ids, wish, found) in cases) assertEquals(found, ids.map { Sound(it, it) }.usual(wish?.let(Locale::forLanguageTag))?.id, "$ids $wish")
+        assertEquals("de.3", listOf(Sound("fr.3", "French"), Sound("de.3", "German", default = true)).usual(null)?.id)
+    }
+
+    @Test
+    fun `HLS leaves out HDR and names each sound by its ID`() {
+        fun sound(name: String, id: String) = """#EXT-X-MEDIA:URI="$id",TYPE=AUDIO,GROUP-ID="234",NAME="$name",YT-EXT-AUDIO-CONTENT-ID="$id",DEFAULT=NO"""
         fun picture(range: String) = "#EXT-X-STREAM-INF:BANDWIDTH=1,VIDEO-RANGE=$range,AUDIO=\"234\"\nhttps://$range"
         fun playlist(vararg parts: String) = (listOf("#EXTM3U") + parts).joinToString("\n")
         assertEquals(
-            playlist(sound("en-US.4"), picture("SDR")),
-            withoutHdrAndDubs(playlist(sound("de.3"), sound("en-US.4"), sound("fr.10"), picture("PQ"), picture("SDR"), picture("HLG"))),
+            playlist(sound("de.3", "de.3"), sound("en-US.4", "en-US.4"), picture("SDR")),
+            playable(playlist(sound("German", "de.3"), sound("English (US) original", "en-US.4"), picture("PQ"), picture("SDR"), picture("HLG"))),
         )
-        val plain = playlist("""#EXT-X-MEDIA:URI="a",TYPE=AUDIO,GROUP-ID="234",DEFAULT=YES""", picture("SDR"))
-        assertEquals(plain, withoutHdrAndDubs(plain))
-        val unmarked = playlist(sound("de.3"), sound("fr.3"), picture("SDR"))
-        assertEquals(unmarked, withoutHdrAndDubs(unmarked))
+        val plain = playlist("""#EXT-X-MEDIA:URI="a",TYPE=AUDIO,GROUP-ID="234",NAME="Default",DEFAULT=YES""", picture("SDR"))
+        assertEquals(plain, playable(plain))
     }
 
     private fun videoIn(response: String) = videoIn(response, "aqz-KE-bpKQ", "v", YouTube()) {}
