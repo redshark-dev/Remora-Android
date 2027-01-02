@@ -15,7 +15,7 @@ class CaptionsTest {
     }
 
     @Test
-    fun `the usual languages are those of the phone and the video`() {
+    fun `the usual languages are the one wished for and that of the video`() {
         val cases = listOf(
             Triple("en a.en de fr", "de-AT", "en") to "de en",
             Triple("a.en de-DE de", "de-AT", "en") to "de a.en",
@@ -24,11 +24,12 @@ class CaptionsTest {
             Triple("en a.en", "en-US", "en") to "en",
             Triple("iw en", "he-IL", "en") to "iw en",
             Triple("ja fr", "de-AT", null) to "ja",
+            Triple("zh-Hans zh-Hant", "zh-Hant-TW", null) to "zh-Hant",
             Triple("", "de-AT", null) to "",
         )
         for ((case, usual) in cases) {
-            val (ids, phone, spoken) = case
-            assertEquals(usual, tracks(ids).usual(Locale.forLanguageTag(phone), spoken).ids, "$case")
+            val (ids, wish, spoken) = case
+            assertEquals(usual, tracks(ids).usual(Locale.forLanguageTag(wish), spoken).ids, "$case")
         }
     }
 

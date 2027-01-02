@@ -313,9 +313,9 @@ class Downloads(private val app: Remora, connect: (URL) -> URLConnection) {
     private suspend fun complete(id: String): Boolean {
         if (!room()) return false
         val captions = app.settings[Switch.CaptionsToo]
-        val phone = app.resources.configuration.locales[0]
+        val language = app.settings.languageOr(app.resources.configuration.locales[0])
         val quality = row(id).quality
-        val (video, copy) = withContext(Dispatchers.IO) { copies.begin(id, quality) { if (captions) it.captions.usual(phone, it.language) else emptyList() } }
+        val (video, copy) = withContext(Dispatchers.IO) { copies.begin(id, quality) { if (captions) it.captions.usual(language, it.language) else emptyList() } }
         put(row(id).copy(size = copy.size, quality = copy.quality))
         loaded[id] = withContext(Dispatchers.IO) { copies.loaded(id) }
         while (copies.part(video, copy, { yields.first { !it } }) { loaded[id] = (loaded[id] ?: 0) + it }) if (!room()) return false

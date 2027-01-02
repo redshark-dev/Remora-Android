@@ -153,6 +153,7 @@ enum class Switch(val initially: Boolean) {
     AskEveryTime(false),
     OnlyOnWifi(true),
     CaptionsToo(true),
+    CaptionsOn(false),
     TellVideos(true),
     TellShorts(false),
     AllChannels(false),
