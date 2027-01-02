@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -175,7 +176,9 @@ fun Modifier.zooms(zoom: Zoom, ready: () -> Boolean, frame: (Size) -> Frame, onB
                     val by = event.calculateZoom()
                     val pan = event.calculatePan()
                     if (begun) {
-                        if ((fingers > 1 || zoom.free) && zoom.pinch(frame(size.toSize()), by, event.calculateCentroid(useCurrent = false), pan)) onFill()
+                        // Unspecified once no finger is left.
+                        val focus = event.calculateCentroid(useCurrent = false)
+                        if (focus.isSpecified && (fingers > 1 || zoom.free) && zoom.pinch(frame(size.toSize()), by, focus, pan)) onFill()
                     } else if (fingers > 1) {
                         spread *= by
                         way += pan
