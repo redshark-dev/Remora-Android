@@ -304,6 +304,14 @@ class Playback(private val app: Remora) : Player.Listener {
     /** The captions of this video that are on. Choosing others holds for this video only. */
     val track by derivedStateOf { video?.captions?.find { it.id == wanted } }
 
+    /** Whether somebody chose captions for this video, or none. Until then the settings do. */
+    private var picked = false
+
+    /** What the settings want. The captions of a stream that still runs would end where it was opened. */
+    private val preferred by derivedStateOf {
+        video?.takeIf { app.settings[Switch.CaptionsOn] && it.stream == null }?.run { captions.usual(app.settings.languageOr(app.resources.configuration.locales[0]), language).firstOrNull() }
+    }
+
     /** What stands on the video now. */
     var caption by mutableStateOf<String?>(null)
         private set
@@ -346,7 +354,10 @@ class Playback(private val app: Remora) : Player.Listener {
         set(value) {
             seen = value
             loadVideoWhileVisible()
-            if (value) watch() else follow()
+            if (value) {
+                prefer()
+                watch()
+            } else follow()
         }
 
     /** Whether it is in the small window over other apps. */
@@ -470,6 +481,7 @@ class Playback(private val app: Remora) : Player.Listener {
             }
         }
         scope.launch { snapshotFlow { passed to offered }.collect { watch() } }
+        scope.launch { snapshotFlow { preferred }.collect { prefer() } }
         scope.launch {
             snapshotFlow { Triple(reel, short?.video, looks) }.collectLatest { (reel, id) ->
                 if (id != null) reel?.look(id) { scope.request { youtube.facts(it) }?.short == true }
@@ -562,7 +574,7 @@ class Playback(private val app: Remora) : Player.Listener {
         val known = below
         if (short != null && known != null) return known.copy(queue = queue)
         val place = if (standing) place else maxOf(player.currentPosition, left).takeUnless { player.mediaItemCount == 0 || player.playbackState == Player.STATE_ENDED || player.isCurrentMediaItemLive }
-        return Below(queue, queue, place, chosen, quality, track, views, picture, opening)
+        return Below(queue, queue, place, chosen, quality, track.takeIf { picked }, picked, views, picture, opening)
     }
 
     /** Only the answer of YouTube tells what a link leads to. */
@@ -797,7 +809,7 @@ class Playback(private val app: Remora) : Player.Listener {
             place = waiting.place
             chosen = waiting.speed
             quality = waiting.quality
-            choose(waiting.track)
+            if (waiting.picked) pick(waiting.track)
             views = waiting.views
             picture = waiting.picture
         } else {
@@ -829,6 +841,7 @@ class Playback(private val app: Remora) : Player.Listener {
         choose(null)
         video = null
         about = null
+        picked = false
         related.clear()
         views = null
         picture = null
@@ -869,7 +882,18 @@ class Playback(private val app: Remora) : Player.Listener {
         }
     }
 
-    fun choose(track: Track?) {
+    /** Holds for this video, whatever the settings say. */
+    fun pick(track: Track?) {
+        picked = true
+        choose(track)
+    }
+
+    /** Loads nothing while nobody sees it. */
+    private fun prefer() {
+        if (visible && !picked) choose(preferred)
+    }
+
+    private fun choose(track: Track?) {
         if (track?.id == wanted) return
         reading?.cancel()
         wanted = track?.id
@@ -1034,6 +1058,7 @@ class Playback(private val app: Remora) : Player.Listener {
     private fun show(id: String, loaded: Video) {
         video = loaded
         live = loaded.stream?.live == true
+        prefer()
         val told = current?.run { copy(title = loaded.title, channel = loaded.author, seconds = loaded.seconds, thumbnail = loaded.thumbnail, short = short || loaded.short, channelId = loaded.channel) }
         tell(told)
         if (loaded.short) scope.launch(storage) { app.storage.shorts().learn(id) }
@@ -1366,6 +1391,7 @@ class Playback(private val app: Remora) : Player.Listener {
         val speed: Float?,
         val quality: Int?,
         val track: Track?,
+        val picked: Boolean,
         val views: String?,
         val picture: String?,
         val opening: Recorded?,

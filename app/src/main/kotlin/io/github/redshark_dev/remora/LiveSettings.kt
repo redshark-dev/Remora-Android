@@ -10,11 +10,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import io.github.redshark_dev.remora.youtube.Copy
+import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
@@ -61,6 +63,13 @@ class LiveSettings(private val table: () -> Settings) {
         get() = country(stored?.get(COUNTRY), phoneCountry)
         set(code) = put(COUNTRY, if (code == country(null, phoneCountry)) "" else code)
 
+    /** Of captions, empty while it is that of the phone. */
+    var language
+        get() = stored?.get(LANGUAGE).orEmpty()
+        set(code) = put(LANGUAGE, code)
+
+    fun languageOr(phone: Locale): Locale = if (language.isEmpty()) phone else Locale.forLanguageTag(language)
+
     /** How fast a video starts. */
     var speed
         get() = speedOf(stored?.get(SPEED))
@@ -104,6 +113,7 @@ fun asLines(channels: Map<String, String>) = channels.entries.joinToString("\n")
 
 private const val COUNTRY = "Country"
 private const val SPEED = "Speed"
+private const val LANGUAGE = "CaptionLanguage"
 
 /** The region set for the phone. The default locale is the one of the texts of the app. */
 private val phoneCountry get() = Resources.getSystem().configuration.locales[0].country
@@ -113,6 +123,12 @@ val countries = (
     "AE AM AR AT AU AZ BA BD BE BG BH BO BR BY CA CH CL CO CR CY CZ DE DK DO DZ EC EE EG ES FI FR GB GE GH GR GT HK HN HR HU ID IE IL IN IQ IS IT JM JO JP " +
         "KE KH KR KW KZ LA LB LI LK LT LU LV LY MA MD ME MK MT MX MY NG NI NL NO NP NZ OM PA PE PG PH PK PL PR PT PY QA RO RS RU SA SE SG SI SK SN SV TH TN TR TW TZ " +
         "UA UG US UY VE VN YE ZA ZW"
+    ).split(" ")
+
+/** Those of the captions on YouTube, each without its countries. */
+val languages = (
+    "af am ar as az be bg bn bs ca cs da de el en es et eu fa fi fil fr gl gu hi hr hu hy id is it iw ja ka kk km kn ko ky lo lt lv mk ml mn mr ms my " +
+        "ne nl no or pa pl pt ro ru si sk sl sq sr sv sw ta te th tr uk ur uz vi zh-Hans zh-Hant zu"
     ).split(" ")
 
 fun country(stored: String?, phone: String) = listOf(stored, phone).find { it in countries } ?: "US"
@@ -140,6 +156,8 @@ val forgetPlayed = Choice("ForgetPlayed", Forget.entries)
 val forgetWaiting = Choice("ForgetWaiting", Forget.entries, Forget.Week)
 val bookmark = Choice("Bookmark", Bookmarking.entries)
 val downloadQuality = Choice("DownloadQuality", CopyQuality.entries, CopyQuality.P720)
+val captionSize = Choice("CaptionSize", CaptionSize.entries, CaptionSize.Medium)
+val captionGround = Choice("CaptionGround", CaptionGround.entries, CaptionGround.Most)
 val forPlayed = Choice("ForPlayed", ForPlayed.entries, ForPlayed.Half)
 
 /** Android keeps the [night] mode of the app, so the first window has its colour before the app runs. */
@@ -253,6 +271,19 @@ enum class ForPlayed(override val label: Int, val bytes: Long) : Option {
     Half(R.string.mb_512, 512_000_000),
     One(R.string.gb_1, 1_000_000_000),
     Two(R.string.gb_2, 2_000_000_000),
+}
+
+enum class CaptionSize(override val label: Int, val scale: Float) : Option {
+    Small(R.string.small, 0.875f),
+    Medium(R.string.medium, 1f),
+    Large(R.string.large, 1.25f),
+}
+
+/** What lies behind captions. Without [colour] they have a shadow instead. */
+enum class CaptionGround(override val label: Int, val colour: Color?) : Option {
+    None(R.string.none, null),
+    Most(R.string.percent_60, Color(0x99000000)),
+    Full(R.string.full, Color.Black),
 }
 
 /** What a tap on the bookmark of the player does. */
