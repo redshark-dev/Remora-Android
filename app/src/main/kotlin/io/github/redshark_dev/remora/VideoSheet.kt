@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,8 +69,13 @@ fun VideoSheet(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifier)
         if (below != null) Bar(onCard, R.drawable.ic_down, R.string.close, sheet::close, Modifier.padding(end = 12.dp, bottom = bottom + 12.dp), pill = null)
         else Bar(onSheet, if (sheet.beside) R.drawable.ic_ahead else R.drawable.ic_down, R.string.close, sheet::close, Modifier.padding(bottom = bottom), pill = if (track != null) ({ ToTranscript { whole = true } }) else null)
     }) {
+        // With little room the controls scroll, and a strip of the transcript stays.
+        val rest = if (below != null) bottom + 80.dp else 0.dp
         Column(
-            (if (sheet.beside) Modifier.fillMaxHeight() else Modifier).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = if (below != null) 16.dp else bottom + underBar()),
+            (if (sheet.beside) Modifier.fillMaxHeight() else Modifier).fillMaxWidth().layout { measurable, constraints ->
+                val placed = measurable.measure(constraints.copy(maxHeight = (constraints.maxHeight - rest.roundToPx()).coerceAtLeast(constraints.minHeight)))
+                layout(placed.width, placed.height) { placed.place(0, 0) }
+            }.verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = if (below != null) 16.dp else bottom + underBar()),
             Arrangement.Center,
             Alignment.CenterHorizontally,
         ) {

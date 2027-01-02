@@ -159,12 +159,13 @@ fun WholeTranscript(playback: Playback, track: Track, sheet: Sheet, bottom: Dp, 
             var following by remember { mutableStateOf(true) }
             var pushing by remember { mutableStateOf(false) }
             LaunchedEffect(list) { snapshotFlow { list.isScrollInProgress && !pushing }.filter { it }.collect { following = false } }
-            LaunchedEffect(list) {
-                snapshotFlow { if (!following) null else if (field.text.isBlank()) current.intValue.coerceAtLeast(0) else -1 }.collectLatest {
+            LaunchedEffect(sentences, typed) {
+                if (typed.isNotEmpty()) following = true
+                snapshotFlow { if (!following) null else if (typed.isEmpty()) current.intValue.coerceAtLeast(0) else 0 }.collectLatest {
                     if (it == null) return@collectLatest
                     pushing = true
                     try {
-                        list.animateScrollToItem(it.coerceAtLeast(0), if (it < 0) 0 else -above)
+                        list.animateScrollToItem(it, -above)
                     } finally {
                         pushing = false
                     }
@@ -181,7 +182,7 @@ fun WholeTranscript(playback: Playback, track: Track, sheet: Sheet, bottom: Dp, 
                             field.clearText()
                             focus.clearFocus()
                             following = true
-                        }.padding(16.dp, if (sheet.beside) 8.dp else 14.dp),
+                        }.padding(16.dp, if (sheet.beside) 8.dp else 12.dp),
                     ) {
                         BasicText(clock(playback.running(sentence.from)), style = timeStyle, color = { colour })
                         BasicText(remember(sentence, typed) { marked(sentence.text, typed, onSheet) }, style = style, color = { colour })
