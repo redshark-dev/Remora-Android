@@ -247,7 +247,7 @@ private fun shared(titles: List<List<String>>): List<String> {
     }
 }
 
-private fun instant(text: String) = try {
+fun instant(text: String) = try {
     OffsetDateTime.parse(text).toInstant().toEpochMilli()
 } catch (_: DateTimeParseException) {
     null
@@ -258,7 +258,8 @@ fun picture(video: String) = "https://i.ytimg.com/vi/$video/hqdefault.jpg"
 
 fun watched(link: String) = WATCH.matchEntire(link)?.groupValues?.get(1)
 
-fun channel(link: String) = link.substringAfter("/channel/", "").takeIf(CHANNEL::matches)
+/** From a link to it or its ID alone. */
+fun channel(link: String) = link.substringAfterLast('/').takeIf(CHANNEL::matches)
 
 val JsonElement?.text get() = (this as? JsonPrimitive)?.contentOrNull
 
