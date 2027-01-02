@@ -81,6 +81,25 @@ fun flips(pull: Float, velocity: Float) = velocity > FLICK || pull > 0.5f && vel
 
 private const val FLICK = 480
 
+/** How the phone is held: upright is 0, on its sides 1 and -1. */
+class Posture {
+    var side = 0
+        private set
+    private var sensed = 0
+
+    fun sense(degrees: Int) {
+        sensed = when (degrees) {
+            in 0..30, in 330..359 -> 0
+            in 60..120 -> -1
+            in 240..300 -> 1
+            else -> return
+        }
+    }
+
+    /** The new side, once. A turn while the picture is `moving` waits for the next call. */
+    fun turned(moving: Boolean) = sensed.takeIf { !moving && it != side }?.also { side = it }
+}
+
 /** Where the picture lies: `turn` runs from the player (0) to fullscreen (1), `pull` is how far a finger zoomed the player, up to 1 where it touches the upper edge, `drop` how far it moved fullscreen down, up to 1 at `room`. */
 class Fullscreen(private val activity: Activity, private val scope: CoroutineScope, private val mini: Mini) {
     var on by mutableStateOf(false)
@@ -101,27 +120,25 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
     var playing = false
     var surface: SurfaceView? = null
     private var side by mutableIntStateOf(1)
-    private var held = 0
+    private val posture = Posture()
     private var touch: Job? = null
     private var ignored = false
 
     private val sensor = object : OrientationEventListener(activity) {
         override fun onOrientationChanged(degrees: Int) {
-            val now = when (degrees) {
-                in 0..30, in 330..359 -> 0
-                in 60..120 -> -1
-                in 240..300 -> 1
-                else -> return
-            }
-            if (now == held || moving) return
-            held = now
-            val free = Settings.System.getInt(activity.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
-            if (!free || !turns || !mini.large) return
-            if (on && now != 0) {
-                side = now
-                orient()
-            } else if (on != (now != 0)) toggle()
+            posture.sense(degrees)
+            follow()
         }
+    }
+
+    private fun follow() {
+        val now = posture.turned(moving) ?: return
+        val free = Settings.System.getInt(activity.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+        if (!free || !turns || !mini.large) return
+        if (on && now != 0) {
+            side = now
+            orient()
+        } else if (on != (now != 0)) toggle()
     }
 
     val turns get() = turns(ratio)
@@ -167,7 +184,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
     }
 
     private fun begin() {
-        side = if (held == 0) 1 else held
+        side = if (posture.side == 0) 1 else posture.side
         activity.hideBars()
     }
 
@@ -235,6 +252,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
                 turn = if (on) 1f else 0f
                 moving = false
             }
+            follow()
         }
     }
 
