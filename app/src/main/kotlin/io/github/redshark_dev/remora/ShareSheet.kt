@@ -45,8 +45,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
-/** Its link can start where the player is if it is [playing]. */
-class Shared(val title: String, val link: String, val playing: Boolean = false)
+/** Its link can start where the player is if it is [playing]. Only a [video] teaches the start page something. */
+class Shared(val title: String, val link: String, val video: Kept? = null, val playing: Boolean = false)
 
 /** What the sheet "Share" is open for. */
 val LocalShared = staticCompositionLocalOf<MutableState<Shared?>> { error("Nothing to share") }
@@ -72,6 +72,11 @@ fun BoxScope.ShareSheet(shared: Shared, colours: Colours, bottom: Dp, scrim: Boo
     }
     BackHandler(sheet.open, sheet::close)
     val context = LocalContext.current
+    val home = LocalHome.current
+    fun done() {
+        shared.video?.let(home::shared)
+        sheet.close()
+    }
     val player = LocalPlayback.current.player
     var timed by remember(shared) { mutableStateOf(false) }
     var second by remember(shared) { mutableLongStateOf(player.currentPosition / 1_000) }
@@ -89,13 +94,13 @@ fun BoxScope.ShareSheet(shared: Shared, colours: Colours, bottom: Dp, scrim: Boo
                 Box(Modifier.weight(1f)) {
                     PillButton(R.drawable.ic_copy, R.string.copy, colours) {
                         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, link))
-                        sheet.close()
+                        done()
                     }
                 }
                 Box(Modifier.weight(1f)) {
                     PillButton(R.drawable.ic_share, R.string.share, colours) {
                         context.shareText(link)
-                        sheet.close()
+                        done()
                     }
                 }
             }

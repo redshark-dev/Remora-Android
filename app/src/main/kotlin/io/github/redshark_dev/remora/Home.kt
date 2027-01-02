@@ -161,6 +161,10 @@ class Home(
         }
     }
 
+    fun shared(video: Kept) {
+        scope.launch(storage) { preferences().share(video.video, video.channelId ?: return@launch, video.channel, System.currentTimeMillis()) }
+    }
+
     fun like(words: List<String>) {
         scope.launch {
             val now = System.currentTimeMillis()

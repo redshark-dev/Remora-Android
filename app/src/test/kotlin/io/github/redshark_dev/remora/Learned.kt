@@ -16,6 +16,11 @@ class Learned(private val anything: Flow<Boolean> = flowOf(true)) : Preferences 
     override fun forgetWords() {
         words = emptyList()
     }
+    override fun taught() = emptyList<Preference>()
+    override fun share(video: String, channel: String, name: String, now: Long) = error("")
+    override fun forgetShared() = Unit
+    override fun forgetKept() = Unit
+    override fun forgetSubscribed() = Unit
     override fun all() = stored.values.toList()
     override fun of(channel: String) = stored[channel]
     override fun put(preference: Preference) {

@@ -226,6 +226,7 @@ class NewsTest {
         override fun leave(channel: String, now: Long) = Unit
         override fun rejoin(channel: String, now: Long, bell: Long?) = error("")
         override fun allRing() = error("")
+        override fun paused() = error("")
         override fun ring(channel: String?, now: Long?) = error("")
         override fun startBells(now: Long) = error("")
         override fun told(channel: String, until: Long) = error("")

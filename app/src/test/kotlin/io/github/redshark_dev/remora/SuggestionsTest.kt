@@ -29,6 +29,12 @@ class SuggestionsTest {
     }
 
     @Test
+    fun `what was watched and tapped counts together, each faded from its own time`() {
+        val all = listOf(Preference("a", "A", 1.0, 2.0, 0), Preference("a", "A", SUBSCRIBED, 0.0, 60 * DAY), Preference("b", "B", TAPPED, 0.0, 60 * DAY))
+        assertEquals(listOf(Preference("a", "A", 2.5, 1.0, 60 * DAY), Preference("b", "B", 0.5, 0.0, 60 * DAY)), all.together(60 * DAY))
+    }
+
+    @Test
     fun `a share is never more than the whole`() {
         assertEquals(listOf(0.5, 1.0, 0.0), listOf(share(5_000, 10), share(30_000, 10), share(30_000, 0)))
     }
@@ -107,10 +113,10 @@ class SuggestionsTest {
     }
 
     @Test
-    fun `what somebody said fades like a video, and all channels never watched are worth 1`() {
+    fun `what somebody said fades like a video, and all channels never watched or liked are worth 1`() {
         val words = listOf(Word("hiking", now), Word("chess", now - 60 * DAY))
-        val found = sources(listOf(liked("once", 0.1)), listOf(seen("a")), words, listOf("known", "once", "b", "c"), now, Random(1))
-        assertEquals(setOf(Source.Watched("a", 1.0), Source.Said("hiking", 1.0), Source.Said("chess", 0.5), Source.Channel("b", 0.5), Source.Channel("c", 0.5)), found.toSet())
+        val found = sources(listOf(liked("tapped", 2.0), liked("b", 0.1)), listOf(seen("a")), words, listOf("known", "tapped", "b", "c"), now, Random(1))
+        assertEquals(setOf(Source.Watched("a", 1.0), Source.Said("hiking", 1.0), Source.Said("chess", 0.5), Source.Channel("tapped", 1.0), Source.Channel("b", 0.5), Source.Channel("c", 0.5)), found.toSet())
     }
 
     @Test

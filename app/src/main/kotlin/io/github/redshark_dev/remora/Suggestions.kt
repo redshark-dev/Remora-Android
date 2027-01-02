@@ -44,9 +44,10 @@ class Suggestions(private val youtube: YouTube, private val preferences: Prefere
     suspend fun page(shown: Set<String>): Suggested = coroutineScope {
         val now = System.currentTimeMillis()
         val (liked, seen, sources) = withContext(threads) {
-            val liked = preferences.all().map { it.at(now) }
+            val watched = preferences.all()
+            val liked = (watched + preferences.taught()).together(now)
             val seen = history.seen()
-            Triple(liked, seen, sources(liked, seen, preferences.words(), preferences.subscribed(), now, random))
+            Triple(liked, seen, sources(liked, seen, preferences.words(), preferences.subscribed() - watched.mapTo(mutableSetOf()) { it.channel }, now, random))
         }
         val new = if (shown.isEmpty()) favourites(liked).map { async { load { newOf(it) } } } else emptyList()
         val related = sources.map { async { load { foundBy(it, shown) } } }
@@ -104,7 +105,7 @@ fun favourites(preferences: List<Preference>) = preferences.filter { it.familiar
 /** An import tells of some videos neither their length nor how much of them ran. */
 private val Seen.share get() = if (seconds == 0L && played == 0L) 0.5 else share(played, seconds)
 
-/** 8 at random, those that weigh more more often. All that is [subscribed] to and never watched weighs as much as 1 video. */
+/** 8 at random, those that weigh more more often. All that is [subscribed] to, never watched and not liked for another reason weighs as much as 1 video. */
 fun sources(preferences: List<Preference>, seen: List<Seen>, words: List<Word>, subscribed: List<String>, now: Long, random: Random): List<Source> {
     val watched = seen.filter { it.thumb != Shelf.Disliked }.map {
         Source.Watched(it.video, it.share * fade(now - it.opened) * if (it.thumb == Shelf.Liked) 2 else 1)
@@ -112,7 +113,7 @@ fun sources(preferences: List<Preference>, seen: List<Seen>, words: List<Word>, 
     val said = words.map { Source.Said(it.text, fade(now - it.since)) }
     val known = seen.mapTo(mutableSetOf()) { it.channel }
     val forgotten = preferences.filter { it.familiar && it.channel !in known }
-    val unseen = subscribed - known - preferences.mapTo(mutableSetOf()) { it.channel }
+    val unseen = subscribed - known - forgotten.mapTo(mutableSetOf()) { it.channel }
     val channels = forgotten.map { Source.Channel(it.channel, it.good.coerceAtMost(1.0)) } + unseen.map { Source.Channel(it, 1.0 / unseen.size) }
     return (watched + said + channels).filter { it.weight > 0 }.map { it to ln(1 - random.nextDouble()) / it.weight }.sortedByDescending { it.second }.take(8).map { it.first }
 }
