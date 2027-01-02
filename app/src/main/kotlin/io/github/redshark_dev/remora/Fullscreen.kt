@@ -19,6 +19,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -99,7 +100,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
     var top = 0f
     var playing = false
     var surface: SurfaceView? = null
-    private var side = 1
+    private var side by mutableIntStateOf(1)
     private var held = 0
     private var touch: Job? = null
     private var ignored = false
