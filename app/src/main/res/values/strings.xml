@@ -283,6 +283,7 @@
     <string name="import_from_flow">Import from Flow</string>
     <string name="import_from_yattee">Import from Yattee</string>
     <string name="import_from_streamtube">Import from Stream Tube</string>
+    <string name="import_from_tubehaus">Import from TubeHaus</string>
     <string name="import_from_opml">Import from OPML</string>
     <string name="import_from_links">Import from a list of links</string>
     <string name="import_note">Nothing here is deleted. What exists stays as it is.</string>

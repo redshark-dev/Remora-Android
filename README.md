@@ -27,7 +27,7 @@
 - SponsorBlock, chapters, comments and a sleep timer
 - Captions, transcripts and audio languages
 - Zoom, lock, brightness and volume by touch in fullscreen
-- Backup, and import from Google Takeout, NewPipe, PipePipe, Invidious, Piped, LibreTube, FreeTube, Flow, Yattee, Stream Tube, OPML and lists of links
+- Backup, and import from Google Takeout, NewPipe, PipePipe, Invidious, Piped, LibreTube, FreeTube, Flow, Yattee, Stream Tube, TubeHaus, OPML and lists of links
 
 Needs Android 13 or newer. This is an early version.
 

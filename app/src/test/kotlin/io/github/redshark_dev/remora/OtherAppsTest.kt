@@ -165,6 +165,21 @@ class OtherAppsTest {
     }
 
     @Test
+    fun `reads TubeHaus, which counts in seconds`() {
+        fun video(id: String, title: String) = """{"id":"$id","title":"$title","author":"Anna","authorId":"$a","len":600,"published":5,"views":7"""
+        val (title, stock) = read(
+            """{"format":"tubehaus-backup","version":1,"exported":1780000000,"subs":{"$a":{"name":"Anna","thumb":"https://picture/a"}},"hist":[${video("video-aaaaa", "Tea")},"at":1780000000}],
+                "pos":{"video-aaaaa":[240,600,1780000000]},"wl":[${video("video-bbbbb", "Walk")}}],"likes":[${video("video-aaaaa", "Tea")}}],"dislikes":["video-ccccc"],
+                "playlists":{"HP1":{"title":"Road","items":[${video("video-ddddd", "Cake")}}]},"HP2":{"title":"Songs","music":true,"items":[${video("video-eeeee", "Song")}}]}},"groups":[],"hidden":[],"shorts":{}}""",
+        )
+        assertEquals(R.string.import_from_tubehaus, title)
+        assertEquals(listOf(Triple(a, "Anna", "https://picture/a")), stock.subscriptions.map { Triple(it.channel, it.name, it.picture) })
+        assertEquals(listOf(Opening("tubehaus:video-aaaaa:1780000000", "video-aaaaa", "Tea", a, "Anna", 600, picture("video-aaaaa"), 5000, 1_780_000_000_000, 240_000)), stock.history)
+        assertEquals(listOf("tubehaus:Road" to "Cake", Shelf.Saved.name to "Walk", Shelf.Liked.name to "Tea", Shelf.Disliked.name to ""), stock.kept.map { it.list to it.title })
+        assertEquals(Stock(), stock.newTo(stock))
+    }
+
+    @Test
     fun `reads the channels of an OPML file`() {
         fun read(opml: String) = textIn(opml.byteInputStream(), "feeds", NOW).let { (title, stock) -> title to stock.subscriptions.map { it.channel to it.name } }
         val outlines = """<opml version="1.1"><body><outline text="Videos" title="Videos">

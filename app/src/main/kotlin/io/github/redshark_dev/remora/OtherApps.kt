@@ -24,6 +24,7 @@ fun jsonIn(file: InputStream, now: Long): Pair<Int, Stock> {
         json["format"].text == "flow-playlist" -> R.string.import_from_flow to flowPlaylistIn(json, now)
         "channelID" in json -> R.string.import_from_yattee to Stock(rows.mapNotNull { subscription(it["channelID"].text, it["name"].text, it["avatarURLString"].text, now) }.distinctBy(Subscription::channel))
         "streamtube_backup" in json -> R.string.import_from_streamtube to streamTubeIn(json, now)
+        json["format"].text == "tubehaus-backup" -> R.string.import_from_tubehaus to tubeHausIn(json, now)
         LIBRETUBE.any(json::containsKey) || json["subscriptions"].objects.any { "channelId" in it } -> R.string.import_from_libretube to libreTubeIn(json, now)
         else -> R.string.import_from_newpipe to subscriptionsIn(json, now)
     }
@@ -133,6 +134,21 @@ private fun streamTubeIn(json: JsonObject, now: Long): Stock {
         subscriptions = json["subscriptions"].objects.mapNotNull { subscription(it["id"].text, it["name"].text, it["avatar"].text, now) }.distinctBy(Subscription::channel),
         history = json["history"].objects.mapNotNull { video(it["video"], it) }.distinctBy(Opening::id),
         playlists = json["saved"].objects.mapNotNull { playlist(it["url"].text, it["name"].text, it["uploader"].text, it["count"].number, it["thumbnail"].text, now) }.distinctBy(KeptPlaylist::id),
+    )
+}
+
+/** All its times are seconds. */
+private fun tubeHausIn(json: JsonObject, now: Long): Stock {
+    val places = json["pos"] as? JsonObject
+    fun videos(rows: JsonElement?) = rows.objects.mapNotNull {
+        val place = (places?.get(it["id"].text) as? JsonArray)?.firstOrNull().number
+        opening("tubehaus", it["id"].text, it["title"].text, it["authorId"].text, it["author"].text, it["len"].number, it["published"].number?.times(1_000), it["at"].number?.times(1_000), place?.times(1_000))
+    }
+    val lists = (json["playlists"] as? JsonObject)?.values.orEmpty().mapNotNull { it as? JsonObject }.filter { !it["music"].yes }
+    val shelves = mapOf(Shelf.Saved to videos(json["wl"]), Shelf.Liked to videos(json["likes"]), Shelf.Disliked to json["dislikes"].texts.mapNotNull { opening("tubehaus", it) })
+    return listed("tubehaus", lists.map { it["title"].text.orEmpty() to videos(it["items"]) }, now, shelves).copy(
+        subscriptions = (json["subs"] as? JsonObject).orEmpty().mapNotNull { (id, about) -> (about as? JsonObject)?.let { subscription(id, it["name"].text, it["thumb"].text, now) } },
+        history = videos(json["hist"]).distinctBy(Opening::id),
     )
 }
 
