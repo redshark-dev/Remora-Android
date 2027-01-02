@@ -114,6 +114,8 @@
     <string name="offer_other">Offer the other way</string>
     <string name="autoplay">Autoplay</string>
     <string name="small_window">Small window on Home</string>
+    <string name="glow">Glow around the video</string>
+    <string name="about_glow">Needs a little more battery</string>
     <string name="double_tap">Double tap</string>
     <string name="five_seconds">5 s</string>
     <string name="ten_seconds">10 s</string>

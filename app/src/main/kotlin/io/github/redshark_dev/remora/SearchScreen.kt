@@ -443,12 +443,12 @@ private fun Results(results: Feed<SearchResult>, list: LazyGridState, selection:
 }
 
 /** Fades out what runs up to the top edge. */
-fun Modifier.shade(colours: Colours, height: Dp) = drawWithCache {
+fun Modifier.shade(colours: Colours, height: Dp, runs: () -> Boolean = { true }) = drawWithCache {
     val shade = Size(size.width, height.toPx())
     val brush = Brush.verticalGradient(0f to colours.background, 0.6f to colours.background.copy(alpha = 0.8f), 1f to colours.background.copy(alpha = 0f), endY = shade.height)
     onDrawWithContent {
         drawContent()
-        drawRect(brush, size = shade)
+        if (runs()) drawRect(brush, size = shade)
     }
 }
 
@@ -471,7 +471,7 @@ fun Videos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp
     ClosesSwipe(list)
     LazyVerticalGrid(
         GridCells.Adaptive(width),
-        Modifier.fillMaxSize().awake().shade(colours, edges.calculateTopPadding() + 8.dp),
+        Modifier.fillMaxSize().awake().shade(colours, edges.calculateTopPadding() + 8.dp) { list.canScrollBackward },
         list,
         PaddingValues(16.dp, edges.calculateTopPadding() + head, 16.dp, edges.calculateBottomPadding()),
         verticalArrangement = Arrangement.spacedBy(between),

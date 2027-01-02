@@ -206,6 +206,7 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         switch(R.string.offer_other, Switch.OfferOther),
         switch(R.string.autoplay, Switch.Autoplay),
         switch(R.string.small_window, Switch.SmallWindow),
+        switch(R.string.glow, Switch.Glow, R.string.about_glow),
         choice(R.string.double_tap, doubleTap),
         choice(R.string.holding, holding),
         choice(R.string.on_left, onLeft),
@@ -222,7 +223,7 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         choice(R.string.quality_on_wifi, qualityOnWifi),
         choice(R.string.quality_on_mobile, qualityOnMobile),
         choice(R.string.codec, codec, R.string.about_codec),
-        cuts = listOf(9),
+        cuts = listOf(10),
     ),
     Captions(
         R.string.captions,
