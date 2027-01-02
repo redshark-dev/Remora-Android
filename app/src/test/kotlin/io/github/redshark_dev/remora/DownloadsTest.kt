@@ -1,8 +1,10 @@
 package io.github.redshark_dev.remora
 
 import io.github.redshark_dev.remora.youtube.Copy
+import io.github.redshark_dev.remora.youtube.Part
 import io.github.redshark_dev.remora.youtube.Refused
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
@@ -30,8 +32,10 @@ class DownloadsTest {
         "url":"https://rr2---sn-a.googlevideo.com/videoplayback?itag=$itag&lmt=$lmt&clen=$size"}"""
 
     private var refused = "tlang"
+    private var marked: String? = "[]"
     private val youtube = youtube { asked ->
-        if ("timedtext" in asked) if (refused in asked) "" else """{"events":[{"tStartMs":1,"dDurationMs":2,"segs":[{"utf8":"Hi"}]}]}"""
+        if ("sponsor.ajay.app" in asked) marked ?: throw IOException()
+        else if ("timedtext" in asked) if (refused in asked) "" else """{"events":[{"tStartMs":1,"dDurationMs":2,"segs":[{"utf8":"Hi"}]}]}"""
         else """{"responseContext":{"visitorData":"v"},"playabilityStatus":{"status":"OK"},
         "videoDetails":{"title":"T","author":"A","channelId":"UCa","lengthSeconds":"9","thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/a.jpg","width":320}]}},
         "captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[${caption("de")},${caption("en")}]}},
@@ -63,8 +67,8 @@ class DownloadsTest {
         folder.deleteRecursively()
     }
 
-    private fun load(parts: Int = Int.MAX_VALUE, quality: Int = 720) = runBlocking {
-        val (video, copy) = copies.begin("a", quality) { it.captions }
+    private fun load(parts: Int = Int.MAX_VALUE, quality: Int = 720, marked: Boolean = true) = runBlocking {
+        val (video, copy) = copies.begin("a", quality, marked) { it.captions }
         for (part in 1..parts) if (!copies.part(video, copy, {}, {})) break
     }
 
@@ -115,6 +119,37 @@ class DownloadsTest {
         load()
         assertEquals(setOf(".de", ".en"), copies.captions("a").keys)
         assertEquals("Hi", copies.captions("a").getValue(".en").single().text)
+    }
+
+    private fun marks(until: Int) = """[{"videoID":"a","segments":[{"category":"sponsor","segment":[1,$until]}]}]"""
+
+    @Test
+    fun `parts stay with the download until the service tells others`() {
+        marked = marks(9)
+        load(marked = false)
+        assertEquals(emptyList(), copies.parts("a"))
+        load()
+        val first = listOf(Part("sponsor", 1_000, 9_000))
+        assertEquals(first, copies.parts("a"))
+
+        marked = null
+        load()
+        assertFailsWith<IOException> { copies.askParts("a") }
+        assertEquals(first, copies.parts("a"))
+
+        marked = marks(8)
+        copies.askParts("a")
+        assertEquals(listOf(Part("sponsor", 1_000, 8_000)), copies.parts("a"))
+        marked = "[]"
+        copies.askParts("a")
+        assertEquals(emptyList(), copies.parts("a"))
+    }
+
+    @Test
+    fun `parts of a video that is not downloaded leave no file`() {
+        marked = marks(9)
+        assertEquals(1, copies.askParts("a").size)
+        assertEquals(emptyList<File>(), folder.listFiles()!!.toList())
     }
 
     @Test

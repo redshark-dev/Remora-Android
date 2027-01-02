@@ -5,7 +5,13 @@ import kotlin.math.roundToLong
 import kotlinx.serialization.Serializable
 
 /** A part of a video that viewers marked, both ends in ms. SponsorBlock names its [category]. Only a chapter has a [title], and a highlight ends where it starts. */
+@Serializable
 data class Part(val category: String, val from: Long, val until: Long, val title: String = "")
+
+fun written(parts: List<Part>) = json.encodeToString(parts)
+
+/** What [written] made. */
+fun partsIn(text: String) = json.decodeFromString<List<Part>>(text)
 
 /** All that SponsorBlock learns of the video. */
 internal fun hashStart(id: String) = MessageDigest.getInstance("SHA-256").digest(id.encodeToByteArray()).take(2).joinToString("") { "%02x".format(it) }
