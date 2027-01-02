@@ -66,6 +66,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
@@ -81,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import coil3.compose.AsyncImage
 import java.text.Collator
 import java.time.Instant
 import java.time.LocalDate
@@ -97,7 +99,7 @@ import kotlinx.coroutines.withContext
 class Entry(@param:StringRes val label: Int, val words: List<Int> = emptyList(), val row: @Composable (colours: Colours, open: (SettingsPage) -> Unit) -> Unit)
 
 /** The pages a row opens. */
-enum class SettingsPage { Countries, Languages, Channels, InFull, Licences }
+enum class SettingsPage { Countries, Languages, Channels, InFull, NewVideos, Licences }
 
 fun switch(@StringRes label: Int, switch: Switch, @StringRes about: Int? = null) = Entry(label) { colours, _ ->
     val settings = LocalSettings.current
@@ -277,6 +279,13 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         switch(R.string.ask_every_time, Switch.AskEveryTime),
         switch(R.string.only_on_wifi, Switch.OnlyOnWifi),
         switch(R.string.captions_too, Switch.CaptionsToo),
+        Entry(R.string.new_videos, listOf(R.string.lists)) { colours, open ->
+            Line(stringResource(R.string.new_videos), colours, Modifier.clickable(role = Role.Button) { open(SettingsPage.NewVideos) }) {
+                val count = loadedLists().orEmpty().count { it.list.follows }
+                Value(if (count == 0) stringResource(R.string.none) else pluralStringResource(R.plurals.count_lists, count, count), colours)
+                Icon(R.drawable.ic_forward, null, colours.secondary)
+            }
+        },
         Entry(R.string.storage) { colours, _ -> Storage(colours) },
         choice(R.string.for_played, forPlayed),
         Entry(R.string.export_to) { colours, _ ->
@@ -288,7 +297,7 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
             }
         },
         later(R.string.delete_all_downloads) { LocalDownloads.current::clearing },
-        cuts = listOf(4),
+        cuts = listOf(4, 5),
     ),
     History(
         R.string.history,
@@ -398,9 +407,10 @@ private fun named(codes: List<String>, name: (String) -> String) = codes.map { i
 fun SettingsScreen(page: Sheet, colours: Colours) {
     val focus = LocalFocusManager.current
     val inFull = rememberPage()
+    val inNewVideos = rememberPage()
     val ofSettings = rememberTextFieldState()
-    val ofChannels = rememberTextFieldState()
-    val field = if (inFull.open) ofChannels else ofSettings
+    val ofPage = rememberTextFieldState()
+    val field = if (inFull.open || inNewVideos.open) ofPage else ofSettings
     var typing by remember { mutableStateOf(false) }
     val searching = typing || field.text.isNotEmpty()
     val inGroup = rememberPage()
@@ -414,10 +424,10 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
     fun endSearch() {
         focus.clearFocus()
         ofSettings.clearText()
-        ofChannels.clearText()
+        ofPage.clearText()
     }
     val (inImport, imported) = rememberImport(::endSearch)
-    val front = listOf(inImport, inText, inLicences, inFull, inChannels, inLanguages, inCountries, inGroup).find { it.open } ?: page
+    val front = listOf(inImport, inText, inLicences, inNewVideos, inFull, inChannels, inLanguages, inCountries, inGroup).find { it.open } ?: page
     fun open(inner: SettingsPage) {
         endSearch()
         when (inner) {
@@ -425,6 +435,7 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
             SettingsPage.Languages -> inLanguages
             SettingsPage.Channels -> inChannels
             SettingsPage.InFull -> inFull
+            SettingsPage.NewVideos -> inNewVideos
             SettingsPage.Licences -> inLicences
         }.show()
     }
@@ -436,11 +447,11 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
         { if (searching) endSearch() else front.close() },
         {
             if (inImport.open) imported?.let { ImportButton(it, colours) }
-            else SearchField(field, colours, { typing = it }, hint = if (inFull.open) R.string.search_channels else R.string.search_settings) { focus.clearFocus() }
+            else SearchField(field, colours, { typing = it }, hint = if (inFull.open) R.string.search_channels else if (inNewVideos.open) R.string.search else R.string.search_settings) { focus.clearFocus() }
         },
     ) { edges ->
         val shade = edges.calculateTopPadding() + 8.dp
-        Named(stringResource(R.string.settings), colours, edges, Modifier.below(inGroup, inCountries, inLanguages, inChannels, inFull, inLicences, inImport)) {
+        Named(stringResource(R.string.settings), colours, edges, Modifier.below(inGroup, inCountries, inLanguages, inChannels, inFull, inNewVideos, inLicences, inImport)) {
             wide("card") {
                 GreyCard(colours) {
                     Group.entries.forEach {
@@ -455,7 +466,7 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
         InnerPage(inGroup, colours, shade) {
             val settings = LocalSettings.current
             val crashed = LocalCrashes.current.last != null
-            Named(stringResource(group.label), colours, edges, Modifier.below(inCountries, inLanguages, inChannels, inFull, inLicences, inImport)) {
+            Named(stringResource(group.label), colours, edges, Modifier.below(inCountries, inLanguages, inChannels, inFull, inNewVideos, inLicences, inImport)) {
                 group.cards(settings, crashed).forEach { wide("card") { GreyCard(colours) { it.forEach { it.row(colours, ::open) } } } }
             }
         }
@@ -486,7 +497,7 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
                     GreyCard(colours) { Line(stringResource(R.string.all_channels), colours, Modifier.toggleable(all, role = Role.Switch) { ring(null, it) }, stringResource(R.string.about_all_channels)) { Knob(all, colours) } }
                     Spacer(Modifier.height(12.dp))
                 }
-                switches(channels, colours, { it.channel in bells.ringing.orEmpty() }) { it, on -> ring(it.channel, on) }
+                switches(channels, colours, { it.channel }, { it.name }, { it.channel in bells.ringing.orEmpty() }, { it, on -> ring(it.channel, on) }) { Picture(it.name, it.picture, 32.dp, colours) }
             }
         }
         InnerPage(inFull, colours, shade) {
@@ -496,11 +507,30 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
             // One that was left stands here, too, until the page closes, or nobody could take it off.
             val before = remember { settings.inFull }
             val all = subscribed?.let { it + (before - it.map(SubscribedChannel::channel).toSet()).map { (id, name) -> SubscribedChannel(id, name, null, null) } }
-            val found = all?.matching(ofChannels.text.trim(), SubscribedChannel::name)
+            val found = all?.matching(ofPage.text.trim(), SubscribedChannel::name)
             if (found?.isEmpty() == true) Empty(R.drawable.ic_search, if (all.isEmpty()) R.string.no_subscriptions else R.string.no_results, colours, Modifier.fillMaxSize().padding(edges))
             Named(stringResource(R.string.play_in_full), colours, edges, between = 0.dp) {
-                switches(found.orEmpty(), colours, { it.channel in settings.inFull }) { it, on ->
-                    settings.inFull = if (on) settings.inFull + (it.channel to it.name) else settings.inFull - it.channel
+                switches(
+                    found.orEmpty(),
+                    colours,
+                    { it.channel },
+                    { it.name },
+                    { it.channel in settings.inFull },
+                    { it, on -> settings.inFull = if (on) settings.inFull + (it.channel to it.name) else settings.inFull - it.channel },
+                ) { Picture(it.name, it.picture, 32.dp, colours) }
+            }
+        }
+        InnerPage(inNewVideos, colours, shade) {
+            val downloads = LocalDownloads.current
+            val all = loadedLists()
+            val found = all?.matching(ofPage.text.trim(), ListOfDownloads::name)
+            if (found?.isEmpty() == true) Empty(if (all.isEmpty()) R.drawable.ic_download else R.drawable.ic_search, if (all.isEmpty()) R.string.no_lists else R.string.no_results, colours, Modifier.fillMaxSize().padding(edges))
+            Named(stringResource(R.string.new_videos), colours, edges, between = 0.dp) {
+                if (!found.isNullOrEmpty()) {
+                    wide("label") { BasicText(stringResource(R.string.lists), Modifier.padding(16.dp, 8.dp), metaType.copy(colours.secondary)) }
+                    switches(found, colours, { it.list.id }, ListOfDownloads::name, { it.list.follows }, { it, on -> downloads.follow(it.list.id, on) }) {
+                        AsyncImage(it.thumbnail, null, Modifier.size(50.dp, 28.dp).clip(RoundedCornerShape(4.dp)).ground { colours.chosen }, contentScale = ContentScale.Crop)
+                    }
                 }
             }
         }
@@ -631,14 +661,28 @@ private fun Picking(@StringRes title: Int, named: List<Pair<String, String>>, ch
 @Composable
 fun GreyCard(colours: Colours, rows: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).ground { colours.fill }, content = rows)
 
-private fun LazyGridScope.switches(channels: List<SubscribedChannel>, colours: Colours, on: (SubscribedChannel) -> Boolean, set: (SubscribedChannel, Boolean) -> Unit) =
-    itemsIndexed(channels, { _, it -> it.channel }, { _, _ -> GridItemSpan(maxLineSpan) }, { _, _ -> "channel" }) { index, it ->
+private class ListOfDownloads(val list: LoadedList, val name: String, val thumbnail: String?)
+
+/** By name, null until the storage has answered. */
+@Composable
+private fun loadedLists(): List<ListOfDownloads>? {
+    val mine = LocalMyLists.current
+    val downloads = LocalDownloads.current
+    val own = mine.own.collectAsState().value ?: return null
+    val contents = mine.contents.collectAsState().value ?: return null
+    val all = remember { downloads.whole }.collectAsState(null).value ?: return null
+    val names = Shelf.entries.associate { it.name to stringResource(it.label) } + own.filterNot(OwnList::gone).associate { it.id to it.name }
+    return all.mapNotNull { ListOfDownloads(it, it.title ?: names[it.id] ?: return@mapNotNull null, it.thumbnail ?: contents[it.id]?.thumbnail) }.sortedWith(compareBy(Collator.getInstance(), ListOfDownloads::name))
+}
+
+private fun <T> LazyGridScope.switches(all: List<T>, colours: Colours, id: (T) -> String, name: (T) -> String, on: (T) -> Boolean, set: (T, Boolean) -> Unit, picture: @Composable (T) -> Unit) =
+    itemsIndexed(all, { _, it -> id(it) }, { _, _ -> GridItemSpan(maxLineSpan) }, { _, _ -> "switch" }) { index, it ->
         val chosen = on(it)
         Line(
-            it.name,
+            name(it),
             colours,
-            Modifier.inCard(index, channels.lastIndex, colours).toggleable(chosen, role = Role.Switch) { on -> set(it, on) },
-            start = { Picture(it.name, it.picture, 32.dp, colours) },
+            Modifier.inCard(index, all.lastIndex, colours).toggleable(chosen, role = Role.Switch) { on -> set(it, on) },
+            start = { picture(it) },
         ) { Knob(chosen, colours) }
     }
 

@@ -163,8 +163,8 @@ fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp)
     LaunchedEffect(list) { snapshotFlow { list.query.text.toString() }.drop(1).collect { list.state.requestScrollToItem(0) } }
     Box(Modifier.fillMaxSize()) {
         val end = edge + underBar()
-        if (list.playlist != null && list.feed != null) FromYouTube(list, list.playlist, list.feed, colours, top, end, ::play)
-        else FromHere(list, colours, top, end, ::endSearch, ::play)
+        if (list.playlist != null && list.feed != null) FromYouTube(list, list.playlist, list.feed, colours, top, end, ::whole, ::play)
+        else FromHere(list, colours, top, end, ::endSearch, ::whole, ::play)
         if (selecting) SelectedHead(selection, colours, Modifier.padding(top = top - 8.dp))
         Bar(
             colours,
@@ -218,7 +218,7 @@ fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp)
 private enum class Pill { Play, Search, Edit }
 
 @Composable
-private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSearch: () -> Unit, play: (List<Kept>) -> Unit) {
+private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSearch: () -> Unit, whole: ((List<Kept>) -> Unit) -> Unit, play: (List<Kept>) -> Unit) {
     val mine = LocalMyLists.current
     LaunchedEffect(list) { mine.videos(list.id).collect { list.stored = it } }
     val own = mine.own.collectAsState().value ?: return
@@ -257,17 +257,21 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
                         list.state.requestScrollToItem(0)
                     }
                 },
+                icons = if (shelf == null && downloads == null) 2 else 1,
             )
         },
         {
             Floated(list.state, name, 1, colours, top) {
-                if (shelf == null && downloads == null) Box(
-                    Modifier.clickable(role = Role.Button) {
-                        endSearch()
-                        list.edit(name)
-                    }.size(48.dp),
-                    Alignment.Center,
-                ) { Icon(R.drawable.ic_pencil, stringResource(R.string.edit), colours.text) }
+                Row {
+                    if (downloads == null && shelf != Shelf.Disliked) DownloadArrow(list, name, there, colours, whole)
+                    if (shelf == null && downloads == null) Box(
+                        Modifier.clickable(role = Role.Button) {
+                            endSearch()
+                            list.edit(name)
+                        }.size(48.dp),
+                        Alignment.Center,
+                    ) { Icon(R.drawable.ic_pencil, stringResource(R.string.edit), colours.text) }
+                }
             }
         },
         { if (shown.isEmpty()) if (all.isEmpty()) Empty(if (downloads != null) R.drawable.ic_download else shelf?.icon ?: R.drawable.ic_new, R.string.no_videos, colours, it) else Empty(R.drawable.ic_search, R.string.no_results, colours, it) },
@@ -346,7 +350,7 @@ private fun Edited(list: OpenList, editing: Editing, colours: Colours, top: Dp, 
 }
 
 @Composable
-private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<SearchResult>, colours: Colours, top: Dp, end: Dp, play: (List<Kept>) -> Unit) {
+private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<SearchResult>, colours: Colours, top: Dp, end: Dp, whole: ((List<Kept>) -> Unit) -> Unit, play: (List<Kept>) -> Unit) {
     val mine = LocalMyLists.current
     val stored = mine.playlists.collectAsState().value?.find { it.id == list.id }
     val (count, seconds) = extent(playlist, feed, stored)
@@ -358,6 +362,12 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
     val playback = LocalPlayback.current
     val owner = list.owner
     val channel = owner?.name ?: playlist.channel
+    val marks = @Composable {
+        Row {
+            DownloadArrow(list, playlist.title, remember(feed.items) { feed.items.map { it.kept(null) } }, colours, whole)
+            Bookmark(list, colours)
+        }
+    }
     val visit: (() -> Unit)? = LocalOpenChannel.current?.let { open -> { owner?.let(open) } }
     Entries(
         list,
@@ -383,8 +393,7 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
                     }
                 }
             }
-            val mark: @Composable () -> Unit = { Bookmark(list, colours) }
-            Head(playlist.title, 2, listOfNotNull(count, duration(seconds)), colours, by = by, mark = mark.takeIf { visit == null })
+            Head(playlist.title, 2, listOfNotNull(count, duration(seconds)), colours, by = by, mark = marks.takeIf { visit == null }, icons = 2)
         },
         {
             if (visit != null) Floated(
@@ -394,7 +403,7 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
                         Box(Modifier.clickable(owner != null, stringResource(R.string.channel), Role.Button, onClick = visit).semantics { contentDescription = it }.size(48.dp), Alignment.Center) { Picture(it, owner?.picture, 36.dp, colours) }
                     }
                 },
-            ) { Bookmark(list, colours) }
+            ) { marks() }
         },
         { Rest(feed, light, Missing.Videos.unless(feed.items.isNotEmpty()), colours, it, shown.isEmpty()) },
         light,
@@ -415,6 +424,27 @@ private fun extent(playlist: KeptPlaylist, feed: Feed<SearchResult>, stored: Kep
     val counted = pluralStringResource(R.plurals.count, feed.items.size, feed.items.size)
     val count = if (whole && known.count?.filter(Char::isDigit) != "${feed.items.size}") counted else known.count
     return count to if (whole) remember(feed.items) { feed.items.sumOf { secondsOf(it.length) } } else known.seconds
+}
+
+/** Downloads all of the list. While all [videos] are, a tap takes them out again. */
+@Composable
+private fun DownloadArrow(list: OpenList, name: String, videos: List<Kept>, colours: Colours, whole: ((List<Kept>) -> Unit) -> Unit) {
+    val downloads = LocalDownloads.current
+    val message = LocalMessage.current
+    val deleted = stringResource(R.string.deleted)
+    val usual = LocalSettings.current[downloadQuality].quality
+    val wanted = downloads.wanted.collectAsState().value
+    val loaded = remember { downloads.whole }.collectAsState(emptyList()).value.find { it.id == list.id }?.takeIf { remember(wanted, videos) { wanted.has(videos) } }
+    Box(
+        Modifier.toggleable(loaded != null, list.feed == null || videos.isNotEmpty(), Role.Checkbox) {
+            if (loaded == null) whole { downloads.asked = Asked(it, LoadedList(list.id, usual, title = list.playlist?.title, thumbnail = it.firstOrNull()?.thumbnail.takeIf { list.playlist != null }), name) }
+            else {
+                downloads.unload(loaded)
+                message.value = Message(deleted, undo = { whole { downloads.load(loaded, it) } })
+            }
+        }.size(48.dp),
+        Alignment.Center,
+    ) { Icon(if (loaded != null) R.drawable.ic_check else R.drawable.ic_download, stringResource(R.string.download), colours.text) }
 }
 
 /** Keeps a list from YouTube. */
@@ -484,10 +514,10 @@ private fun <T> Entries(
 
 /** Only says what the list is, who made it and in which [order]. [mark] is an icon for the list itself. Without one, name and icon are [Floated] and only their place is held here. */
 @Composable
-private fun Head(name: String, lines: Int, facts: List<String>, colours: Colours, order: @Composable () -> Unit = {}, by: (@Composable () -> Unit)? = null, mark: (@Composable () -> Unit)? = null) = Column(Modifier.padding(bottom = 4.dp)) {
+private fun Head(name: String, lines: Int, facts: List<String>, colours: Colours, order: @Composable () -> Unit = {}, by: (@Composable () -> Unit)? = null, mark: (@Composable () -> Unit)? = null, icons: Int = 1) = Column(Modifier.padding(bottom = 4.dp)) {
     Row(if (mark == null) Modifier.heightIn(min = 48.dp).graphicsLayer { alpha = 0f }.clearAndSetSemantics {} else Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Name(name, lines, colours, Modifier.weight(1f, fill = false))
-        mark?.invoke() ?: Spacer(Modifier.width(48.dp))
+        mark?.invoke() ?: Spacer(Modifier.width(48.dp * icons))
     }
     Row(Modifier.heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {

@@ -31,6 +31,7 @@ import java.io.IOException
 import java.net.URL
 import java.net.URLConnection
 import java.util.Locale
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -85,11 +87,18 @@ interface StoredDownloads {
     fun remove(video: String)
 }
 
+/** What the sheet for the quality is about, a single video without a [list]. */
+class Asked(val videos: List<Kept>, val list: LoadedList? = null, val name: String? = null)
+
 /** What loads next, the first that was wanted first. */
 fun nextOf(wanted: List<Kept>, rows: Map<String, Download>) =
     wanted.sortedBy(Kept::position).find { (rows[it.video]?.stage ?: Stage.Waiting) == Stage.Waiting }?.video
 
-fun List<Kept>?.has(videos: List<Kept>) = videos.all { video -> orEmpty().any { it.video == video.video } }
+val List<Kept>.ids get() = mapTo(mutableSetOf(), Kept::video)
+
+operator fun List<Kept>.minus(ids: Set<String>) = filterNot { it.video in ids }
+
+fun List<Kept>?.has(videos: List<Kept>) = (videos - orEmpty().ids).isEmpty()
 
 fun bytes(size: Long): String {
     val mega = size / 1_000_000.0
@@ -123,7 +132,9 @@ class Downloads(private val app: Remora, connect: (URL) -> URLConnection) {
     private val chosen = mutableMapOf<String, Int>()
 
     /** What the sheet for the quality is open for. */
-    var asked by mutableStateOf<Kept?>(null)
+    var asked by mutableStateOf<Asked?>(null)
+
+    val whole by lazy { app.lists.library.loadedLists() }
 
     /** Deletes all of them once the settings close. */
     var clearing by mutableStateOf(false)
@@ -153,9 +164,19 @@ class Downloads(private val app: Remora, connect: (URL) -> URLConnection) {
                     watch(it)
                 }
             }
+            launch {
+                combine(app.storage.invalidationTracker.createFlow("kept", "own_list", "loaded_list"), snapshotFlow { app.shorts.on }) { _, hide -> hide }.conflate().collect {
+                    withContext(storage) { library.settle(it, System.currentTimeMillis()) }
+                }
+            }
+            launch {
+                combine(whole, snapshotFlow { app.settings[Switch.OnlyOnWifi] }) { lists, onlyOnWifi -> if (lists.any { it.follows && it.title != null }) network(onlyOnWifi) else null }
+                    .distinctUntilChanged().collect(::plan)
+            }
             library.videos(DOWNLOADS).collect { all ->
                 val wanted = all.filterNot(Kept::gone)
-                put(wanted.mapNotNull { rowFor(it.video) })
+                val usual = withContext(storage) { wanted.filter { it.video !in known.value }.associate { it.video to library.qualityOf(it.video) } }
+                put(wanted.mapNotNull { rowFor(it.video, usual[it.video]) })
                 lists.value = wanted
                 for (id in known.value.keys - all.map(Kept::video).toSet()) {
                     active.first { it != id }
@@ -201,9 +222,9 @@ class Downloads(private val app: Remora, connect: (URL) -> URLConnection) {
     }.build()
 
     /** Null if the one there is stays. */
-    private fun rowFor(id: String): Download? {
+    private fun rowFor(id: String, usual: Int?): Download? {
         val quality = chosen.remove(id)
-        val row = known.value[id] ?: return Download(id, quality = quality ?: app.settings[downloadQuality].quality)
+        val row = known.value[id] ?: return Download(id, quality = quality ?: usual ?: app.settings[downloadQuality].quality)
         return if (quality == null || quality == row.quality && row.stage == Stage.Done) null else Download(id, quality = quality)
     }
 
@@ -220,13 +241,20 @@ class Downloads(private val app: Remora, connect: (URL) -> URLConnection) {
     /** Loads the videos, or takes them out again once all of them are wanted. Of a single one it may ask for the quality first. */
     fun change(videos: List<Kept>) {
         val taken = lists.value.has(videos)
-        if (!taken && videos.size == 1 && app.settings[Switch.AskEveryTime]) asked = videos[0] else write(videos, !taken)
+        if (!taken && videos.size == 1 && app.settings[Switch.AskEveryTime]) asked = Asked(videos) else write(videos, !taken)
     }
 
     fun add(video: Kept, quality: Int) {
         chosen[video.video] = quality
         write(listOf(video), true)
     }
+
+    fun load(list: LoadedList, videos: List<Kept>) = app.lists.write { load(list, videos, System.currentTimeMillis()) }
+
+    /** What only the list wanted goes with it. */
+    fun unload(list: LoadedList) = app.lists.write { unload(list.id) }
+
+    fun follow(list: String, on: Boolean) = app.lists.write { follow(list, on) }
 
     private fun write(videos: List<Kept>, on: Boolean) {
         val list = setOf(DOWNLOADS)
@@ -266,6 +294,54 @@ class Downloads(private val app: Remora, connect: (URL) -> URLConnection) {
             } catch (_: IllegalStateException) {
                 // The app has just left the screen. It looks again once it is back.
             }
+        }
+    }
+
+    /** Looks for new videos of playlists from time to time, null if there are none to look at. */
+    private fun plan(network: NetworkRequest?) {
+        val jobs = app.getSystemService(JobScheduler::class.java)
+        if (network == null) return jobs.cancel(FIND)
+        // Asking anew would start the time over.
+        if (jobs.getPendingJob(FIND)?.requiredNetwork == network) return
+        jobs.schedule(JobInfo.Builder(FIND, ComponentName(app, FindService::class.java)).setPeriodic(6.hours.inWholeMilliseconds).setRequiredNetwork(network).setPersisted(true).build())
+    }
+
+    /** Loads what came onto the playlists. */
+    suspend fun find() {
+        look()
+        app.settings.wait()
+        snapshotFlow { app.shorts.hidden }.first { it != null }
+        val library = app.lists.library
+        val found = whole.first().filter { it.follows && it.title != null }.flatMap {
+            try {
+                found(library, it)
+            } catch (_: IOException) {
+                emptyList()
+            } catch (_: IllegalArgumentException) {
+                emptyList()
+            }
+        }
+        if (found.isNotEmpty()) lists.first { it.has(found) }
+        if (!turn.isLocked) run()
+    }
+
+    private suspend fun found(library: Library, list: LoadedList): List<Kept> {
+        val page = scope.request { app.youtube.playlist(list.id) }
+        val videos = page.videos.items.toMutableList()
+        // New ones may stand at the end.
+        var next = page.videos.next.takeIf { page.count == null || page.count != list.count }
+        while (next != null) {
+            val token = next
+            val more = scope.request { app.youtube.moreOfPlaylist(token) }
+            videos += more.items
+            next = more.next
+        }
+        return withContext(storage) {
+            val before = library.keptFor(list.id).toSet()
+            val new = videos.filterNot { it.id in before || app.shorts.hides(it) }.map { it.kept(page.owner?.name) }.distinctBy(Kept::video)
+            library.keep(new, list.id, System.currentTimeMillis())
+            library.counted(list.id, page.count)
+            new
         }
     }
 
@@ -328,6 +404,7 @@ class Downloads(private val app: Remora, connect: (URL) -> URLConnection) {
 
     private companion object {
         const val JOB = 2
+        const val FIND = 4
         const val TRIES = 3
         const val ROOM = 500_000_000L
     }

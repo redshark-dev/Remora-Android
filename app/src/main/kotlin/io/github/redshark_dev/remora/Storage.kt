@@ -288,9 +288,79 @@ interface Library {
         videos.forEachIndexed { index, video ->
             remove(video.video, off - DOWNLOADS)
             if (DOWNLOADS in off) mark(DOWNLOADS, listOf(video.video), true)
-            add(on.filterNot { contains(video.video, it) }.map { video.copy(list = it, since = now - index, position = now + index, taught = taught) })
+            put(video, on, now, index, taught)
         }
+        if (DOWNLOADS in on) because(videos.map { KeptFor(it.video, DOWNLOADS) })
         use(on, now)
+    }
+
+    fun put(video: Kept, lists: Set<String>, now: Long, index: Int, taught: Boolean) =
+        add(lists.filterNot { contains(video.video, it) }.map { video.copy(list = it, since = now - index, position = now + index, taught = taught) })
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun because(reasons: List<KeptFor>)
+
+    @Query("DELETE FROM kept_for WHERE video = :video AND list = :list")
+    fun noLonger(video: String, list: String)
+
+    /** Downloads the [videos] as long as they are on the [list]. */
+    @Transaction
+    fun keep(videos: List<Kept>, list: String, now: Long) {
+        videos.forEachIndexed { index, video ->
+            // A download that was deleted is no longer there by hand.
+            if (!contains(video.video, DOWNLOADS)) noLonger(video.video, DOWNLOADS)
+            put(video, setOf(DOWNLOADS), now, index, false)
+        }
+        because(videos.map { KeptFor(it.video, list) })
+    }
+
+    @Query("SELECT * FROM loaded_list")
+    fun loadedLists(): Flow<List<LoadedList>>
+
+    @Upsert
+    fun put(list: LoadedList)
+
+    @Transaction
+    fun load(list: LoadedList, videos: List<Kept>, now: Long) {
+        put(list)
+        keep(videos, list.id, now)
+    }
+
+    @Query("DELETE FROM loaded_list WHERE id = :list")
+    fun unload(list: String)
+
+    @Query("UPDATE loaded_list SET follows = :on WHERE id = :list")
+    fun follow(list: String, on: Boolean)
+
+    @Query("UPDATE loaded_list SET count = :count WHERE id = :list")
+    fun counted(list: String, count: String?)
+
+    @Query("SELECT video FROM kept_for WHERE list = :list")
+    fun keptFor(list: String): List<String>
+
+    /** The one of the list that wants the [video], null if it was loaded by hand. */
+    @Query("SELECT quality FROM loaded_list JOIN kept_for ON id = list WHERE video = :video AND video NOT IN (SELECT video FROM kept_for WHERE list = '$DOWNLOADS') LIMIT 1")
+    fun qualityOf(video: String): Int?
+
+    @Query(LISTS_ENDED)
+    fun endLists()
+
+    @Query(REASONS_ENDED)
+    fun endReasons()
+
+    @Query(ARRIVED)
+    fun arrived(hide: Boolean): List<Kept>
+
+    @Query(UNWANTED)
+    fun dropUnwanted()
+
+    /** Brings the downloads in line with the lists on this device. */
+    @Transaction
+    fun settle(hide: Boolean, now: Long) {
+        endLists()
+        endReasons()
+        arrived(hide).groupBy(Kept::list).forEach { (list, videos) -> keep(videos, list, now) }
+        dropUnwanted()
     }
 
     @Query("SELECT EXISTS(SELECT 1 FROM kept WHERE video = :video AND list = :list AND NOT gone)")
@@ -355,6 +425,37 @@ interface Library {
     fun forgetGone(list: String)
 }
 
+/** Any row that knows it tells it for all of the same video. */
+const val SHORTS = "SELECT video FROM kept WHERE short UNION SELECT video FROM queued WHERE short UNION SELECT video FROM history WHERE short " +
+    "UNION SELECT video FROM new_video WHERE short UNION SELECT id FROM suggestion WHERE short"
+
+/** A list that was downloaded as a whole. */
+@Entity(tableName = "loaded_list")
+data class LoadedList(
+    @PrimaryKey val id: String,
+    val quality: Int,
+    /** Whether what comes onto it later is downloaded, too. */
+    val follows: Boolean = true,
+    /** Null for a list on this device, which knows its own. */
+    val title: String? = null,
+    val thumbnail: String? = null,
+    /** What YouTube told when all of it was last looked through. */
+    val count: String? = null,
+)
+
+/** Why a video is downloaded: for the [list], or by hand if that is [DOWNLOADS]. Stays when the download is deleted, so the list does not load it again. */
+@Entity(tableName = "kept_for", primaryKeys = ["video", "list"])
+data class KeptFor(val video: String, val list: String)
+
+const val LISTS_ENDED = "DELETE FROM loaded_list WHERE title IS NULL AND id NOT IN ('Saved', 'Liked') AND id NOT IN (SELECT id FROM own_list)"
+
+/** What somebody takes out of a playlist on YouTube stays. */
+const val REASONS_ENDED = "DELETE FROM kept_for WHERE list != '$DOWNLOADS' AND list NOT IN (SELECT id FROM loaded_list) " +
+    "OR list NOT IN (SELECT id FROM loaded_list WHERE title IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM kept WHERE kept.video = kept_for.video AND kept.list = kept_for.list)"
+const val ARRIVED = "SELECT kept.* FROM kept JOIN loaded_list ON id = list WHERE follows AND loaded_list.title IS NULL AND NOT gone " +
+    "AND NOT EXISTS (SELECT 1 FROM kept_for WHERE kept_for.video = kept.video AND kept_for.list = kept.list) AND (NOT :hide OR video NOT IN ($SHORTS)) ORDER BY since DESC"
+const val UNWANTED = "UPDATE kept SET gone = 1 WHERE list = '$DOWNLOADS' AND NOT gone AND video NOT IN (SELECT video FROM kept_for)"
+
 /** To every row that knows no more than its ID. */
 const val TELL = "UPDATE kept SET title = :title, channel = :channel, seconds = :seconds, published = :published, short = :short, channelId = :channelId WHERE video = :video AND title = ''"
 const val TELL_HISTORY = "UPDATE history SET title = :title, name = :channel, seconds = :seconds, published = :published, short = :short, channel = :channelId WHERE video = :video AND title = ''"
@@ -390,10 +491,6 @@ interface StoredQueue {
     }
 }
 
-/** Any row that knows it tells it for all of the same video. */
-const val SHORTS = "SELECT video FROM kept WHERE short UNION SELECT video FROM queued WHERE short UNION SELECT video FROM history WHERE short " +
-    "UNION SELECT video FROM new_video WHERE short UNION SELECT id FROM suggestion WHERE short"
-
 @Dao
 interface KnownShorts {
     @Query(SHORTS)
@@ -419,6 +516,11 @@ interface KnownShorts {
 @RenameColumn("kept", "shelf", "list")
 class ShelvesAreLists : AutoMigrationSpec
 
+/** Until then every download was one by hand. */
+class DownloadsHaveReasons : AutoMigrationSpec {
+    override fun onPostMigrate(connection: SQLiteConnection) = connection.execSQL("INSERT INTO kept_for SELECT video, list FROM kept WHERE list = '$DOWNLOADS'")
+}
+
 /** By hand, for an embedded column can state no default. */
 val tellsShorts = object : Migration(11, 12) {
     override fun migrate(connection: SQLiteConnection) =
@@ -426,8 +528,8 @@ val tellsShorts = object : Migration(11, 12) {
 }
 
 @Database(
-    [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class, Opening::class, Setting::class, Preference::class, Suggestion::class, Skipped::class, Searched::class, Word::class, Download::class, Reminder::class, SharedVideo::class],
-    version = 21,
+    [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class, Opening::class, Setting::class, Preference::class, Suggestion::class, Skipped::class, Searched::class, Word::class, Download::class, Reminder::class, SharedVideo::class, LoadedList::class, KeptFor::class],
+    version = 22,
     autoMigrations = [
         AutoMigration(1, 2),
         AutoMigration(2, 3),
@@ -448,6 +550,7 @@ val tellsShorts = object : Migration(11, 12) {
         AutoMigration(18, 19),
         AutoMigration(19, 20),
         AutoMigration(20, 21),
+        AutoMigration(21, 22, DownloadsHaveReasons::class),
     ],
 )
 abstract class Storage : RoomDatabase() {
