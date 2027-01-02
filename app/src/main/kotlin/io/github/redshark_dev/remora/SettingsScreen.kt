@@ -211,6 +211,7 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         choice(R.string.holding, holding),
         choice(R.string.on_left, onLeft),
         choice(R.string.on_right, onRight),
+        switch(R.string.zoom_with_two_fingers, Switch.ZoomWithTwoFingers),
         switch(R.string.lock_in_fullscreen, Switch.LockInFullscreen),
         Entry(R.string.speed) { colours, _ ->
             val settings = LocalSettings.current

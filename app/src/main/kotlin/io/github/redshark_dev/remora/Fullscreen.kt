@@ -115,6 +115,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         private set
     val bars = Animatable(0f)
     val levels = Levels(activity)
+    val zoom = Zoom(scope)
     val glow = Glow()
 
     /** Whether somebody sees the glow. */
@@ -186,6 +187,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         mini.lock.on = false
         on = false
         turn = 0f
+        if (zoom.free) zoom.reset()
         activity.showBars()
     }
 
@@ -258,7 +260,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         if (levels.on) return levels.release()
         if (ignored || moving) return
         val forward = (if (on) velocity else -velocity) / activity.resources.displayMetrics.density
-        if (!mini.lock.on && flips(if (on) drop else pull, forward)) return toggle()
+        if (!mini.lock.on && !zoom.held && flips(if (on) drop else pull, forward)) return toggle()
         touch = scope.launch {
             if (on) animate(drop, 0f, velocity / reach, LET_GO) { value, _ -> drop = value }
             else animate(pull, 0f, -velocity / reach, LET_GO) { value, _ -> pull = value }
@@ -277,6 +279,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
                 pull = 0f
                 drop = 0f
                 turn = if (on) 1f else 0f
+                if (!on && zoom.free) zoom.reset()
                 moving = false
             }
             follow()
@@ -319,9 +322,11 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
         }
     }
 
+    fun frame(room: Size) = Frame(room, ratio, bars.value)
+
     /** `panel` is the width taken at the right edge. */
     fun picture(inline: Rect, panel: Float): Rect {
-        val full = fit(Size(window.width - panel, window.height.toFloat()), ratio, bars.value)
+        val full = frame(Size(window.width - panel, window.height.toFloat())).at(zoom.level, zoom.offset)
         return when {
             !turns -> lerp(zoomed(inline), full, turn).translate(0f, shift)
             window.width > window.height -> full.translate(0f, shift)

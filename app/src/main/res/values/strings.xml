@@ -126,6 +126,8 @@
     <string name="on_right">Swipe on the right</string>
     <string name="brightness">Brightness</string>
     <string name="volume">Volume</string>
+    <string name="zoom_with_two_fingers">Zoom with 2 fingers</string>
+    <string name="fill">Fill</string>
     <string name="lock_in_fullscreen">Lock in fullscreen</string>
     <string name="speed">Speed</string>
     <string name="normal_speed">Back to 1×</string>
