@@ -280,13 +280,16 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         switch(R.string.ask_every_time, Switch.AskEveryTime),
         switch(R.string.only_on_wifi, Switch.OnlyOnWifi),
         switch(R.string.captions_too, Switch.CaptionsToo),
-        Entry(R.string.new_videos, listOf(R.string.lists)) { colours, open ->
+        Entry(R.string.new_videos, listOf(R.string.lists, R.string.channels)) { colours, open ->
             Line(stringResource(R.string.new_videos), colours, Modifier.clickable(role = Role.Button) { open(SettingsPage.NewVideos) }) {
-                val count = loadedLists().orEmpty().count { it.list.follows }
-                Value(if (count == 0) stringResource(R.string.none) else pluralStringResource(R.plurals.count_lists, count, count), colours)
+                val (channels, lists) = loadedLists().orEmpty().filter { it.list.follows }.partition { it.list.channel }
+                val counts = listOf(R.plurals.channels to channels.size, R.plurals.count_lists to lists.size).filter { it.second > 0 }.map { (name, count) -> pluralStringResource(name, count, count) }
+                Value(counts.joinToString().ifEmpty { stringResource(R.string.none) }, colours)
                 Icon(R.drawable.ic_forward, null, colours.secondary)
             }
         },
+        choice(R.string.of_each_channel, ofEachChannel),
+        choice(R.string.delete_watched, deleteWatched),
         Entry(R.string.storage) { colours, _ -> Storage(colours) },
         choice(R.string.for_played, forPlayed),
         Entry(R.string.export_to) { colours, _ ->
@@ -298,7 +301,7 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
             }
         },
         later(R.string.delete_all_downloads) { LocalDownloads.current::clearing },
-        cuts = listOf(4, 5),
+        cuts = listOf(4, 7),
     ),
     History(
         R.string.history,
@@ -525,12 +528,14 @@ fun SettingsScreen(page: Sheet, colours: Colours) {
             val downloads = LocalDownloads.current
             val all = loadedLists()
             val found = all?.matching(ofPage.text.trim(), ListOfDownloads::name)
-            if (found?.isEmpty() == true) Empty(if (all.isEmpty()) R.drawable.ic_download else R.drawable.ic_search, if (all.isEmpty()) R.string.no_lists else R.string.no_results, colours, Modifier.fillMaxSize().padding(edges))
+            if (found?.isEmpty() == true) Empty(if (all.isEmpty()) R.drawable.ic_download else R.drawable.ic_search, if (all.isEmpty()) R.string.no_lists_or_channels else R.string.no_results, colours, Modifier.fillMaxSize().padding(edges))
             Named(stringResource(R.string.new_videos), colours, edges, between = 0.dp) {
-                if (!found.isNullOrEmpty()) {
-                    wide("label") { BasicText(stringResource(R.string.lists), Modifier.padding(16.dp, 8.dp), metaType.copy(colours.secondary)) }
-                    switches(found, colours, { it.list.id }, ListOfDownloads::name, { it.list.follows }, { it, on -> downloads.follow(it.list.id, on) }) {
-                        AsyncImage(it.thumbnail, null, Modifier.size(50.dp, 28.dp).clip(RoundedCornerShape(4.dp)).ground { colours.chosen }, contentScale = ContentScale.Crop)
+                val (channels, lists) = found.orEmpty().partition { it.list.channel }
+                for ((label, some) in listOf(R.string.lists to lists, R.string.channels to channels)) if (some.isNotEmpty()) {
+                    wide("label") { BasicText(stringResource(label), Modifier.padding(16.dp, 8.dp), metaType.copy(colours.secondary)) }
+                    switches(some, colours, { it.list.id }, ListOfDownloads::name, { it.list.follows }, { it, on -> downloads.follow(it.list.id, on) }) {
+                        if (it.list.channel) Picture(it.name, it.thumbnail, 32.dp, colours)
+                        else AsyncImage(it.thumbnail, null, Modifier.size(50.dp, 28.dp).clip(RoundedCornerShape(4.dp)).ground { colours.chosen }, contentScale = ContentScale.Crop)
                     }
                 }
             }

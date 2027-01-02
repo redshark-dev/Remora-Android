@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -41,6 +42,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -306,17 +308,42 @@ private fun Head(channel: OpenChannel, light: Light, subscribed: Boolean?, subsc
             else if (subscribed != null) {
                 val label = stringResource(if (subscribed) R.string.unsubscribe_from else R.string.subscribe_to, channel.name)
                 val pill = { lerp(colours.fill, colours.chosen, floating()) }
-                Row(Modifier.graphicsLayer { translationX = -6.dp.toPx() * floating() }) {
+                Row(Modifier.graphicsLayer { translationX = -6.dp.toPx() * floating() }.padding(start = 8.dp)) {
+                    NewestArrow(channel, colours, pill)
                     AnimatedVisibility(subscribed) {
                         val rings = channel.id in LocalBells.current.ringing.orEmpty()
                         val ring = rememberRing()
-                        BellButton(rings, stringResource(R.string.tell_new_videos_of, channel.name), colours, pill, Modifier.padding(horizontal = 8.dp)) { ring(channel.id, !rings) }
+                        BellButton(rings, stringResource(R.string.tell_new_videos_of, channel.name), colours, pill, Modifier.padding(end = 8.dp)) { ring(channel.id, !rings) }
                     }
                     SubscribeButton(subscribed, label, colours, pill) { subscribe(!subscribed) }
                 }
             }
         }
     }
+
+/** Downloads the newest videos. While the channel has downloads or waits for some, a tap takes them out again. */
+@Composable
+private fun RowScope.NewestArrow(channel: OpenChannel, colours: Colours, pill: () -> Color) {
+    val downloads = LocalDownloads.current
+    val message = LocalMessage.current
+    val settings = LocalSettings.current
+    val deleted = stringResource(R.string.deleted)
+    val wanted = downloads.wanted.collectAsState().value.orEmpty()
+    val loaded = remember { downloads.whole }.collectAsState(emptyList()).value.find { it.id == channel.id }?.takeIf { list -> list.follows || wanted.any { it.channelId == channel.id } }
+    val newest = channel.latest.newest(settings[ofEachChannel].count)
+    AnimatedVisibility(loaded != null || newest.isNotEmpty() || channel.waiting) {
+        Box(
+            Modifier.padding(end = 8.dp).toggleable(loaded != null, loaded != null || newest.isNotEmpty(), Role.Checkbox) {
+                if (loaded == null) downloads.asked = Asked(newest.map { it.copy(channelId = channel.id).kept(channel.name) }, LoadedList(channel.id, settings[downloadQuality].quality, title = channel.name, thumbnail = channel.picture), channel.name)
+                else {
+                    downloads.unload(loaded)
+                    message.value = Message(deleted, undo = { downloads.load(loaded, wanted.filter { it.channelId == channel.id }) })
+                }
+            }.pill(pill).width(36.dp).height(48.dp),
+            Alignment.Center,
+        ) { Icon(if (loaded != null) R.drawable.ic_downloaded else R.drawable.ic_download, stringResource(R.string.download), colours.text) }
+    }
+}
 
 /** The start of the text of the channel. Folds away behind the head. */
 @Composable

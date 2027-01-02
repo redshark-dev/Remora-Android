@@ -56,7 +56,7 @@ fun Modifier.behindCard(): Modifier {
     return graphicsLayer { alpha = shown.value }
 }
 
-/** Asks for the quality of a video or of all videos of a list: a sheet upright, a card at the lower right in landscape. */
+/** Asks for the quality of a video or of all videos of a list or the newest of a channel: a sheet upright, a card at the lower right in landscape. */
 @Composable
 fun BoxScope.DownloadSheet(asked: Asked, downloads: Downloads, playback: Playback, overPlayer: Boolean) {
     val scope = rememberCoroutineScope()
@@ -85,7 +85,7 @@ fun BoxScope.DownloadSheet(asked: Asked, downloads: Downloads, playback: Playbac
     val size = when (val known = video) {
         null -> {
             val reckoned = bytes(missing.length(Kept::length) * CopyQuality.entries.first { it.quality == quality }.rate)
-            val count = pluralStringResource(R.plurals.count, missing.size, missing.size)
+            val count = if (list?.channel == true) pluralStringResource(R.plurals.newest_videos, asked.videos.size, asked.videos.size) else pluralStringResource(R.plurals.count, missing.size, missing.size)
             val unknown = missing.length(Kept::length) == 0L
             if (list == null) if (unknown) "" else stringResource(R.string.about_size, reckoned)
             else if (unknown) count else stringResource(R.string.count_about_size, count, reckoned)

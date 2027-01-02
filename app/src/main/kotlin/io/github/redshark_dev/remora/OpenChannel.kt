@@ -21,6 +21,7 @@ import io.github.redshark_dev.remora.youtube.Playlist
 import io.github.redshark_dev.remora.youtube.Post
 import io.github.redshark_dev.remora.youtube.PostComments
 import io.github.redshark_dev.remora.youtube.SearchResult
+import io.github.redshark_dev.remora.youtube.Sort
 import io.github.redshark_dev.remora.youtube.YouTube
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -69,6 +70,10 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
     /** Asked for the first time, or again after an error. */
     val waiting get() = categories == null && videos.rest !is Feed.Rest.Failed
     var pager by mutableStateOf(pager(0))
+        private set
+
+    /** Of the first page, whatever [order] shows. */
+    var latest by mutableStateOf(emptyList<SearchResult>())
         private set
     var orders by mutableStateOf(emptyList<Order>())
         private set
@@ -247,6 +252,7 @@ class OpenChannel(private val youtube: YouTube, private val taps: PostTaps, priv
         subscribers = page.subscribers ?: subscribers
         token = page.info
         line = page.line.takeIf { token != null }
+        latest = if (page.orders.firstOrNull()?.sort == Sort.Latest) page.videos.items else emptyList()
         orders = page.orders
         order = page.orders.firstOrNull()
         sections = page.lists.map { Section(it, Feed(scope, R.string.loading_failed, youtube::moreLists)) }

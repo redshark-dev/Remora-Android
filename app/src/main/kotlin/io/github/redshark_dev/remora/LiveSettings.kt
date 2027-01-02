@@ -19,7 +19,6 @@ import io.github.redshark_dev.remora.youtube.Copy
 import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -158,6 +157,8 @@ val forgetPlayed = Choice("ForgetPlayed", Forget.entries)
 val forgetWaiting = Choice("ForgetWaiting", Forget.entries, Forget.Week)
 val bookmark = Choice("Bookmark", Bookmarking.entries)
 val downloadQuality = Choice("DownloadQuality", CopyQuality.entries, CopyQuality.P720)
+val ofEachChannel = Choice("OfEachChannel", OfEachChannel.entries, OfEachChannel.Five)
+val deleteWatched = Choice("DeleteWatched", Forget.entries - Forget.Month)
 val captionSize = Choice("CaptionSize", CaptionSize.entries, CaptionSize.Medium)
 val captionGround = Choice("CaptionGround", CaptionGround.entries, CaptionGround.Most)
 val forPlayed = Choice("ForPlayed", ForPlayed.entries, ForPlayed.Half)
@@ -238,7 +239,7 @@ enum class Renewal(override val label: Int) : Option {
     Always(R.string.at_every_opening),
 }
 
-/** When a video leaves the queue by itself. */
+/** When a video leaves the queue or the downloads by itself. */
 enum class Forget(override val label: Int, private val after: Duration) : Option {
     Day(R.string.after_a_day, 1.days),
     Week(R.string.after_7_days, 7.days),
@@ -246,7 +247,9 @@ enum class Forget(override val label: Int, private val after: Duration) : Option
     Never(R.string.never, Duration.INFINITE),
     ;
 
-    fun keeps(since: Long, now: Long) = (now - since).milliseconds < after
+    fun start(now: Long) = now - after.inWholeMilliseconds
+
+    fun keeps(since: Long, now: Long) = since > start(now)
 }
 
 enum class Swiping(override val label: Int, @param:DrawableRes val icon: Int?) : Option {
@@ -272,6 +275,13 @@ enum class CopyQuality(override val label: Int, val quality: Int, val rate: Long
     P1080(R.string.p1080, 1080, 230_000),
     P1440(R.string.p1440, 1440, 600_000),
     P2160(R.string.p2160, 2160, 1_200_000),
+}
+
+enum class OfEachChannel(override val label: Int, val count: Int) : Option {
+    Three(R.string.newest_3, 3),
+    Five(R.string.newest_5, 5),
+    Ten(R.string.newest_10, 10),
+    Twenty(R.string.newest_20, 20),
 }
 
 /** How much of what was played stays, in [bytes]. */
