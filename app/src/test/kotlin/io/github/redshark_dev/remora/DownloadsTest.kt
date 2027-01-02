@@ -166,4 +166,9 @@ class DownloadsTest {
     fun `words a size`() {
         for ((size, text) in listOf(0L to "0 MB", 1L to "1 MB", 94_300_000L to "94 MB", 999_400_000L to "999 MB", 999_600_000L to "1.0 GB", 1_440_000_000L to "1.4 GB", 9_960_000_000L to "10 GB", 38_200_000_000L to "38 GB")) assertEquals(text, bytes(size))
     }
+
+    @Test
+    fun `names a file so that every storage takes it`() {
+        for ((title, name) in listOf("Was ist das? | Teil 1/2" to "Was ist das Teil 1 2", "AC/DC: \"Live\"\n" to "AC DC Live", ".NET in 100 s" to "NET in 100 s", "Ärger 🎉" to "Ärger 🎉", "???" to "")) assertEquals(name, fileName(title))
+    }
 }

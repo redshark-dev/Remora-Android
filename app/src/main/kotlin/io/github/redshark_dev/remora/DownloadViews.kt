@@ -1,6 +1,8 @@
 package io.github.redshark_dev.remora
 
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -21,6 +24,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.redshark_dev.remora.youtube.SearchResult
+import kotlinx.coroutines.launch
 
 fun Downloads.loading(videos: () -> List<Kept>) = SwipeAction(R.string.download, {
     if (wanted.collectAsState().value.has(videos())) R.drawable.ic_check else R.drawable.ic_download
@@ -78,5 +82,22 @@ fun DownloadIcon(id: String?, on: Boolean) {
     else {
         val hop = remember { Animatable(0f) }
         Added(true, hop, dark)
+    }
+}
+
+/** An arrow out of the app, a ring while the run lasts and a check after it. Without a folder it asks for one first. */
+@Composable
+fun exporting(videos: () -> List<String>): SwipeAction {
+    val exports = LocalExports.current
+    val scope = rememberCoroutineScope()
+    val picker = rememberLauncherForActivityResult(OpenDocumentTree()) {
+        if (it != null) scope.launch {
+            exports.choose(it)
+            exports.start(videos())
+        }
+    }
+    if (exports.running) return SwipeAction(R.string.cancel_export, { R.drawable.ic_close }, { exports.share ?: 1f }, exports::cancel)
+    return SwipeAction(if (exports.done) R.string.exported else R.string.export, { if (exports.done) R.drawable.ic_check else R.drawable.ic_export }) {
+        scope.launch { if (exports.ready()) exports.start(videos()) else picker.launch(null) }
     }
 }

@@ -90,6 +90,7 @@ import java.util.Locale
 import kotlin.reflect.KMutableProperty0
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The search finds an entry by its [label] and its [words]. */
@@ -278,6 +279,14 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         switch(R.string.captions_too, Switch.CaptionsToo),
         Entry(R.string.storage) { colours, _ -> Storage(colours) },
         choice(R.string.for_played, forPlayed),
+        Entry(R.string.export_to) { colours, _ ->
+            val exports = LocalExports.current
+            val scope = rememberCoroutineScope()
+            val picker = rememberLauncherForActivityResult(OpenDocumentTree()) { if (it != null) scope.launch { exports.choose(it) } }
+            Line(stringResource(R.string.export_to), colours, Modifier.clickable(role = Role.Button) { picker.launch(null) }) {
+                Box(Modifier.widthIn(max = 200.dp)) { Value(exports.folder ?: stringResource(R.string.choose), colours) }
+            }
+        },
         later(R.string.delete_all_downloads) { LocalDownloads.current::clearing },
         cuts = listOf(4),
     ),

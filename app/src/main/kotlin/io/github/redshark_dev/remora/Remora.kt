@@ -54,6 +54,7 @@ class Remora : Application(), SingletonImageLoader.Factory {
     val settings by lazy { LiveSettings { storage.settings() } }
     val updates by lazy { Updates(this, settings, ::connect) { playback.message.value = it } }
     val downloads by lazy { Downloads(this, ::connect) }
+    val exports by lazy { Exports(this) }
     val bells by lazy { Bells(this) }
     val reminders by lazy { Reminders(this) }
     /** A page waits for all of its sources, so one that hangs is given up early. */

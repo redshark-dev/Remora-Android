@@ -455,5 +455,16 @@
     <string name="gb_2">2 GB</string>
     <string name="delete_all_downloads">Delete all downloads</string>
     <string name="waits_for_wifi">Waits for Wi-Fi</string>
+    <string name="export">Export</string>
+    <string name="export_to">Export to</string>
+    <string name="exporting">Exporting</string>
+    <string name="exported">Exported</string>
+    <string name="cancel_export">Cancel export</string>
+    <string name="export_failed">Exporting failed</string>
+    <string name="no_space_left">Not enough space to export</string>
+    <plurals name="not_downloaded_yet">
+        <item quantity="one">%d video is not downloaded yet</item>
+        <item quantity="other">%d videos are not downloaded yet</item>
+    </plurals>
     <string name="no_space">Less than 500 MB are free</string>
 </resources>

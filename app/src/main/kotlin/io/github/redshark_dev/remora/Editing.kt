@@ -191,7 +191,7 @@ fun LazyGridItemScope.MovableVideo(
                 else SwipeAction(R.string.remove, { R.drawable.ic_close }) { mark(true) },
             ),
             spoken = if (gone) emptyList() else listOf(-1 to R.string.move_up, 1 to R.string.move_down).mapNotNull { (by, label) ->
-                step(by)?.let { SwipeAction(label, { R.drawable.ic_handle }, it) }
+                step(by)?.let { SwipeAction(label, { R.drawable.ic_handle }, run = it) }
             },
             alone = alone,
             ahead = ahead,
