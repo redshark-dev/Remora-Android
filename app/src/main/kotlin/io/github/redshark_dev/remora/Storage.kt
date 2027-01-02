@@ -351,15 +351,23 @@ interface Library {
     @Query(ARRIVED)
     fun arrived(hide: Boolean): List<Kept>
 
+    @Query(OUTNUMBERED)
+    fun dropOutnumbered(newest: Int)
+
+    @Query(WATCHED_BEFORE)
+    fun dropWatched(before: Long)
+
     @Query(UNWANTED)
     fun dropUnwanted()
 
-    /** Brings the downloads in line with the lists on this device. */
+    /** Brings the downloads in line with the lists on this device, and those of channels with how many are kept and until when. */
     @Transaction
-    fun settle(hide: Boolean, now: Long) {
+    fun settle(hide: Boolean, now: Long, newest: Int, before: Long) {
         endLists()
         endReasons()
         arrived(hide).groupBy(Kept::list).forEach { (list, videos) -> keep(videos, list, now) }
+        dropOutnumbered(newest)
+        dropWatched(before)
         dropUnwanted()
     }
 
@@ -436,12 +444,14 @@ data class LoadedList(
     val quality: Int,
     /** Whether what comes onto it later is downloaded, too. */
     val follows: Boolean = true,
-    /** Null for a list on this device, which knows its own. */
+    /** Null for a list on this device, which knows its own. That of a channel is its name. */
     val title: String? = null,
     val thumbnail: String? = null,
     /** What YouTube told when all of it was last looked through. */
     val count: String? = null,
-)
+) {
+    val channel get() = id.startsWith("UC")
+}
 
 /** Why a video is downloaded: for the [list], or by hand if that is [DOWNLOADS]. Stays when the download is deleted, so the list does not load it again. */
 @Entity(tableName = "kept_for", primaryKeys = ["video", "list"])
@@ -454,6 +464,13 @@ const val REASONS_ENDED = "DELETE FROM kept_for WHERE list != '$DOWNLOADS' AND l
     "OR list NOT IN (SELECT id FROM loaded_list WHERE title IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM kept WHERE kept.video = kept_for.video AND kept.list = kept_for.list)"
 const val ARRIVED = "SELECT kept.* FROM kept JOIN loaded_list ON id = list WHERE follows AND loaded_list.title IS NULL AND NOT gone " +
     "AND NOT EXISTS (SELECT 1 FROM kept_for WHERE kept_for.video = kept.video AND kept_for.list = kept.list) AND (NOT :hide OR video NOT IN ($SHORTS)) ORDER BY since DESC"
+
+/** Loses its reason, unlike one that was [watched][WATCHED_BEFORE]: it is no longer among the newest, so nothing loads it again. */
+const val OUTNUMBERED = "DELETE FROM kept_for WHERE list || video IN (SELECT id FROM " +
+    "(SELECT kept_for.list || kept.video AS id, row_number() OVER (PARTITION BY kept_for.list ORDER BY published DESC, since DESC) AS place " +
+    "FROM kept_for JOIN kept ON kept.video = kept_for.video WHERE kept.list = '$DOWNLOADS' AND NOT gone AND kept_for.list GLOB 'UC*') WHERE place > :newest)"
+const val WATCHED_BEFORE = "UPDATE kept SET gone = 1 WHERE list = '$DOWNLOADS' AND NOT gone AND since < :before AND video IN (SELECT video FROM history WHERE watched AND opened < :before) " +
+    "AND video IN (SELECT video FROM kept_for WHERE list GLOB 'UC*') AND video NOT IN (SELECT video FROM kept_for WHERE list NOT GLOB 'UC*')"
 const val UNWANTED = "UPDATE kept SET gone = 1 WHERE list = '$DOWNLOADS' AND NOT gone AND video NOT IN (SELECT video FROM kept_for)"
 
 /** To every row that knows no more than its ID. */

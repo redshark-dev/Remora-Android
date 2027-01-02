@@ -357,6 +357,7 @@
     <string name="why">Why?</string>
     <string name="no_videos">No videos</string>
     <string name="no_lists">No lists</string>
+    <string name="no_lists_or_channels">No lists or channels</string>
     <string name="no_posts">No posts</string>
     <string name="video_gone">Video unavailable</string>
     <string name="loading_failed">Loading failed</string>
@@ -446,6 +447,16 @@
     <string name="p1440">1440p</string>
     <string name="p2160">2160p</string>
     <string name="about_downloads">Quality, Wi-Fi, storage</string>
+    <string name="of_each_channel">Of each channel</string>
+    <string name="newest_3">3 newest</string>
+    <string name="newest_5">5 newest</string>
+    <string name="newest_10">10 newest</string>
+    <string name="newest_20">20 newest</string>
+    <string name="delete_watched">Delete watched</string>
+    <plurals name="newest_videos">
+        <item quantity="one">%,d newest video</item>
+        <item quantity="other">%,d newest videos</item>
+    </plurals>
     <string name="ask_every_time">Ask every time</string>
     <string name="only_on_wifi">Only on Wi-Fi</string>
     <string name="captions_too">Captions too</string>

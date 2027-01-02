@@ -302,6 +302,41 @@ class StorageTest {
     }
 
     @Test
+    fun `a channel keeps its newest and not what was watched`() {
+        BundledSQLiteDriver().open(":memory:").use { storage ->
+            storage.create(schema(23))
+            storage.execSQL("INSERT INTO loaded_list VALUES ('UC1', 720, 1, 'One', NULL, NULL), ('UC2', 720, 0, 'Two', NULL, NULL), ('PL', 720, 1, 'List', NULL, NULL)")
+            fun load(video: String, published: Int, since: Int, vararg lists: String) {
+                storage.execSQL("INSERT INTO kept (video, list, title, channel, seconds, published, since, position, gone, short) VALUES ('$video', '$DOWNLOADS', '', '', 0, $published, $since, 0, 0, 0)")
+                lists.forEach { storage.execSQL("INSERT INTO kept_for VALUES ('$video', '$it')") }
+            }
+            fun watch(video: String, opened: Int) = storage.execSQL("INSERT INTO history (id, video, title, channel, name, seconds, opened, place, played, watched, short) VALUES ('$video$opened', '$video', '', '', '', 0, $opened, 0, 0, 1, 0)")
+            fun settle(newest: Int, before: Int) = listOf(LISTS_ENDED, REASONS_ENDED, OUTNUMBERED, WATCHED_BEFORE, UNWANTED).forEach { storage.execSQL(it.replace(":newest", "$newest").replace(":before", "$before")) }
+            fun wanted() = storage.rows("SELECT video FROM kept WHERE NOT gone ORDER BY video").map { it["video"] }
+            load("a", 4, 10, "UC1")
+            load("b", 3, 9, "UC1")
+            load("c", 2, 8, "UC1")
+            load("d", 1, 7, "UC1", DOWNLOADS)
+            load("e", 1, 6, "UC1", "PL")
+            load("f", 1, 5, "UC2")
+            settle(5, 0)
+            assertEquals(listOf("a", "b", "c", "d", "e", "f"), wanted())
+            settle(2, 0)
+            assertEquals(listOf("a", "b", "d", "e", "f"), wanted())
+            listOf("a", "d", "e", "f").forEach { watch(it, 20) }
+            settle(2, 20)
+            assertEquals(listOf("a", "b", "d", "e", "f"), wanted())
+            settle(2, 21)
+            assertEquals(listOf("b", "d", "e"), wanted())
+            assertEquals(listOf("a", "b"), storage.rows("SELECT video FROM kept_for WHERE list = 'UC1' ORDER BY video").map { it["video"] })
+            load("g", 0, 30, "UC2")
+            watch("g", 20)
+            settle(2, 25)
+            assertEquals(listOf("b", "d", "e", "g"), wanted())
+        }
+    }
+
+    @Test
     fun `a list only loads what it has not loaded before`() {
         BundledSQLiteDriver().open(":memory:").use { storage ->
             storage.create(schema(23))

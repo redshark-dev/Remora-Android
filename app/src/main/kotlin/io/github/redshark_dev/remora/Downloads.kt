@@ -24,7 +24,10 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Upsert
 import io.github.redshark_dev.remora.youtube.Copy
+import io.github.redshark_dev.remora.youtube.Order
 import io.github.redshark_dev.remora.youtube.Refused
+import io.github.redshark_dev.remora.youtube.SearchResult
+import io.github.redshark_dev.remora.youtube.Sort
 import io.github.redshark_dev.remora.youtube.Unplayable
 import java.io.File
 import java.io.IOException
@@ -100,6 +103,9 @@ operator fun List<Kept>.minus(ids: Set<String>) = filterNot { it.video in ids }
 
 fun List<Kept>?.has(videos: List<Kept>) = (videos - orEmpty().ids).isEmpty()
 
+/** Without those that are yet to come or still live. */
+fun List<SearchResult>.newest(count: Int) = filter { secondsOf(it.length) > 0 }.take(count)
+
 fun bytes(size: Long): String {
     val mega = size / 1_000_000.0
     return if (mega < 999.5) "${mega.toLong().coerceAtLeast(if (size > 0) 1 else 0)} MB" else String.format(Locale.ROOT, if (mega < 9_950) "%.1f GB" else "%.0f GB", mega / 1_000)
@@ -165,9 +171,10 @@ class Downloads(private val app: Remora, connect: (URL) -> URLConnection) {
                 }
             }
             launch {
-                combine(app.storage.invalidationTracker.createFlow("kept", "own_list", "loaded_list"), snapshotFlow { app.shorts.on }) { _, hide -> hide }.conflate().collect {
-                    withContext(storage) { library.settle(it, System.currentTimeMillis()) }
-                }
+                combine(
+                    app.storage.invalidationTracker.createFlow("kept", "own_list", "loaded_list"),
+                    snapshotFlow { Triple(app.shorts.on, app.settings[ofEachChannel], app.settings[deleteWatched]) },
+                ) { _, _ -> }.conflate().collect { settle() }
             }
             launch {
                 combine(whole, snapshotFlow { app.settings[Switch.OnlyOnWifi] }) { lists, onlyOnWifi -> if (lists.any { it.follows && it.title != null }) network(onlyOnWifi) else null }
@@ -190,6 +197,14 @@ class Downloads(private val app: Remora, connect: (URL) -> URLConnection) {
                 start()
             }
         }
+    }
+
+    private suspend fun settle() {
+        val hide = app.shorts.on
+        val newest = app.settings[ofEachChannel].count
+        val watched = app.settings[deleteWatched]
+        val now = System.currentTimeMillis()
+        withContext(storage) { app.lists.library.settle(hide, now, newest, watched.start(now)) }
     }
 
     /** Keeps [waits] up to date. */
@@ -297,7 +312,7 @@ class Downloads(private val app: Remora, connect: (URL) -> URLConnection) {
         }
     }
 
-    /** Looks for new videos of playlists from time to time, null if there are none to look at. */
+    /** Looks for new videos of playlists and channels from time to time, null if there are none to look at. */
     private fun plan(network: NetworkRequest?) {
         val jobs = app.getSystemService(JobScheduler::class.java)
         if (network == null) return jobs.cancel(FIND)
@@ -306,7 +321,7 @@ class Downloads(private val app: Remora, connect: (URL) -> URLConnection) {
         jobs.schedule(JobInfo.Builder(FIND, ComponentName(app, FindService::class.java)).setPeriodic(6.hours.inWholeMilliseconds).setRequiredNetwork(network).setPersisted(true).build())
     }
 
-    /** Loads what came onto the playlists. */
+    /** Loads what came onto the playlists and channels. */
     suspend fun find() {
         look()
         app.settings.wait()
@@ -314,15 +329,27 @@ class Downloads(private val app: Remora, connect: (URL) -> URLConnection) {
         val library = app.lists.library
         val found = whole.first().filter { it.follows && it.title != null }.flatMap {
             try {
-                found(library, it)
+                if (it.channel) newest(library, it) else found(library, it)
             } catch (_: IOException) {
                 emptyList()
             } catch (_: IllegalArgumentException) {
                 emptyList()
             }
         }
-        if (found.isNotEmpty()) lists.first { it.has(found) }
+        settle()
+        val stay = withContext(storage) { found.filter { library.contains(it.video, DOWNLOADS) } }
+        if (stay.isNotEmpty()) lists.first { it.has(stay) }
         if (!turn.isLocked) run()
+    }
+
+    private suspend fun newest(library: Library, channel: LoadedList): List<Kept> {
+        val videos = scope.request { app.youtube.channelVideos(channel.id, Order(Sort.Latest)) }.items.newest(app.settings[ofEachChannel].count)
+        return withContext(storage) {
+            val before = library.keptFor(channel.id).toSet() + app.storage.history().watched()
+            val new = videos.filterNot { it.id in before }.map { it.copy(channelId = channel.id).kept(channel.title) }
+            library.keep(new, channel.id, System.currentTimeMillis())
+            new
+        }
     }
 
     private suspend fun found(library: Library, list: LoadedList): List<Kept> {
