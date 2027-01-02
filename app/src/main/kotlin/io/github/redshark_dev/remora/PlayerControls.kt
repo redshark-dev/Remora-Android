@@ -702,7 +702,7 @@ private fun BoxScope.Progress(
                 .height(if (fullscreen) 48.dp else 36.dp)
                 .then(
                     if (!shown) Modifier else Modifier.spoken(playback, announced, length, ::seek).pointerInput(player) {
-                        // Without the snapping, or a slow finger would never leave the highlight.
+                        // Where the finger is without the snapping, or 8× zoom could never leave the highlight.
                         var pulled = 0f
                         seeks(player, { duration > 0 }, {
                             pulled = (if (magnified) pulled + (it.x - finger) / size.width / MAGNIFIED else it.x / size.width).coerceIn(0f, 1f)
