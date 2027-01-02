@@ -49,7 +49,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -185,17 +188,22 @@ fun WholeTranscript(playback: Playback, track: Track, sheet: Sheet, bottom: Dp, 
                         }.padding(16.dp, if (sheet.beside) 8.dp else 12.dp),
                     ) {
                         BasicText(clock(playback.running(sentence.from)), style = timeStyle, color = { colour })
-                        BasicText(remember(sentence, typed) { marked(sentence.text, typed, onSheet) }, style = style, color = { colour })
+                        BasicText(remember(sentence, typed) { marked(sentence.text, typed) }, style = style, color = { colour })
                     }
                 }
             }
             val up by remember(list) { derivedStateOf { current.intValue <= list.firstVisibleItemIndex } }
-            Return(!following && typed.isEmpty(), stringResource(R.string.to_time), { following = true }, Modifier.align(Alignment.BottomCenter).padding(bottom = edge + underBar() - 16.dp)) {
+            Return(!following && typed.isEmpty(), stringResource(R.string.to_time), { following = true }, Modifier.align(Alignment.BottomCenter).padding(bottom = edge + underBar())) {
                 Icon(R.drawable.ic_ahead, null, dark.background, Modifier.rotate(if (up) -90f else 90f))
                 BasicText(clock(playback.running(sentences[current.intValue.coerceAtLeast(0)].from)), style = returnStyle, maxLines = 1)
             }
         }
     }
+}
+
+private fun marked(text: String, typed: String) = buildAnnotatedString {
+    append(text)
+    if (typed.isNotEmpty()) for (it in Regex(Regex.escape(typed), RegexOption.IGNORE_CASE).findAll(text)) addStyle(SpanStyle(onSheet.text, fontWeight = FontWeight.SemiBold), it.range.first, it.range.last + 1)
 }
 
 private val timeStyle = timeType.copy(fontFeatureSettings = DIGITS)

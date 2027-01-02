@@ -917,8 +917,8 @@ class Playback(private val app: Remora) : Player.Listener {
         reading?.cancel()
         val asked = Transcript(track)
         transcript = asked
-        fun failed(reason: Int) {
-            asked.failed = Feed.Rest.Failed(reason) { read(track) }
+        fun failed() {
+            asked.failed = Feed.Rest.Failed(R.string.captions_failed) { read(track) }
             if (wanted != track.id) return
             wanted = null
             message.value = Message(app.getString(R.string.captions_failed), { if (this.id == id) choose(track) })
@@ -930,11 +930,11 @@ class Playback(private val app: Remora) : Player.Listener {
                 asked.lines = lines
                 watch()
             } catch (_: IOException) {
-                failed(R.string.no_connection)
+                failed()
             } catch (_: Unplayable) {
-                failed(R.string.captions_failed)
+                failed()
             } catch (_: IllegalArgumentException) {
-                failed(R.string.captions_failed)
+                failed()
             }
         }
     }
