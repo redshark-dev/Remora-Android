@@ -19,10 +19,11 @@ data class Stock(
     val posts: List<PostTap> = emptyList(),
     val skipped: List<Skipped> = emptyList(),
     val shared: List<SharedVideo> = emptyList(),
+    val shown: List<ShownVideo> = emptyList(),
     val settings: Map<String, String>? = null,
 )
 
-/** What the import page offers to take. The history brings what was learned, said or shared and the skipped time, the lists what was tapped on posts. What subscribing and saving taught comes with the channels and videos. */
+/** What the import page offers to take. The history brings what was learned, said, shared or shown and the skipped time, the lists what was tapped on posts. What subscribing and saving taught comes with the channels and videos. */
 enum class Part(@param:StringRes val label: Int) {
     Subscriptions(R.string.subscriptions),
     History(R.string.history),
@@ -43,6 +44,7 @@ fun Stock.only(parts: Set<Part>): Stock {
         posts.of(Part.Lists),
         skipped.of(Part.History),
         shared.of(Part.History),
+        shown.of(Part.History),
         settings.takeIf { Part.Settings in parts },
     )
 }
@@ -67,6 +69,7 @@ fun Stock.newTo(old: Stock) = Stock(
     posts.newTo(old.posts, PostTap::post),
     skipped.newTo(old.skipped, Skipped::year),
     shared.newTo(old.shared, SharedVideo::video),
+    shown.newTo(old.shown, ShownVideo::video),
     settings.takeIf { it != old.settings },
 )
 
@@ -109,19 +112,22 @@ interface Stocks {
     @Query("SELECT * FROM shared_video")
     fun shared(): List<SharedVideo>
 
+    @Query("SELECT * FROM shown")
+    fun shown(): List<ShownVideo>
+
     @Query("SELECT * FROM setting")
     fun settings(): List<Setting>
 
-    fun all() = Stock(subscriptions(), history(), preferences(), words(), lists(), kept(), playlists(), posts(), skipped(), shared(), settings().associate { it.name to it.value })
+    fun all() = Stock(subscriptions(), history(), preferences(), words(), lists(), kept(), playlists(), posts(), skipped(), shared(), shown(), settings().associate { it.name to it.value })
 
     /** Takes the place of rows that are only kept to bring them back. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun add(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, words: List<Word>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>, skipped: List<Skipped>, shared: List<SharedVideo>)
+    fun add(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, words: List<Word>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>, skipped: List<Skipped>, shared: List<SharedVideo>, shown: List<ShownVideo>)
 
-    fun add(stock: Stock) = stock.run { add(subscriptions, history, preferences, words, lists, kept, playlists, posts, skipped, shared) }
+    fun add(stock: Stock) = stock.run { add(subscriptions, history, preferences, words, lists, kept, playlists, posts, skipped, shared, shown) }
 
     @Delete
-    fun remove(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, words: List<Word>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>, skipped: List<Skipped>, shared: List<SharedVideo>)
+    fun remove(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, words: List<Word>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>, skipped: List<Skipped>, shared: List<SharedVideo>, shown: List<ShownVideo>)
 
-    fun remove(stock: Stock) = stock.run { remove(subscriptions, history, preferences, words, lists, kept, playlists, posts, skipped, shared) }
+    fun remove(stock: Stock) = stock.run { remove(subscriptions, history, preferences, words, lists, kept, playlists, posts, skipped, shared, shown) }
 }

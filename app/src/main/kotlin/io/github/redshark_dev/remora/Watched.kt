@@ -22,6 +22,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.redshark_dev.remora.youtube.Batch
 import io.github.redshark_dev.remora.youtube.SearchResult
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.emptyFlow
@@ -123,6 +125,27 @@ fun mark(videos: List<Kept>, history: History, preferences: Preferences, paused:
         if (marked != null && marked.played > 0 && marked.channel.isNotEmpty()) preferences.learn(marked.channel, marked.name, -fade(now - marked.opened), 0.0, now)
         history.unwatch(video.video)
     }
+}
+
+const val ALONE = 0.5
+const val CAME_BACK = 0.5
+
+private val Opening.weight get() = if (alone) ALONE else 1.0
+private val Opening.good get() = weight * share(played, seconds)
+private val Opening.halfSeen get() = !alone && share(played, seconds) >= 0.5
+
+/** An evening goes on after midnight. */
+private fun day(time: Long, zone: ZoneId) = Instant.ofEpochMilli(time).atZone(zone).minusHours(4).toLocalDate()
+
+/** What an opening taught [before] turns into what it teaches [after] more of it ran. */
+fun learn(before: Opening?, after: Opening, history: History, preferences: Preferences, now: Long, zone: ZoneId = ZoneId.systemDefault()) {
+    if (after.seconds == 0L) return
+    val good = after.good - (before?.good ?: 0.0)
+    val weight = after.weight - (before?.weight ?: 0.0)
+    if (good == 0.0 && weight == 0.0) return
+    val last = if (after.halfSeen && before?.halfSeen != true) history.halfSeen(after.channel, after.id) else null
+    val cameBack = last != null && day(last, zone) < day(after.opened, zone)
+    preferences.learn(after.channel, after.name, good + if (cameBack) CAME_BACK else 0.0, weight - good, now)
 }
 
 /** A line at the lower edge of a picture, cut by its round corners. */

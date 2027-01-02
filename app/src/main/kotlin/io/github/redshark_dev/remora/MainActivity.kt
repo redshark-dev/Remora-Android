@@ -164,7 +164,10 @@ class MainActivity : ComponentActivity() {
         Steps.add(Step.AppShown)
         if (!playback.visible) app.home.open()
         playback.visible = true
+        playback.touched()
     }
+
+    override fun onUserInteraction() = playback.touched()
 
     override fun onPause() {
         super.onPause()

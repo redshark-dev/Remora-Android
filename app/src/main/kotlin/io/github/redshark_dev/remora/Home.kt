@@ -71,6 +71,9 @@ class Home(
     private var ready: Job? = null
     private var renewing: Job? = null
 
+    /** What was shown since somebody came to the app. */
+    private val noticed = mutableSetOf<String>()
+
     /** Before that the app draws nothing. */
     var known by mutableStateOf(false)
         private set
@@ -115,6 +118,7 @@ class Home(
 
     /** Somebody comes to the app. */
     fun open() {
+        noticed.clear()
         scope.launch {
             ready?.join()
             val age = System.currentTimeMillis() - (fresh?.firstOrNull()?.since ?: since)
@@ -163,6 +167,18 @@ class Home(
 
     fun shared(video: Kept) {
         scope.launch(storage) { preferences().share(video.video, video.channelId ?: return@launch, video.channel, System.currentTimeMillis()) }
+    }
+
+    fun noticed(videos: Set<String>) {
+        val new = videos - noticed
+        if (new.isEmpty()) return
+        noticed += new
+        val shown = feed.items.filter { it.id in new }
+        scope.launch(storage) { preferences().show(shown, System.currentTimeMillis()) }
+    }
+
+    fun lingered(video: String) {
+        scope.launch(storage) { preferences().linger(video, System.currentTimeMillis()) }
     }
 
     fun like(words: List<String>) {

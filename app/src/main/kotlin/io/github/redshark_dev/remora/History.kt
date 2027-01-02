@@ -1,5 +1,6 @@
 package io.github.redshark_dev.remora
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
@@ -36,6 +37,8 @@ data class Opening(
     /** When the start page reminded of it. */
     val reminded: Long? = null,
     val short: Boolean = false,
+    /** It started by itself, and nobody has touched the phone since. */
+    @ColumnInfo(defaultValue = "0") val alone: Boolean = false,
 ) {
     val share get() = share(place, seconds, watched)
 }
@@ -61,12 +64,13 @@ data class Seen(
     val watched: Boolean = false,
     val reminded: Long? = null,
     val thumb: Shelf? = null,
+    val alone: Boolean = false,
 )
 
 @Dao
 interface History {
     @Query(
-        "SELECT video, title, max(channel) AS channel, name, seconds, thumbnail, max(published) AS published, max(opened) AS opened, sum(played) AS played, max(watched) AS watched, max(reminded) AS reminded, " +
+        "SELECT video, title, max(channel) AS channel, name, seconds, thumbnail, max(published) AS published, max(opened) AS opened, sum(played) AS played, max(watched) AS watched, max(reminded) AS reminded, min(alone) AS alone, " +
             "(SELECT list FROM kept WHERE kept.video = history.video AND list IN ('Liked', 'Disliked') AND NOT gone) AS thumb FROM history GROUP BY video",
     )
     fun seen(): List<Seen>
@@ -88,6 +92,10 @@ interface History {
 
     @Query("SELECT DISTINCT video FROM history")
     fun opened(): List<String>
+
+    /** When a video of a [channel] was last opened of which somebody saw half, without the opening [id]. */
+    @Query("SELECT max(opened) FROM history WHERE channel = :channel AND id != :id AND NOT alone AND seconds > 0 AND played >= seconds * 500")
+    fun halfSeen(channel: String, id: String): Long?
 
     /** The ID of the channel of a [video], as far as this device knows it. */
     @Query("SELECT coalesce((SELECT max(channel) FROM history WHERE video = :video), (SELECT channel FROM new_video WHERE video = :video))")
@@ -123,8 +131,8 @@ interface History {
     fun add(opening: Opening)
 
     /** Does nothing if the row was removed meanwhile. [more] is what ran since the last time. */
-    @Query("UPDATE history SET place = :place, played = played + :more, watched = watched OR :watched, published = coalesce(published, :published) WHERE id = :id")
-    fun reach(id: String, place: Long, more: Long, watched: Boolean, published: Long?)
+    @Query("UPDATE history SET place = :place, played = played + :more, watched = watched OR :watched, alone = alone AND :alone, published = coalesce(published, :published) WHERE id = :id")
+    fun reach(id: String, place: Long, more: Long, watched: Boolean, alone: Boolean, published: Long?)
 }
 
 /** For LIKE, where % and _ stand for others. */
