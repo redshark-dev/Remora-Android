@@ -56,6 +56,39 @@ class PlayerTest {
     }
 
     @Test
+    fun `a turn while the picture moves counts once it stands`() {
+        val cases = listOf(
+            listOf(0) to 0,
+            listOf(90) to -1,
+            listOf(0, 270) to null,
+            listOf(0, 45) to 0,
+        )
+        for ((meanwhile, then) in cases) {
+            val posture = Posture()
+            posture.sense(270)
+            assertEquals(1, posture.turned(moving = false))
+            for (degrees in meanwhile) {
+                posture.sense(degrees)
+                assertEquals(null, posture.turned(moving = true))
+            }
+            assertEquals(then, posture.turned(moving = false), "$meanwhile")
+            assertEquals(null, posture.turned(moving = false), "$meanwhile again")
+        }
+    }
+
+    @Test
+    fun `a phone held still near a limit does not turn back and forth`() {
+        val posture = Posture()
+        fun turns(vararg degrees: Int) = degrees.toList().mapNotNull {
+            posture.sense(it)
+            posture.turned(moving = false)
+        }
+        assertEquals(emptyList(), turns(28, 33, 29, 31, 30, 32))
+        assertEquals(listOf(-1), turns(58, 61, 59, 60, 57, 62))
+        assertEquals(listOf(0), turns(32, 29, 31, 30, 33, 28))
+    }
+
+    @Test
     fun `a pull flips past the middle or with a flick, unless it is thrown back`() {
         val cases = listOf(
             Triple(0.4f, 0f, false),
