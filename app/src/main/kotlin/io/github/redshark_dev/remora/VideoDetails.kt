@@ -234,14 +234,14 @@ fun Modifier.saves(playback: Playback): Modifier {
 @Composable
 fun Thumbs(chosen: Set<Shelf>?, likes: String?, dislikes: String?, colours: Colours, fill: () -> Color, awaitsLikes: Boolean = false, awaitsDislikes: Boolean = false, tap: (Shelf) -> Unit) =
     Row(Modifier.pill(fill), verticalAlignment = Alignment.CenterVertically) {
-        Thumb(Shelf.Liked, chosen, tap, likes, awaitsLikes, colours, PaddingValues(start = 12.dp, end = 8.dp))
+        Thumb(Shelf.Liked, chosen, tap, likes, colours, PaddingValues(start = 12.dp, end = 8.dp), awaitsLikes)
         Divider { colours.chosen }
-        Thumb(Shelf.Disliked, chosen, tap, dislikes, awaitsDislikes, colours, PaddingValues(start = 8.dp, end = 12.dp))
+        Thumb(Shelf.Disliked, chosen, tap, dislikes, colours, PaddingValues(start = 8.dp, end = 12.dp), awaitsDislikes)
     }
 
-/** The chosen thumb hops and fills, the other one steps back. Taken back, it sinks and drains. Without [edges] the number stands below it. */
+/** The chosen thumb hops and fills, the other one steps back. Taken back, it sinks and drains. Without [edges] the number stands below it and keeps its place while there is none. */
 @Composable
-fun Thumb(shelf: Shelf, chosen: Set<Shelf>?, tap: (Shelf) -> Unit, count: String?, waiting: Boolean, colours: Colours, edges: PaddingValues? = null) {
+fun Thumb(shelf: Shelf, chosen: Set<Shelf>?, tap: (Shelf) -> Unit, count: String?, colours: Colours, edges: PaddingValues? = null, waiting: Boolean = false) {
     val on = shelf in chosen.orEmpty()
     val down = shelf == Shelf.Disliked
     val behind = (if (down) Shelf.Liked else Shelf.Disliked) in chosen.orEmpty()
@@ -283,7 +283,8 @@ fun Thumb(shelf: Shelf, chosen: Set<Shelf>?, tap: (Shelf) -> Unit, count: String
     }
     if (edges == null) Column(button.size(48.dp, 56.dp), Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         icon()
-        if (count != null || waiting) Part(count != null) { BasicText(count.orEmpty(), style = labelType.copy(colours.text, fontWeight = FontWeight.SemiBold), maxLines = 1) }
+        val style = labelType.copy(colours.text, fontWeight = FontWeight.SemiBold)
+        Part(count != null, true, { BasicText("", style = style) }) { BasicText(count.orEmpty(), style = style, maxLines = 1) }
     } else Row(button.animateContentSize().height(48.dp).padding(edges), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         icon()
         val held = remember { waiting }

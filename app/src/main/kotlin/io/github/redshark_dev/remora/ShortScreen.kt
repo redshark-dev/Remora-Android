@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -299,12 +300,12 @@ private fun ColumnScope.Parts(playback: Playback) = AnimatedContent(
 @Composable
 private fun Icons(playback: Playback, comment: () -> Unit, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(8.dp)) {
     key(playback.id) {
-        Thumb(Shelf.Liked, playback.shelves, playback::tap, playback.about?.likes, playback.asking != null, dark)
-        Thumb(Shelf.Disliked, playback.shelves, playback::tap, playback.dislikes?.ifEmpty { null }, playback.dislikes == null, dark)
+        Thumb(Shelf.Liked, playback.shelves, playback::tap, playback.about?.likes, dark)
+        Thumb(Shelf.Disliked, playback.shelves, playback::tap, playback.dislikes?.ifEmpty { null }, dark)
         val comments = playback.comments
-        if (comments != null || playback.asking != null && LocalSettings.current[Switch.ShowComments]) {
+        if (LocalSettings.current[Switch.ShowComments]) {
             Column(
-                Modifier.clickable(comments != null, role = Role.Button, onClick = comment).size(48.dp, 56.dp),
+                Modifier.alpha(if (comments != null || playback.asking != null) 1f else 0.4f).clickable(comments != null, role = Role.Button, onClick = comment).size(48.dp, 56.dp),
                 Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 Alignment.CenterHorizontally,
             ) {
