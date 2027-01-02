@@ -307,7 +307,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         val glows = glowing && !hidden && !fullscreen.moving && !inPictureInPicture
         val lit = animateFloatAsState(if (glows) 1f else 0f, if (playback.mini || inPictureInPicture) snap() else tween(300))
         val shine: DrawScope.(Rect, Float) -> Unit = { room, corner ->
-            if (lit.value > 0) with(fullscreen.glow) { shine(picture(), lit.value * leaving(), room, corner) }
+            val alpha = lit.value * leaving()
+            if (alpha > 0) with(fullscreen.glow) { shine(picture(), alpha, room, corner) }
         }
         SideEffect { fullscreen.glows = { glows && leaving() > 0 && picture().run { width < window.width - 1 || height < window.height - 1 } } }
         // It sinks behind the bar, which lies below it.
