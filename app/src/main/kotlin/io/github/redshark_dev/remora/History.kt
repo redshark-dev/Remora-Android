@@ -141,6 +141,7 @@ enum class Switch(val initially: Boolean) {
     PauseHistory(false),
     HideWatched(true),
     SmallWindow(true),
+    Glow(false),
     OnlyOnce(false),
     HideShorts(false),
     ShowDislikes(true),
@@ -153,9 +154,13 @@ enum class Switch(val initially: Boolean) {
     AskEveryTime(false),
     OnlyOnWifi(true),
     CaptionsToo(true),
+    CaptionsOn(false),
     TellVideos(true),
     TellShorts(false),
     AllChannels(false),
+    LockInFullscreen(false),
+    DubbedAudio(false),
+    ZoomWithTwoFingers(false),
     ;
 
     fun of(stored: String?) = stored?.toBoolean() ?: initially

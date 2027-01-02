@@ -1,54 +1,59 @@
 {
-  "version": "0.2.0",
+  "version": "0.4.0",
   "changes": [
     {
-      "icon": "download",
-      "name": "Downloads",
-      "about": "Save videos over Wi-Fi in 720p and watch them without a connection."
+      "icon": "captions",
+      "name": "Captions",
+      "about": "Choose their size, look and language, and whether they are always on."
     },
     {
-      "icon": "skip",
-      "name": "SponsorBlock",
-      "about": "Skips sponsors, intros and more. Turn it on in the settings."
+      "icon": "transcript",
+      "name": "Transcript",
+      "about": "Read a video as text, and tap a sentence to go there."
     },
     {
-      "icon": "comments",
-      "name": "Comments",
-      "about": "Read comments and replies while the video goes on."
-    },
-    {
-      "icon": "speed",
-      "name": "Speed, quality and captions",
-      "about": "All in 1 sheet for the video."
-    },
-    {
-      "icon": "sleep",
-      "name": "Sleep timer",
-      "about": "Fades the sound out and pauses, after a time or at the end of the video."
-    },
-    {
-      "icon": "library",
-      "name": "Backup",
-      "about": "Save everything to a file, by itself if you like, and restore it."
-    },
-    {
-      "icon": "channel",
-      "name": "Import",
-      "about": "Bring your data from Google Takeout or NewPipe. This is new, tell us if something is missing."
-    },
-    {
-      "icon": "search",
-      "name": "Search",
-      "about": "Remembers what you looked for."
+      "icon": "audio",
+      "name": "Audio languages",
+      "about": "Videos play in their original language. Pick another one in the player."
     },
     {
       "icon": "fullscreen",
-      "name": "Full screen",
-      "about": "Tap the title to read the description beside the video."
+      "name": "Zoom",
+      "about": "Pull with 2 fingers in fullscreen to fill the screen or look closer."
+    },
+    {
+      "icon": "brightness",
+      "name": "Brightness and volume",
+      "about": "Swipe up or down at the sides in fullscreen."
+    },
+    {
+      "icon": "lock",
+      "name": "Lock",
+      "about": "Keeps touches from doing anything in fullscreen, once you turn it on in the settings."
+    },
+    {
+      "icon": "skip",
+      "name": "Chapters and highlights",
+      "about": "Videos without chapters get those of YouTube. SponsorBlock adds those of viewers and the best part."
+    },
+    {
+      "icon": "video",
+      "name": "Glow",
+      "about": "The colours of the video shine softly around it, once you turn it on in the settings."
+    },
+    {
+      "icon": "search",
+      "name": "Hashtags",
+      "about": "Tap one in a description to search for it."
+    },
+    {
+      "icon": "download",
+      "name": "Downloads",
+      "about": "SponsorBlock works without a network too."
     }
   ],
   "fixed": [
-    "The app crashed at start on some phones with Android 13.",
-    "Some videos stopped with \"Playback failed\"."
+    "The reason why a video does not play stays on the screen.",
+    "Turning the phone back quickly was sometimes ignored."
   ]
 }

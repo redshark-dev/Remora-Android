@@ -119,7 +119,11 @@ class MainActivity : ComponentActivity() {
             }
             val phone = LocalHapticFeedback.current
             val haptics = remember(phone) { Haptics(phone, app.settings) }
-            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalShared provides shared, LocalTitles provides app.titles, LocalHome provides app.home, LocalPlayback provides playback, LocalWatched provides app.watched, LocalSearches provides app.searches, LocalUpdates provides app.updates, LocalCrashes provides app.crashes, LocalBackup provides app.backup, LocalDownloads provides app.downloads, LocalBells provides app.bells, LocalReminders provides app.reminders, LocalSunk provides sunk::floatValue) {
+            val searchFor = remember { { text: String ->
+                links.makeRoom()
+                search.asked = text
+            } }
+            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalShared provides shared, LocalTitles provides app.titles, LocalHome provides app.home, LocalPlayback provides playback, LocalWatched provides app.watched, LocalSearches provides app.searches, LocalUpdates provides app.updates, LocalCrashes provides app.crashes, LocalBackup provides app.backup, LocalDownloads provides app.downloads, LocalBells provides app.bells, LocalReminders provides app.reminders, LocalSearchFor provides searchFor, LocalSunk provides sunk::floatValue) {
                 Box(Modifier.showWhile { !playing || !short && !mini.large && !inPictureInPicture }) {
                     CompositionLocalProvider(LocalJoined provides (playing || crashed || update != null), LocalSeen provides { playback.id == null || !short && !mini.large }) {
                         LinkPages(links, playback::open) { SearchScreen(search, { news }, { history }, playback::open) }
@@ -144,6 +148,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (!inPictureInPicture) app.downloads.asked?.let { Box(Modifier.fillMaxSize()) { DownloadSheet(it, app.downloads, playback, large) } }
                 if (!inPictureInPicture) Messages(if (large) dark else systemColours())
+                if (!inPictureInPicture && mini.lock.on) Locked(mini.lock)
             }
         }
     }

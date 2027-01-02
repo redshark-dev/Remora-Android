@@ -35,7 +35,9 @@ class CommentsResponseTest {
                 listOf("1:05", null, 65, null),
                 listOf(", ", null, null, null),
                 listOf("\u00A0@two\u00A0", null, null, "UC2"),
-                listOf(" #tag\n2:00", null, null, null),
+                listOf(" ", null, null, null),
+                listOf("#tag", null, null, null),
+                listOf("\n2:00", null, null, null),
             ),
             page.items.first().text.map { listOf(it.text, it.video, it.second, it.channel) },
         )

@@ -10,6 +10,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 
 /** What YouTube shows around a video but leaves out of the answer that plays it. */
 @Serializable
@@ -21,6 +22,8 @@ data class About(
     val age: String?,
     val description: List<Passage>,
     val chapters: List<Chapter>,
+    /** What YouTube made up itself, if the description names none. */
+    val generated: List<Chapter> = emptyList(),
     @Transient val related: Batch<SearchResult> = Batch(emptyList(), null),
     /** The id of what YouTube would play next. It is one of [related]. */
     val suggested: String? = null,
@@ -29,14 +32,16 @@ data class About(
     @Transient val replay: String? = null,
     /** The token of the chat of a stream that runs or has yet to start. */
     @Transient val liveChat: String? = null,
+    @Transient val title: String = "",
+    @Transient val channel: String = "",
 )
 
 @Serializable
 class Chapter(val second: Int, val title: String)
 
-/** A piece of a description, a comment or a chat message. It leads to a web page, a channel, another video, a second of this one, or nowhere. A [logo] stands for the site it leads to, or in place of a text that leads nowhere. */
+/** A piece of a description, a comment or a chat message. It leads to a web page, a channel, another video, a second of this one, a [search], or nowhere. A [logo] stands for the site it leads to, or in place of a text that leads nowhere. */
 @Serializable
-class Passage(val text: String, val url: String? = null, val video: String? = null, val second: Int? = null, val channel: String? = null, val logo: String? = null)
+class Passage(val text: String, val url: String? = null, val video: String? = null, val second: Int? = null, val channel: String? = null, val logo: String? = null, val search: String? = null)
 
 private const val ABOUT = "contents.twoColumnWatchNextResults.results.results.contents"
 
@@ -54,19 +59,22 @@ internal const val MORE_RELATED_FIELDS = "onResponseReceivedEndpoints.appendCont
 
 /** Without it the answer is far larger. */
 internal const val ABOUT_FIELDS =
-    "$ABOUT.videoPrimaryInfoRenderer(viewCount.videoViewCountRenderer(shortViewCount.simpleText,extraShortViewCount.simpleText,viewCount.runs.text),relativeDateText.simpleText,dateText.simpleText" +
+    "$ABOUT.videoPrimaryInfoRenderer(title.runs.text,viewCount.videoViewCountRenderer(shortViewCount.simpleText,extraShortViewCount.simpleText,viewCount.runs.text),relativeDateText.simpleText,dateText.simpleText" +
         ",videoActions.menuRenderer.topLevelButtons.segmentedLikeDislikeButtonViewModel.likeButtonViewModel.likeButtonViewModel" +
         ".toggleButtonViewModel.toggleButtonViewModel.defaultButtonViewModel.buttonViewModel.title)" +
-        ",$ABOUT.videoSecondaryInfoRenderer(owner.videoOwnerRenderer(thumbnail.thumbnails,subscriberCountText.simpleText)" +
+        ",$ABOUT.videoSecondaryInfoRenderer(owner.videoOwnerRenderer(title.runs.text,thumbnail.thumbnails,subscriberCountText.simpleText)" +
         ",attributedDescription(content,commandRuns(startIndex,length" +
         ",onTap.innertubeCommand(urlEndpoint.url,watchEndpoint.videoId,browseEndpoint.browseId))" +
         ",attachmentRuns(startIndex,element.type.imageType.image.sources.url)))" +
         ",contents.twoColumnWatchNextResults.autoplay.autoplay.sets.autoplayVideo.watchEndpoint.videoId" +
+        ",playerOverlays.playerOverlayRenderer.decoratedPlayerBarRenderer.decoratedPlayerBarRenderer.playerBar.multiMarkersPlayerBarRenderer" +
+        ".markersMap(key,value.chapters.chapterRenderer(title.simpleText,timeRangeStartMillis))" +
         ",$RELATED($RELATED_VIDEO,$NEXT),$COMMENTS,$CHAT"
 
 internal fun aboutIn(response: String): About {
     val contents = json.parseToJsonElement(response)
     fun text(name: String, key: String = "simpleText") = contents.find(name)?.get(key)?.jsonPrimitive?.content
+    fun titleOf(name: String) = contents.find(name)?.get("title")?.let { json.decodeFromJsonElement<Text>(it).toString() }.orEmpty()
     val avatar = contents.find("videoOwnerRenderer")?.get("thumbnail")?.let { json.decodeFromJsonElement<Thumbnails>(it).largest }
     val description = contents.find("attributedDescription")?.let { passagesIn(json.decodeFromJsonElement(it)) }.orEmpty()
     return About(
@@ -79,11 +87,14 @@ internal fun aboutIn(response: String): About {
         (text("relativeDateText") ?: text("dateText"))?.let(::ageOf),
         description,
         chaptersIn(description.joinToString("") { it.text }),
+        generatedIn(contents),
         relatedIn(contents),
         contents.find("autoplayVideo")?.find("watchEndpoint")?.text("videoId"),
         commentsOf(contents),
         chatOf(contents, replay = true),
         chatOf(contents, replay = false),
+        titleOf("videoPrimaryInfoRenderer"),
+        titleOf("videoOwnerRenderer"),
     )
 }
 
@@ -135,11 +146,12 @@ internal fun passagesIn(description: Description, unlinked: (String) -> List<Pas
         val channel = target.browseEndpoint?.browseId?.takeIf { it.startsWith("UC") }
         val second = target.watchEndpoint?.startTimeSeconds?.takeIf { time.matches(shown) }
         val video = target.watchEndpoint?.videoId?.takeUnless { time.matches(shown) }
-        if (url == null && video == null && channel == null && second == null) continue
+        val search = shown.takeIf { target.browseEndpoint?.browseId == "FEhashtag" }
+        if (url == null && video == null && channel == null && second == null && search == null) continue
         val logo = description.attachmentRuns.firstOrNull { it.startIndex in range }?.element?.find("image")?.let { json.decodeFromJsonElement<Logo>(it) }?.sources?.firstOrNull()?.url
         if (range.first > end) addAll(unlinked(text.substring(end, range.first)))
         // YouTube leaves room for the logo and puts "/" or "•" behind it.
-        add(Passage(if (logo == null) shown else shown.trim { it.isWhitespace() || it in "/•" }, url, video, second, channel, logo))
+        add(Passage(if (logo == null) shown else shown.trim { it.isWhitespace() || it in "/•" }, url, video, second, channel, logo, search))
         end = range.last + 1
     }
     if (end < text.length) addAll(unlinked(text.substring(end)))
@@ -164,7 +176,7 @@ private fun atEdge(text: String, time: IntRange) =
 
 private fun secondsIn(time: String) = time.split(':').fold(0) { sum, part -> sum * 60 + part.toInt() }
 
-/** This client is not told the chapters. YouTube reads them from the description too: at least 3 in order, the first at 0:00. */
+/** YouTube reads them from the description too: at least 3 in order, the first at 0:00. */
 private fun chaptersIn(description: String): List<Chapter> {
     val marks = description.lines().mapNotNull { line ->
         val match = time.find(line)?.takeIf { atEdge(line, it.range) } ?: return@mapNotNull null
@@ -176,6 +188,10 @@ private fun chaptersIn(description: String): List<Chapter> {
     val end = (1..marks.lastIndex).firstOrNull { marks[it].second <= marks[it - 1].second } ?: marks.size
     return marks.take(end).takeIf { it.size >= 3 }.orEmpty()
 }
+
+private fun generatedIn(answer: JsonElement) = answer.find("multiMarkersPlayerBarRenderer")?.get("markersMap")?.jsonArray.orEmpty()
+    .find { it.text("key") == "AUTO_CHAPTERS" }?.all("chapterRenderer").orEmpty()
+    .map { Chapter((it.getValue("timeRangeStartMillis").jsonPrimitive.long / 1000).toInt(), it.getValue("title").text("simpleText").orEmpty()) }.toList()
 
 private fun withTimes(text: String) = buildList {
     var end = 0

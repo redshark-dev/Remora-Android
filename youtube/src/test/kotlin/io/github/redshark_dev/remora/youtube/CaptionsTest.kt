@@ -32,7 +32,7 @@ class CaptionsTest {
             {"tStartMs":4280,"dDurationMs":4080,"wWinId":1,"segs":[{"utf8":"This"},{"utf8":" is","tOffsetMs":480},{"utf8":" a","tOffsetMs":680},{"utf8":" three.","tOffsetMs":720}]},
             {"tStartMs":6830,"dDurationMs":1530,"wWinId":1,"aAppend":1,"segs":[{"utf8":"\n"}]},
             {"tStartMs":6840,"dDurationMs":4400,"wWinId":1,"segs":[{"utf8":"and"},{"utf8":" rendered","tOffsetMs":200}]}]}"""
-        assertEquals(listOf(Line(4280, 8360, "This is a three."), Line(6840, 11240, "and rendered")), linesIn(answer))
+        assertEquals(listOf(Line(4280, 8360, "This is a three.", words(0 to 4280, 4 to 4760, 7 to 4960, 9 to 5000)), Line(6840, 11240, "and rendered", words(0 to 6840, 3 to 7040))), linesIn(answer))
     }
 
     @Test
@@ -63,6 +63,8 @@ class CaptionsTest {
         assertFailsWith<Refused> { youtube(served = "none").lines("aqz-KE-bpKQ", old) }
         assertEquals(4, asked.size)
     }
+
+    private fun words(vararg words: Pair<Int, Long>) = words.map { (at, from) -> Line.Word(at, from) }
 
     private fun tracksIn(answer: String) = json.decodeFromString<Captions>(answer).playerCaptionsTracklistRenderer!!
 

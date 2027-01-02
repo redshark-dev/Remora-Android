@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,26 +50,41 @@ private val leftStyle = metaType.copy(dark.secondary, fontFeatureSettings = DIGI
 
 private const val IN_ROW = 3
 
-private enum class Card { Speed, Quality, Captions, Sleep }
+private enum class Card { Speed, Quality, Audio, Captions, Sleep }
 
 /** What is set here holds for this video only, except for the sleep timer. */
 @Composable
 fun VideoSheet(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifier) {
     val captioned = playback.video?.captions.orEmpty().isNotEmpty()
+    val dubbed = playback.video?.sounds.orEmpty().size > 1
     var chosen by remember { mutableStateOf(Card.Speed) }
-    val cards = listOfNotNull(Card.Speed, Card.Quality.takeIf { playback.qualities.isNotEmpty() }, Card.Captions.takeIf { captioned }, Card.Sleep)
+    val cards = listOfNotNull(Card.Speed, Card.Quality.takeIf { playback.qualities.isNotEmpty() }, Card.Audio.takeIf { dubbed }, Card.Captions.takeIf { captioned }, Card.Sleep)
     val card = chosen.takeIf { it in cards } ?: Card.Speed
     var all by remember(playback.id) { mutableStateOf(false) }
-    if (all && captioned) return Languages(playback, sheet, bottom, modifier) { all = false }
-    SheetFrame(sheet, stringResource(R.string.video_settings), bottom, modifier) { end ->
+    if (all && card == Card.Audio) return AllSounds(playback, sheet, bottom, modifier) { all = false }
+    if (all && card == Card.Captions) return AllCaptions(playback, sheet, bottom, modifier) { all = false }
+    val track = playback.toRead
+    var whole by remember(playback.id) { mutableStateOf(false) }
+    if (whole && track != null) return WholeTranscript(playback, track, sheet, bottom, modifier) { whole = false }
+    val below = track.takeIf { !sheet.beside }
+    SheetFrame(sheet, stringResource(R.string.video_settings), if (below != null) modifier.fillMaxHeight() else modifier, onSheet, {
+        if (below != null) Bar(onCard, R.drawable.ic_down, R.string.close, sheet::close, Modifier.padding(end = 12.dp, bottom = bottom + 12.dp), pill = null)
+        else Bar(onSheet, if (sheet.beside) R.drawable.ic_ahead else R.drawable.ic_down, R.string.close, sheet::close, Modifier.padding(bottom = bottom), pill = if (track != null) ({ ToTranscript { whole = true } }) else null)
+    }) {
+        // With little room the controls scroll, and a strip of the transcript stays.
+        val rest = if (below != null) bottom + 80.dp else 0.dp
         Column(
-            (if (sheet.beside) Modifier.fillMaxHeight() else Modifier).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = end),
+            (if (sheet.beside) Modifier.fillMaxHeight() else Modifier).fillMaxWidth().layout { measurable, constraints ->
+                val placed = measurable.measure(constraints.copy(maxHeight = (constraints.maxHeight - rest.roundToPx()).coerceAtLeast(constraints.minHeight)))
+                layout(placed.width, placed.height) { placed.place(0, 0) }
+            }.verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = if (below != null) 16.dp else bottom + underBar()),
             Arrangement.Center,
             Alignment.CenterHorizontally,
         ) {
             when (card) {
                 Card.Speed -> SpeedChoice(playback)
                 Card.Quality -> QualityChoice(playback)
+                Card.Audio -> SoundChoice(playback) { all = true }
                 Card.Captions -> CaptionChoice(playback) { all = true }
                 Card.Sleep -> SleepChoice(playback)
             }
@@ -80,6 +96,7 @@ fun VideoSheet(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifier)
                         when (it) {
                             Card.Speed -> Card(R.drawable.ic_speed, R.string.speed, speedName(playback.speed), it == card, low, choose)
                             Card.Quality -> Card(R.drawable.ic_quality, R.string.quality, qualityName(playback.quality), it == card, low, choose)
+                            Card.Audio -> Card(R.drawable.ic_audio, R.string.audio, playback.sound?.name.orEmpty(), it == card, low, choose)
                             Card.Captions -> Card(R.drawable.ic_captions, R.string.captions, playback.track?.name ?: stringResource(R.string.off), it == card, low, choose)
                             Card.Sleep -> Card(R.drawable.ic_sleep, R.string.sleep_timer, sleepName(playback.sleep, R.string.end), it == card, low, choose)
                         }
@@ -88,6 +105,7 @@ fun VideoSheet(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifier)
                 }
             }
         }
+        if (below != null) SmallTranscript(playback, below, Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, bottom = bottom + 8.dp)) { whole = true }
     }
 }
 

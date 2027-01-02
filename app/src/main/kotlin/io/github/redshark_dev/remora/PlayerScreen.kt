@@ -12,7 +12,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -61,6 +63,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.toRect
@@ -69,6 +72,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
@@ -78,10 +82,12 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -116,8 +122,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     val player = playback.player
     val playing = playback.playing
     val stage = shown(playback)
-    val size = stage.size
-    val ratio = stage.ratio ?: (16f / 9)
+    val size = playback.scene.size
+    val ratio = playback.scene.ratio ?: (16f / 9)
     // Unknown until the next video has loaded, so the picture keeps its shape until then.
     val slot = remember { Animatable(ratio.coerceAtLeast(1f)) }
     val empty = playback.standing || playback.stopped
@@ -136,6 +142,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     }
     val thumbnail = remember(playback.id) { playback.queue.current?.thumbnail?.takeIf { playback.standing || playback.mini } }
     val hidden = !playback.framed || playback.soundOnly
+    val glowing = LocalSettings.current[Switch.Glow]
     val still = playback.notStarted?.video?.thumbnail ?: if (playback.soundOnly) player.mediaMetadata.artworkUri else thumbnail
     val poster = if (still != null && hidden) rememberAsyncImagePainter(still) else null
     val following = playback.following
@@ -143,7 +150,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     LaunchedEffect(following) { following?.run { runDown(time.last - time.first, time.first) { left = it } } }
     val ended = stage.state == Player.STATE_ENDED
     val running = stage.wanted && !ended
-    val controls = remember { Controls(shown = !stage.wanted) }
+    val controls = remember { Controls(mini.lock, shown = !stage.wanted) }
     val waiting = playback.video == null && !playback.standing || stage.wanted && stage.state == Player.STATE_BUFFERING && !controls.scrubbing
     val loading = lasts(waiting)
     val dim by animateFloatAsState(if (controls.shown || playback.stopped || playback.asks) 1f else 0f, blink)
@@ -159,6 +166,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         fullscreen.start()
         onDispose(fullscreen::stop)
     }
+    LaunchedEffect(inPictureInPicture) { fullscreen.light(inPictureInPicture) }
     val sheet = remember(playback.id) { Sheet(scope) }
     val commentSheet = remember(playback.id) { Sheet(scope) }
     val channelSheet = remember(playback.id) { Sheet(scope) }
@@ -213,15 +221,21 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             delay(1_000)
         }
     }
-    LaunchedEffect(sheet, fullscreen.moving) {
-        if (!fullscreen.moving) return@LaunchedEffect
+    LaunchedEffect(sheet, fullscreen.moving, mini.lock.on) {
+        if (!fullscreen.moving && !mini.lock.on) return@LaunchedEffect
         shared.value = null
         queueSheet.close()
         commentSheet.close()
         if (sheet.beside || sheet.page != Page.Description) sheet.close()
     }
-    LaunchedEffect(playback.id) { fullscreen.bars.snapTo(0f) }
-    LaunchedEffect(playback.id, playing, playback.mini) { if (playing && !playback.mini) fullscreen.watchBars() }
+    LaunchedEffect(playback.id) {
+        fullscreen.bars.snapTo(0f)
+        if (fullscreen.zoom.free) fullscreen.zoom.reset()
+    }
+    val settings = LocalSettings.current
+    val zoom = fullscreen.zoom
+    LaunchedEffect(settings[Switch.ZoomWithTwoFingers]) { if (!settings[Switch.ZoomWithTwoFingers]) zoom.reset() }
+    LaunchedEffect(playback.id, playing, playback.mini) { if (playing && !playback.mini) fullscreen.watch() }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
@@ -277,8 +291,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             Rect(Offset(edge, inline.top + 4.dp.toPx()), Size(upright.width - 2 * edge, BAR.toPx()))
         }
         val run = inline.bottom - pinned.bottom + with(density) { TITLE.toPx() }
-        // Sheets end below the large video. The one with its settings leaves room above it, where the list goes on.
-        val covered = { maxOf(asking, 1 - sheets.minOf { if (it.beside || it.page == Page.Video) 1f else it.hidden.coerceIn(0f, 1f) }) }
+        // Sheets end below the large video. Without a transcript the one with its settings leaves room above it, where the list goes on.
+        val covered = { maxOf(asking, 1 - sheets.minOf { if (it.beside || it.page == Page.Video && playback.toRead == null) 1f else it.hidden.coerceIn(0f, 1f) }) }
         val shrunk = {
             maxOf(shrunk(list.layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 }?.offset?.y, run), grown.value) * (1 - covered()) * (1 - fullscreen.turn)
         }
@@ -297,15 +311,27 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         val pinnedFill = { lerp(Color.Black, dark.fill, shrunk()) }
         val upper = { shrink(fullscreen.zoomed(rest()), small(), mini.way, ratio) }
         val picture = { if (inPictureInPicture) full else shrink(fullscreen.picture(rest(), panel()), small(), mini.way, ratio) }
+        val glows = glowing && !hidden && !fullscreen.moving && !inPictureInPicture
+        val lit = animateFloatAsState(if (glows) 1f else 0f, if (playback.mini || inPictureInPicture) snap() else tween(300))
+        val shine: DrawScope.(Rect, Float) -> Unit = { room, corner ->
+            val alpha = lit.value * leaving()
+            if (alpha > 0) with(fullscreen.glow) { shine(picture(), alpha, room, corner) }
+        }
+        SideEffect { fullscreen.glows = { glows && leaving() > 0 && picture().run { width < window.width - 1 || height < window.height - 1 } } }
         // It sinks behind the bar, which lies below it.
         val visible = { if (sunk() > 0) floor() else Float.POSITIVE_INFINITY }
 
         Box(
             Modifier.fillMaxSize().drawBehind {
-                if (mini.large || inPictureInPicture) return@drawBehind drawRect(Color.Black)
-                if (mini.rehearses) return@drawBehind rehearseShapes()
-                val at = card()
-                clipRect(bottom = minOf(this.size.height, visible())) { drawRoundRect(fill(), at.topLeft, at.size, CornerRadius((CARD_CORNER.toPx() * mini.way).coerceAtLeast(1f))) }
+                if (mini.covers && !inPictureInPicture) {
+                    val at = card()
+                    val corner = (CARD_CORNER.toPx() * mini.way).coerceAtLeast(1f)
+                    clipRect(bottom = minOf(this.size.height, visible())) { drawRoundRect(fill(), at.topLeft, at.size, CornerRadius(corner)) }
+                    shine(at, corner)
+                } else {
+                    if (mini.rehearses && !inPictureInPicture) rehearseShapes() else drawRect(Color.Black)
+                    shine(this.size.toRect(), 0f)
+                }
             },
         )
 
@@ -361,7 +387,10 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                                 Outline.Rounded(RoundRect(at, CornerRadius((CARD_CORNER - CARD_EDGE).toPx() * share)))
                         }
                     }
-                    .drawBehind { drawRect(pinnedFill()) }
+                    .drawBehind {
+                        drawRect(pinnedFill())
+                        shine(this.size.toRect(), 0f)
+                    }
                     .clickable(null, null, onClickLabel = stringResource(R.string.to_start)) { scope.launch { list.animateScrollToItem(0) } },
             ) {
                 MiniDetails(
@@ -410,7 +439,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                             translationX = moved.left
                             translationY = moved.top + if (mini.small) 0f else full.height
                         }
-                        if (!fullscreen.moving && (mini.small || mini.large && shrunk() % 1 == 0f)) bounds = seen.toAndroidRectF().toRect()
+                        if (!fullscreen.moving && (mini.small || mini.large && shrunk() % 1 == 0f) && (zoom.level == 0f || zoom.level >= 1)) bounds = seen.intersect(window.toSize().toRect()).toAndroidRectF().toRect()
                         if (!mini.small) placed.place(0, -placed.height) else placed.placeWithLayer(0, 0) {
                             transformOrigin = TransformOrigin(0f, 0f)
                             scaleX = scale
@@ -483,13 +512,14 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     val dim = dim * leaving()
                     val symbol = symbol * leaving()
                     val room = if (fullscreen.turns) Size(this.size.height, this.size.width) else this.size
-                    val to = fit(room.copy(width = room.width - panel()), ratio, fullscreen.bars.value)
+                    val seen = room.copy(width = room.width - panel())
+                    val to = fullscreen.frame(seen).at(zoom.level, zoom.offset)
                     val side = fullscreen.degrees / 90
                     val down = if (fullscreen.turns) Offset(-side, 0f) else Offset(0f, 1f)
                     val left = if (fullscreen.turns) Offset(0f, -side) else Offset(-1f, 0f)
                     val centre = lerp(from.center, center + left * (panel() / 2), turn) + down * fullscreen.shift
                     val shown = lerp(from.size, to.size, turn)
-                    val corner = Offset(-shown.width / 2, -shown.height / 2)
+                    val corner = Offset(-shown.width / 2, -shown.height / 2) + (to.center - seen.center) * turn
                     withTransform({
                         translate(centre.x, centre.y)
                         if (fullscreen.turns) rotate(fullscreen.degrees * turn, Offset.Zero)
@@ -513,14 +543,24 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             layout(constraints.maxWidth, constraints.maxHeight) { placed.place(0, 0) }
         }
         else with(density) { Modifier.offset { inline.topLeft.round() }.size(inline.width.toDp(), inline.height.toDp()) }
+        val haptics = LocalHapticFeedback.current
         Box(
-            Modifier.showWhile { !mini.small && shrunk() < 0.2f }.then(room).notes(controls).draggable(
+            Modifier.showWhile { !mini.small && shrunk() < 0.2f }.then(room).notes(controls).zooms(
+                zoom,
+                { settings[Switch.ZoomWithTwoFingers] && fullscreen.on && !fullscreen.moving && !controls.scrubbing },
+                fullscreen::frame,
+                { controls.shown = false },
+            ) { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }.draggable(
                 rememberDraggableState {
                     val shrinks = !fullscreen.on && !fullscreen.moving && (!mini.large || it > 0 && fullscreen.pull == 0f)
-                    if (shrinks) mini.drag(it) else fullscreen.drag(it / reach)
+                    if (shrinks) mini.drag(it) else fullscreen.drag(it / reach) { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
                 },
                 Orientation.Vertical,
-                onDragStarted = { fullscreen.grab(it.y) },
+                enabled = !zoom.free,
+                onDragStarted = {
+                    fullscreen.grab(it.y, sideAt(it.x / (window.width - panel()), settings[onLeft], settings[onRight]))
+                    if (fullscreen.levels.on) controls.shown = false
+                },
                 onDragStopped = { if (mini.large) fullscreen.release(it, reach) else mini.release(it, density.density) },
             ),
         ) {
@@ -637,14 +677,10 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     }
 }
 
-/** What the player shows of a video. */
-class Shown(private val playback: Playback) {
-    var reported by mutableStateOf(playback.player.videoSize)
+/** What the player does with a video. */
+class Shown(playback: Playback) {
     var state by mutableIntStateOf(playback.player.playbackState)
     var wanted by mutableStateOf(playback.player.playWhenReady)
-    // Until its first picture the player may still report the size of the video before.
-    val size get() = if (playback.framed) reported else VideoSize.UNKNOWN
-    val ratio get() = size.run { if (this == VideoSize.UNKNOWN) null else width * pixelWidthHeightRatio / height }
 }
 
 @Composable
@@ -654,8 +690,6 @@ fun shown(playback: Playback): Shown {
     DisposableEffect(stage) {
         val listener = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
-                // Unknown for a moment when a refused stream is loaded again.
-                if (player.videoSize != VideoSize.UNKNOWN) stage.reported = player.videoSize
                 stage.state = player.playbackState
                 stage.wanted = player.playWhenReady
             }

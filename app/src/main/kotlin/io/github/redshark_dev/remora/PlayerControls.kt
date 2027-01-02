@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -137,6 +138,9 @@ val onVideoStyle = titleType.copy(videoNoteStyle.color, shadow = videoNoteStyle.
 private val timeStyle = timeType.copy(videoNoteStyle.color, fontFeatureSettings = DIGITS, shadow = videoNoteStyle.shadow)
 private const val MAGNIFIED = 8
 
+/** How near the highlight a finger jumps to it. */
+private val SNAP = 8.dp
+
 /** Shows and hides the controls. */
 val blink = tween<Float>(80, easing = LinearOutSlowInEasing)
 
@@ -180,8 +184,15 @@ fun Modifier.notes(controls: Controls) = pointerInput(controls) {
 }
 
 /** The dimming and the play icon belong to the picture, so the player draws them and they turn with it. */
-class Controls(shown: Boolean) {
-    var shown by mutableStateOf(shown)
+class Controls(private val lock: Lock, shown: Boolean) {
+    private var wanted by mutableStateOf(shown)
+
+    /** Once unlocked, they are as they would have been. */
+    var shown
+        get() = wanted && !lock.on
+        set(shown) {
+            wanted = shown
+        }
     var scrubbing by mutableStateOf(false)
     var tappedAt = 0L
     /** Whether the finger came down so soon after the last tap that both belong together. */
@@ -195,6 +206,8 @@ class Controls(shown: Boolean) {
 fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boolean, ended: Boolean, controls: Controls, fullscreen: Fullscreen, mini: Mini, loaded: () -> List<LongRange>, covered: () -> Float, beside: Boolean, showDescription: (() -> Unit)?, showComments: (() -> Unit)?, showQueue: () -> Unit, showChapters: () -> Unit, showSettings: () -> Unit) {
     val player = playback.player
     val settings = LocalSettings.current
+    val locks = fullscreen.on && settings[Switch.LockInFullscreen]
+    val icons = if (fullscreen.on) 2 + listOf(locks, showComments != null).count { it } else 1
     var skipped by remember { mutableIntStateOf(0) }
     LaunchedEffect(ended, playback.following == null) { if (ended) controls.shown = playback.following == null }
     LaunchedEffect(playback.offer) { if (playback.offer != null) controls.shown = false }
@@ -317,6 +330,11 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
                     .padding(end = 4.dp, bottom = 8.dp)
                     .graphicsLayer { alpha = rest },
             ) {
+                if (locks) Corner(R.drawable.ic_lock, R.string.lock) {
+                    if (fullscreen.moving) return@Corner
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    mini.lock.on = true
+                }
                 if (fullscreen.on) {
                     showComments?.let {
                         val chat = playback.chat.takeIf { playback.comments == null }
@@ -328,7 +346,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
             }
         }
     }
-    if (!stopped && (controls.shown || !fullscreen.on)) playback.video?.let { Progress(playback, it, playing, mini, controls, fullscreen.on, loaded, covered, beside, showChapters) }
+    if (!stopped && (controls.shown || !fullscreen.on)) playback.video?.let { Progress(playback, it, playing, mini, controls, fullscreen.on, icons, loaded, covered, beside, showChapters) }
 
     if (skipped != 0) {
         val back = skipped < 0
@@ -355,30 +373,26 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         }
     }
     Faster(playback.held != null)
+    LevelBar(fullscreen.levels)
+    ZoomNote(fullscreen.zoom)
 
     // Above the buttons, or in their place.
-    val raised by animateFloatAsState(if (controls.shown) 1f else 0f, blink)
+    val raised by animateFloatAsState(if (controls.shown) 40f else if (mini.lock.on && mini.lock.shown) 96f else 0f, blink)
     Column(
         Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
             .then(if (fullscreen.on) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)).padding(bottom = 24.dp + 8.dp) else Modifier)
             .padding(bottom = 8.dp)
-            .graphicsLayer { translationY = -40.dp.toPx() * raised },
+            .graphicsLayer { translationY = -raised.dp.toPx() },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (!stopped && !controls.scrubbing) playback.caption?.let { Caption(it, if (fullscreen.on) titleType else smallTitleType) }
-        AnimatedContent(
-            (playback.skip ?: playback.skippable).takeIf { !stopped },
+        Pills(
+            playback,
             Modifier.align(Alignment.End).then(if (fullscreen.on) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) else Modifier),
-            { fadeIn(blink) togetherWith fadeOut(blink) using null },
-            Alignment.BottomEnd,
-        ) {
-            when (it) {
-                is Playback.Skip -> Skipped(it, playback)
-                is Segment -> Skippable(it, playback)
-            }
-        }
+            room = if (controls.shown && !fullscreen.on) 1 else 2,
+        )
     }
 
     AnimatedVisibility(loading && !stopped, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner(64.dp, Color.White, shadow = 0.15f) }
@@ -386,7 +400,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         if (it != null) Offered(it, playback)
     }
     AnimatedContent(playback.following, Modifier.align(Alignment.Center), { fadeIn(blink) togetherWith fadeOut(blink) using null }, Alignment.Center) {
-        if (it != null) Following(it, playback)
+        if (it != null) Following(it, playback, !mini.lock.on)
     }
     Stopped(playback)
 }
@@ -418,7 +432,10 @@ fun BoxScope.Stopped(playback: Playback) {
             }
             is Message -> {
                 ShowAtTop(it)
-                Retry(videoNoteStyle, playback::retry)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BasicText(it.text, Modifier.padding(horizontal = 24.dp), videoNoteStyle.copy(textAlign = TextAlign.Center), overflow = TextOverflow.Ellipsis, maxLines = 3)
+                    Retry(videoNoteStyle, playback::retry)
+                }
             }
         }
     }
@@ -444,8 +461,7 @@ suspend fun PointerInputScope.tapsAndHolds(playback: Playback, settings: LiveSet
 )
 
 @Composable
-fun BoxScope.Faster(held: Boolean, top: Dp = 0.dp) = AnimatedVisibility(held, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
-    val time by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = LinearEasing)))
+fun BoxScope.TopNote(shown: Boolean, top: Dp = 0.dp, content: @Composable RowScope.() -> Unit) = AnimatedVisibility(shown, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -453,47 +469,65 @@ fun BoxScope.Faster(held: Boolean, top: Dp = 0.dp) = AnimatedVisibility(held, Mo
             .padding(top = top + 12.dp, bottom = 24.dp + 16.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         Alignment.CenterVertically,
-    ) {
-        BasicText(stringResource(LocalSettings.current[holding].label), style = videoNoteStyle)
-        Chevrons(2, back = false) { 0.5f + 0.5f * cos(2 * PI.toFloat() * (time - it / 3f)) }
-    }
+        content,
+    )
 }
 
 @Composable
-private fun Offered(offer: Playback.Offer, playback: Playback) {
+fun BoxScope.Faster(held: Boolean, top: Dp = 0.dp) = TopNote(held, top) {
+    val time by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = LinearEasing)))
+    BasicText(stringResource(LocalSettings.current[holding].label), style = videoNoteStyle)
+    Chevrons(2, back = false) { 0.5f + 0.5f * cos(2 * PI.toFloat() * (time - it / 3f)) }
+}
+
+/** How much of the time since an offer came is left, from 1 to 0, and then its [end]. */
+@Composable
+private fun left(since: Long, end: () -> Unit): () -> Float {
     val accessibility = LocalAccessibilityManager.current
     var left by remember { mutableFloatStateOf(1f) }
     LaunchedEffect(Unit) {
         val time = accessibility?.calculateRecommendedTimeoutMillis(OFFER_MS, containsText = true, containsControls = true) ?: OFFER_MS
-        runDown(time, offer.since) { left = it }
-        if (playback.offer === offer) playback.decline()
+        runDown(time, since) { left = it }
+        end()
     }
+    return { left }
+}
+
+@Composable
+private fun Offered(offer: Playback.Offer, playback: Playback) {
+    val left = left(offer.since) { if (playback.offer === offer) playback.decline() }
     Column(
         Modifier.semantics { liveRegion = LiveRegionMode.Polite }.clickable(role = Role.Button, onClick = playback::takeOffer),
         Arrangement.spacedBy(8.dp),
         Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(64.dp).drawBehind { countdown(Color.White, left) }, Alignment.Center) {
+        Box(Modifier.size(64.dp).drawBehind { countdown(Color.White, left()) }, Alignment.Center) {
             Image(painterResource(if (offer.place == 0L) R.drawable.ic_previous else R.drawable.ic_next), null)
         }
         BasicText(if (offer.place == 0L) stringResource(R.string.from_start) else stringResource(R.string.go_on_at, clock(playback.running(offer.place))), style = videoNoteStyle)
     }
 }
 
+/** A part may run while the button for the highlight shows, so each has its place. With [room] for 1, that of the part stays: a second one would cover the button to pause. */
 @Composable
-fun Skipped(skip: Playback.Skip, playback: Playback) {
-    val accessibility = LocalAccessibilityManager.current
-    var left by remember { mutableFloatStateOf(1f) }
-    LaunchedEffect(Unit) {
-        val time = accessibility?.calculateRecommendedTimeoutMillis(OFFER_MS, containsText = true, containsControls = true) ?: OFFER_MS
-        runDown(time, skip.since) { left = it }
-        playback.forget(skip)
+fun Pills(playback: Playback, modifier: Modifier, room: Int = 2) = Column(modifier, horizontalAlignment = Alignment.End) {
+    val part = (playback.skip ?: playback.skippable).takeIf { !playback.stopped }
+    AnimatedContent(playback.jump.takeIf { !playback.stopped && (part == null || room > 1) }, Modifier, { fadeIn(blink) togetherWith fadeOut(blink) using null }, Alignment.BottomEnd) {
+        if (it != null) Pill(stringResource(R.string.highlight_at, clock(playback.running(it.place))), R.drawable.ic_next, R.string.skip, left(it.since) { playback.forget(it) }, playback::toHighlight)
     }
-    Pill(R.string.part_skipped, skip.part, R.drawable.ic_undo, R.string.undo, { left }, playback::bringBack)
+    AnimatedContent(part, Modifier, { fadeIn(blink) togetherWith fadeOut(blink) using null }, Alignment.BottomEnd) {
+        when (it) {
+            is Playback.Skip -> Pill(ofPart(R.string.part_skipped, it.part), R.drawable.ic_undo, R.string.undo, left(it.since) { playback.forget(it) }, playback::bringBack)
+            is Segment -> Skippable(it, playback)
+        }
+    }
 }
 
 @Composable
-fun Skippable(part: Segment, playback: Playback) {
+private fun ofPart(@StringRes text: Int, part: Segment) = stringResource(text, stringResource(part.kind.part)).replaceFirstChar(Char::uppercase)
+
+@Composable
+private fun Skippable(part: Segment, playback: Playback) {
     val player = playback.player
     fun left() = ((part.until - player.currentPosition).toFloat() / (part.until - part.from)).coerceIn(0f, 1f)
     var left by remember { mutableFloatStateOf(left()) }
@@ -503,11 +537,11 @@ fun Skippable(part: Segment, playback: Playback) {
             if (player.isPlaying) withFrameMillis {} else delay(250)
         }
     }
-    Pill(R.string.skip_part, part, R.drawable.ic_next, R.string.skip, { left }, playback::skipPart)
+    Pill(ofPart(R.string.skip_part, part), R.drawable.ic_next, R.string.skip, { left }, playback::skipPart)
 }
 
 @Composable
-private fun Pill(@StringRes text: Int, part: Segment, @DrawableRes icon: Int, @StringRes action: Int, left: () -> Float, press: () -> Unit) = Row(
+private fun Pill(text: String, @DrawableRes icon: Int, @StringRes action: Int, left: () -> Float, press: () -> Unit) = Row(
     Modifier
         .padding(top = 8.dp, end = 12.dp)
         .semantics { liveRegion = LiveRegionMode.Polite }
@@ -518,13 +552,13 @@ private fun Pill(@StringRes text: Int, part: Segment, @DrawableRes icon: Int, @S
     Arrangement.spacedBy(12.dp),
     Alignment.CenterVertically,
 ) {
-    BasicText(stringResource(text, stringResource(part.kind.part)).replaceFirstChar(Char::uppercase), style = videoNoteStyle, maxLines = 1)
+    BasicText(text, style = videoNoteStyle, maxLines = 1)
     Box(Modifier.size(48.dp).drawBehind { countdown(Color.White, left()) }, Alignment.Center) { Image(painterResource(icon), null) }
 }
 
 /** Above and below the ring is the same room, so it stands in the middle of the video. */
 @Composable
-private fun Following(following: Playback.Following, playback: Playback) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Following(following: Playback.Following, playback: Playback, free: Boolean) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
     Column(
         Modifier.heightIn(min = 56.dp).padding(start = 16.dp, end = 16.dp, bottom = 8.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         Arrangement.Bottom,
@@ -537,7 +571,7 @@ private fun Following(following: Playback.Following, playback: Playback) = Colum
         Image(painterResource(R.drawable.ic_next), stringResource(R.string.next_video))
     }
     Box(Modifier.heightIn(min = 56.dp)) {
-        BasicText(stringResource(R.string.cancel), Modifier.clickable(role = Role.Button, onClick = playback::decline).padding(horizontal = 24.dp, vertical = 12.dp), videoNoteStyle)
+        if (free) BasicText(stringResource(R.string.cancel), Modifier.clickable(role = Role.Button, onClick = playback::decline).padding(horizontal = 24.dp, vertical = 12.dp), videoNoteStyle)
     }
 }
 
@@ -616,6 +650,7 @@ private fun BoxScope.Progress(
     mini: Mini,
     controls: Controls,
     fullscreen: Boolean,
+    icons: Int,
     loaded: () -> List<LongRange>,
     covered: () -> Float,
     beside: Boolean,
@@ -670,7 +705,7 @@ private fun BoxScope.Progress(
         Row(
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = if (fullscreen) 0.dp else 16.dp, end = (if (fullscreen) 48.dp * 2 else 48.dp) + 8.dp, bottom = if (fullscreen) 48.dp + 8.dp else 24.dp)
+                .padding(start = if (fullscreen) 0.dp else 16.dp, end = 48.dp * icons + 8.dp, bottom = if (fullscreen) 48.dp + 8.dp else 24.dp)
                 .graphicsLayer { alpha = strength * (1 - preview) }
                 .then(open)
                 .height(48.dp),
@@ -697,14 +732,20 @@ private fun BoxScope.Progress(
                 .height(if (fullscreen) 48.dp else 36.dp)
                 .then(
                     if (!shown) Modifier else Modifier.spoken(playback, announced, length, ::seek).pointerInput(player) {
+                        // Where the finger is without the snapping, or 8× zoom could never leave the highlight.
+                        var pulled = 0f
                         seeks(player, { duration > 0 }, {
-                            dragged = (if (magnified) dragged + (it.x - finger) / size.width / MAGNIFIED else it.x / size.width).coerceIn(0f, 1f)
+                            pulled = (if (magnified) pulled + (it.x - finger) / size.width / MAGNIFIED else it.x / size.width).coerceIn(0f, 1f)
                             finger = it.x
                             if (!magnified && duration >= MAGNIFIABLE && it.y < -32.dp.toPx()) {
                                 magnified = true
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
-                            (dragged * duration).toLong()
+                            val mark = playback.highlight?.let { it.toFloat() / duration }
+                            val to = snapped(pulled, mark, SNAP.toPx() / size.width / if (magnified) MAGNIFIED else 1)
+                            if (to == mark && !(controls.scrubbing && dragged == mark)) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            dragged = to
+                            (to * duration).toLong()
                         }, ::seek) {
                             controls.scrubbing = it
                             if (!it) magnified = false
@@ -715,7 +756,7 @@ private fun BoxScope.Progress(
                     val width = size.width
                     val room = width * lerp(1f, MAGNIFIED.toFloat(), lens) / chapters.size.coerceAtLeast(1)
                     val split = (room / 4.dp.toPx() - 3).coerceIn(0f, 1f)
-                    val starts = if (split == 0f || duration == 0L) listOf(0f) else chapters.map { it.second * 1000f / duration }.ifEmpty { listOf(0f) }
+                    val starts = if (split == 0f || duration == 0L) listOf(0f) else listOf(0f) + chapters.drop(1).map { it.second * 1000f / duration }
                     val parts = segments(starts.map { x(it, width) }, x(1f, width), 2.dp.toPx() * split)
                     fun height(raised: Float) = (2 + (1.5f + preview) * raised * split * strength).dp.toPx()
                     val middle = 24.dp.toPx()
@@ -728,16 +769,18 @@ private fun BoxScope.Progress(
                         dot,
                         gap,
                     )
-                    val pieces = parts.map { it.beside(rows) }
+                    val mark = playback.highlight?.takeIf { it < duration }?.let { x(it.toFloat() / duration, width) }
+                    val around = mark?.let { it - 4.5.dp.toPx() to it + 4.5.dp.toPx() }
+                    val pieces = parts.map { it.beside(rows + listOfNotNull(around)) }
                     val dots = rows.map { row ->
                         val thick = heights[parts.indexOfLast { it.first <= (row.first + row.second) / 2 }.coerceAtLeast(0)]
-                        row.dots(dot, gap, thick).map { Offset(it, middle) } to thick
+                        row.dots(dot, gap, thick).filter { around == null || it + thick / 2 <= around.first || it - thick / 2 >= around.second }.map { Offset(it, middle) } to thick
                     }
                     fun fill(from: Float, until: Float, alpha: Float) {
                         val first = x(from, width).coerceAtLeast(0f)
                         val last = x(until, width).coerceAtMost(width)
-                        pieces.forEachIndexed { index, around ->
-                            for ((start, end) in around) {
+                        pieces.forEachIndexed { index, piece ->
+                            for ((start, end) in piece) {
                                 val left = maxOf(start, first)
                                 val right = minOf(end, last)
                                 val height = heights[index]
@@ -751,6 +794,7 @@ private fun BoxScope.Progress(
                     fill(0f, 1f, 0.25f)
                     if (duration > 0) loaded().forEach { fill(it.first.toFloat() / duration, it.last.toFloat() / duration, 0.45f) }
                     fill(0f, fraction(), 1f)
+                    if (mark != null && mark in 0f..width) drawCircle(Color.White, 3.dp.toPx(), Offset(mark, middle))
                     val height = height(if (current < 0) 0f else 1f)
                     drawCircle(Color.White, ((3.5f + 1.5f * preview).dp.toPx() + height / 2) * strength * (1 - covered()), Offset(x(fraction(), width), middle))
                 },

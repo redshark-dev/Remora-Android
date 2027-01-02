@@ -21,8 +21,12 @@
 ## What it does
 
 - Suggestions, subscriptions, history and lists without an account, all on your phone
+- Shorts, live streams and their chat
+- Notifications for new videos of chosen channels, and reminders
 - Downloads, background play and a queue
-- SponsorBlock, captions, comments and a sleep timer
+- SponsorBlock, chapters, comments and a sleep timer
+- Captions, transcripts and audio languages
+- Zoom, lock, brightness and volume by touch in fullscreen
 - Backup, and import from Google Takeout, NewPipe, PipePipe, Invidious, Piped, OPML and lists of links
 
 Needs Android 13 or newer. This is an early version.

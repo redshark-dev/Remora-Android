@@ -2,6 +2,7 @@ package io.github.redshark_dev.remora
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -24,12 +25,14 @@ abstract class Beginning<S> {
 /** What the open Short leaves of the line to the next ones. */
 enum class Spare { Nothing, Addresses, Enough }
 
-/** Loads the beginnings of the next Shorts, 1 at a time, and remembers the answers of the last ones played. */
+/** Loads the beginnings of the next Shorts, 1 at a time, and remembers the answers of the last ones played. Of those beside the open one, a player [waits] with what it gets by [ready]. */
 class NearShorts<V, S>(
     private val scope: CoroutineScope,
     private val now: () -> Long,
     private val spare: () -> Spare,
     private val ask: suspend (String) -> Pair<V, S>,
+    private val waits: (String) -> Boolean,
+    private val ready: (String, S) -> Unit,
     private val beginning: (S) -> Beginning<S>,
 ) {
     private class Near<V, S>(val since: Long, val answer: Deferred<Pair<V, S>>, var beginning: Beginning<S>? = null)
@@ -40,10 +43,10 @@ class NearShorts<V, S>(
 
     private fun Near<V, S>.useless() = answer.isCancelled || now() - since !in 0..HOUR
 
-    private fun near(id: String) = near.getOrPut(id) { Near(now(), scope.async { ask(id) }) }
+    private fun near(id: String) = near.getOrPut(id) { Near(now(), scope.async(start = CoroutineStart.UNDISPATCHED) { ask(id) }) }
 
-    /** What still loads for others than these [ids] stops. The first one comes first. */
-    suspend fun load(ids: List<String>) = coroutineScope {
+    /** What still loads for others than these [ids] stops. The first one comes first. The one [before] gets ready if it is remembered. */
+    suspend fun load(ids: List<String>, before: String? = null) = coroutineScope {
         for ((id, one) in near.toMap()) when {
             id == taken -> Unit
             one.useless() || id !in ids && id !in played -> drop(id)
@@ -59,11 +62,15 @@ class NearShorts<V, S>(
             }
             answered.close()
         }
-        for (id in answered) begin(id)
+        near[before]?.takeIf { it.answer.isCompleted && !it.answer.isCancelled }?.let { hand(before!!, it) }
+        for (id in answered) {
+            begin(id)
+            if (id == ids.first()) near[id]?.let { hand(id, it) }
+        }
     }
 
     private suspend fun begin(id: String) {
-        while (id != taken) {
+        while (id != taken && !waits(id)) {
             val one = near[id] ?: return
             when (spare()) {
                 Spare.Nothing -> stopLoading()
@@ -77,6 +84,11 @@ class NearShorts<V, S>(
             if (!loaded) drop(id)
             return
         }
+    }
+
+    private suspend fun hand(id: String, one: Near<V, S>) {
+        while (spare() == Spare.Nothing) delay(LOOK_MS)
+        if (id != taken && !waits(id)) ready(id, one.beginning?.source ?: one.answer.await().second)
     }
 
     /** What was asked for too early, failed or is taken again is asked for anew, so its error shows. */

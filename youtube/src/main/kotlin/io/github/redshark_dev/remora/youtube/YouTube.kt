@@ -7,6 +7,7 @@ import java.net.URI
 import java.net.URL
 import java.net.URLConnection
 import java.net.URLEncoder
+import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ExecutionException
@@ -54,12 +55,14 @@ class Video internal constructor(
     val dash: String,
     /** Bits per second of each stream in [dash]. */
     val rates: Map<String, Int>,
+    /** Empty if YouTube names none. */
+    val sounds: List<Sound>,
     val hls: String?,
     val overHls: Boolean,
     internal val visitor: String,
     private val servers: List<String>,
     internal val formats: List<Format>,
-    private val youtube: YouTube,
+    internal val youtube: YouTube,
     internal val id: String,
     /** Null once YouTube has files of it. */
     val stream: Stream? = null,
@@ -185,6 +188,8 @@ class YouTube(
     private val memory: Memory = object : Memory {
         override var visitor: String? = null
     },
+    /** The language that goes before the original, if there is one. */
+    internal val dubbed: () -> Locale? = { null },
     private val connect: (URL) -> URLConnection = URL::openConnection,
 ) {
     private var visitor: String? = null
@@ -219,7 +224,7 @@ class YouTube(
     }
 
     fun video(copy: Copy) = copy.run {
-        Video(title, author, channel, seconds, short, thumbnail, storyboard, captions, language, dash, emptyMap(), null, false, "", emptyList(), emptyList(), this@YouTube, id)
+        Video(title, author, channel, seconds, short, thumbnail, storyboard, captions, language, dash, emptyMap(), emptyList(), null, false, "", emptyList(), emptyList(), this@YouTube, id)
     }
 
     fun video(id: String): Video {
@@ -294,10 +299,14 @@ class YouTube(
     /** YouTube keeps this number to itself, so Return YouTube Dislike estimates it. */
     fun dislikes(id: String) = dislikesIn(answer("https://returnyoutubedislikeapi.com/votes?videoId=$id"))
 
-    /** Of the given categories. SponsorBlock answers 404 if it knows none. */
+    /** Of the given categories. SponsorBlock answers 404 if it knows none, and leaves out highlights and chapters unless their types are named. */
     fun parts(id: String, categories: List<String>): List<Part> {
-        val wanted = URLEncoder.encode(categories.joinToString(",", "[", "]") { "\"$it\"" }, "UTF-8")
-        return partsIn(answer("https://sponsor.ajay.app/api/skipSegments/${hashStart(id)}?categories=$wanted"), id)
+        fun listed(names: List<String>) = URLEncoder.encode(names.joinToString(",", "[", "]") { "\"$it\"" }, "UTF-8")
+        return try {
+            partsIn(answer("https://sponsor.ajay.app/api/skipSegments/${hashStart(id)}?categories=${listed(categories)}&actionTypes=${listed(listOf("skip", "poi", "chapter"))}"), id)
+        } catch (e: Refused) {
+            if (e.code == 404) emptyList() else throw e
+        }
     }
 
     /** Of the video [id]. An old address is refused, so its video names a new one. */

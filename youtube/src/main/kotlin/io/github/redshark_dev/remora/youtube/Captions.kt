@@ -6,9 +6,13 @@ import kotlinx.serialization.Serializable
 @Serializable
 class Track(val id: String, val name: String, val language: String, val automatic: Boolean, internal val address: String)
 
-/** Both ends in ms. */
+/** Both ends in ms. Only automatic captions tell when each of the [words] starts. */
 @Serializable
-data class Line(val from: Long, val until: Long, val text: String)
+data class Line(val from: Long, val until: Long, val text: String, val words: List<Word> = emptyList()) {
+    /** [at] is its place in the text. */
+    @Serializable
+    data class Word(val at: Int, val from: Long)
+}
 
 /** The lines of several tracks by the ID of each. */
 fun written(captions: Map<String, List<Line>>) = json.encodeToString(captions)
@@ -18,8 +22,13 @@ fun captionsIn(text: String) = json.decodeFromString<Map<String, List<Line>>>(te
 
 /** Automatic captions put events with only a line break between their lines. */
 internal fun linesIn(response: String) = json.decodeFromString<Timed>(response).events.mapNotNull { event ->
-    val text = event.segs.joinToString("") { it.utf8 }.trim { it.isWhitespace() || it == '\u200B' }
-    if (text.isEmpty()) null else Line(event.tStartMs, event.tStartMs + event.dDurationMs, text)
+    val blank = { it: Char -> it.isWhitespace() || it == '\u200B' }
+    val whole = event.segs.joinToString("") { it.utf8 }
+    val text = whole.trim(blank)
+    if (text.isEmpty()) return@mapNotNull null
+    val starts = event.segs.runningFold(-whole.indexOfFirst { !blank(it) }) { at, it -> at + it.utf8.length }
+    val words = if (event.segs.size == 1) emptyList() else event.segs.zip(starts) { it, at -> Line.Word(at, event.tStartMs + it.tOffsetMs) }
+    Line(event.tStartMs, event.tStartMs + event.dDurationMs, text, words)
 }
 
 @Serializable
@@ -28,7 +37,7 @@ private class Timed(val events: List<Event> = emptyList()) {
     class Event(val tStartMs: Long = 0, val dDurationMs: Long = 0, val segs: List<Seg> = emptyList())
 
     @Serializable
-    class Seg(val utf8: String = "")
+    class Seg(val utf8: String = "", val tOffsetMs: Long = 0)
 }
 
 @Serializable

@@ -6,6 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -26,13 +27,14 @@ class NearShortsTest {
 
     private val asked = mutableListOf<String>()
     private val begun = mutableListOf<Loading>()
+    private val waiting = mutableListOf<String>()
     private val held get() = begun.filter { it.released == 0 }.map { it.source }
     private var spare = Spare.Enough
     private var time = 0L
     private var ask: suspend (String) -> Pair<String, String> = { "video $it" to it }
 
     private fun TestScope.near() = NearShorts(
-        CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob()), { time }, { spare }, { asked += it; ask(it) },
+        CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob()), { time }, { spare }, { asked += it; ask(it) }, { it in waiting }, { id, _ -> waiting += id },
     ) { source: String -> Loading(source).also(begun::add) }
 
     /** As the player does it. */
@@ -80,6 +82,42 @@ class NearShortsTest {
     }
 
     @Test
+    fun `the next one waits in a player once it has loaded, the one before if it is remembered`() = runTest {
+        val near = near()
+        swipe(near, "a", "b", "c")
+        assertEquals(emptyList(), waiting)
+        spare = Spare.Nothing
+        loaded()
+        assertEquals(emptyList(), waiting)
+        spare = Spare.Enough
+        wait()
+        assertEquals(listOf("b"), waiting)
+        loaded()
+        assertEquals(listOf("b"), waiting)
+        waiting.clear()
+        near.release(remember = true)
+        near.take("d")
+        look(near, "0").cancelAndJoin()
+        launch { near.load(listOf("e"), before = "a") }
+        wait()
+        assertEquals(listOf("a"), waiting)
+        loaded()
+        assertEquals(listOf("a", "e"), waiting)
+        launch { near.load(emptyList(), before = "unknown") }
+        wait()
+        assertEquals(listOf("a", "e"), waiting)
+    }
+
+    @Test
+    fun `what waits in a player loads no second time`() = runTest {
+        waiting += "b"
+        look(near(), "b", "c")
+        assertEquals(listOf("c"), held)
+        loaded()
+        assertEquals(listOf("b"), waiting)
+    }
+
+    @Test
     fun `what still loads stops while the open one starves and goes on afterwards`() = runTest {
         look(near(), "b", "c")
         loaded()
@@ -113,6 +151,13 @@ class NearShortsTest {
         loaded()
         assertEquals(listOf("d", "e"), held)
         loaded()
+    }
+
+    @Test
+    fun `the one that opens is asked for at once`() = runTest {
+        val near = near()
+        launch(start = CoroutineStart.UNDISPATCHED) { near.take("a") }
+        assertEquals(listOf("a"), asked)
     }
 
     @Test

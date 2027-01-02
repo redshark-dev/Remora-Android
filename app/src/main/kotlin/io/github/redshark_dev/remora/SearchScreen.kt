@@ -177,6 +177,11 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
         Steps.add(if (at == null) Step.LibraryClosed else Step.LibraryOpened)
         shelf = at
     }
+    LaunchedEffect(search.asked) {
+        if (search.asked == null) return@LaunchedEffect
+        if (shelf != null) library(null)
+        home.asking = false
+    }
     shelf?.let { return LibraryScreen(it, news(), history(), colours, { library(null) }, open) }
     if (home.asking) return Question(search, colours)
     val scope = rememberCoroutineScope()
@@ -208,6 +213,15 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
     val selection = remember(search) { selection { (if (search.results.rest == null) home.feed else search.results).items.map { it.kept(null) } } }
     val selecting = selection.active
     BackHandler(selecting, selection::end)
+    LaunchedEffect(search.asked) {
+        val text = search.asked ?: return@LaunchedEffect
+        settings.close()
+        page.close()
+        selection.end()
+        field.setTextAndPlaceCursorAtEnd(text)
+        submit()
+        search.asked = null
+    }
     Screen(
         colours,
         if (selecting) R.drawable.ic_close else R.drawable.ic_library,
@@ -429,12 +443,12 @@ private fun Results(results: Feed<SearchResult>, list: LazyGridState, selection:
 }
 
 /** Fades out what runs up to the top edge. */
-fun Modifier.shade(colours: Colours, height: Dp) = drawWithCache {
+fun Modifier.shade(colours: Colours, height: Dp, runs: () -> Boolean = { true }) = drawWithCache {
     val shade = Size(size.width, height.toPx())
     val brush = Brush.verticalGradient(0f to colours.background, 0.6f to colours.background.copy(alpha = 0.8f), 1f to colours.background.copy(alpha = 0f), endY = shade.height)
     onDrawWithContent {
         drawContent()
-        drawRect(brush, size = shade)
+        if (runs()) drawRect(brush, size = shade)
     }
 }
 
@@ -457,7 +471,7 @@ fun Videos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp
     ClosesSwipe(list)
     LazyVerticalGrid(
         GridCells.Adaptive(width),
-        Modifier.fillMaxSize().awake().shade(colours, edges.calculateTopPadding() + 8.dp),
+        Modifier.fillMaxSize().awake().shade(colours, edges.calculateTopPadding() + 8.dp) { list.canScrollBackward },
         list,
         PaddingValues(16.dp, edges.calculateTopPadding() + head, 16.dp, edges.calculateBottomPadding()),
         verticalArrangement = Arrangement.spacedBy(between),

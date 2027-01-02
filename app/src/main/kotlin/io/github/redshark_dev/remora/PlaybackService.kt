@@ -8,6 +8,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.media3.common.ForwardingSimpleBasePlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
@@ -30,9 +31,15 @@ class PlaybackService : MediaSessionService() {
         notifications.setSmallIcon(R.drawable.ic_notification)
         setMediaNotificationProvider(notifications)
         val app = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val player = QueuePlayer(playback)
-        scope.launch { snapshotFlow { Triple(playback.loading, playback.hasNext, playback.hasPrevious) }.collect { player.refresh() } }
-        session = MediaSession.Builder(this, player).setSessionActivity(app).build()
+        val players = mutableMapOf<Player, QueuePlayer>()
+        fun open() = players.getOrPut(playback.player) { QueuePlayer(playback) }
+        session = MediaSession.Builder(this, open()).setSessionActivity(app).build()
+        scope.launch {
+            snapshotFlow { listOf(playback.player, playback.loading, playback.hasNext, playback.hasPrevious) }.collect {
+                session.player = open()
+                open().refresh()
+            }
+        }
         addSession(session)
     }
 

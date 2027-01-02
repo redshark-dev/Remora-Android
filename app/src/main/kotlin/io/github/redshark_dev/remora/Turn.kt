@@ -1,5 +1,6 @@
 package io.github.redshark_dev.remora
 
+import android.view.SurfaceView
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateTo
@@ -10,22 +11,27 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.ScaleFactor
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
-import coil3.compose.AsyncImage
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.roundToIntRect
+import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Moves from Short to Short with the finger. Only 1 video has a surface, the others show their picture. */
+/** Moves from Short to Short with the finger. */
 class Turn(private val playback: Playback, private val height: Float, private val density: Float) {
     /** How far the open Short is from its place. */
     var offset by mutableFloatStateOf(0f)
@@ -38,44 +44,54 @@ class Turn(private val playback: Playback, private val height: Float, private va
         offset = (if (leads(to)) to else offset + it / 2).coerceIn(-height, height)
     }
 
+    /** The next Short plays from here on, while it still comes to its place. */
     suspend fun release(velocity: Float) = drag.drag {
         val up = if (offset == 0f) velocity < 0 else offset < 0
         val towards = if (up) -velocity else velocity
-        val turns = flips(abs(offset) / height, towards / density)
-        val goes = turns && leads(if (up) -1f else 1f)
-        // Without a neighbour it says why, if loading failed.
-        if (turns && !goes) turn(up)
-        val way = if (!goes) 0f else if (up) -height else height
-        try {
-            AnimationState(offset, velocity).animateTo(way, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium, 4f)) { offset = value }
-        } finally {
-            // The next Short takes a few frames to set up, so that waits for the end of the way or for the next finger.
-            if (goes && abs(offset) > height / 2 && leads(way)) {
-                turn(up)
-                offset -= way
-            }
+        if (flips(abs(offset) / height, towards / density)) {
+            val goes = leads(if (up) -1f else 1f)
+            // Without a neighbour it says why, if loading failed.
+            if (up) playback.next() else playback.previous()
+            if (goes) offset += if (up) height else -height
         }
+        AnimationState(offset, velocity).animateTo(0f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium, 4f)) { offset = value }
     }
-
-    private fun turn(up: Boolean) = if (up) playback.next() else playback.previous()
 }
 
-/** The open Short lies under its picture until the first frame is there. */
+/** The open Short and those beside it, each under a shape until its first picture is there. */
 @Composable
-fun Pictures(playback: Playback, turn: Turn, height: Float, covered: () -> Boolean, place: (Size, Float) -> Size) {
-    val scale = object : ContentScale {
-        override fun computeScaleFactor(srcSize: Size, dstSize: Size) =
-            place(dstSize, srcSize.width / srcSize.height).let { ScaleFactor(it.width / srcSize.width, it.height / srcSize.height) }
+fun Scenes(playback: Playback, turn: Turn, height: Float, awake: Boolean, place: (Scene) -> Rect) {
+    for (scene in playback.scenes) key(scene) {
+        AndroidView(
+            { SurfaceView(it).also(scene.player::setVideoSurfaceView) },
+            Modifier.graphicsLayer {
+                // One that waits for nothing keeps its surface out of sight.
+                val at = if (scene === playback.scene) 0 else listOf(playback.before?.id, null, playback.after?.id).indexOf(scene.waiting ?: "") - 1
+                translationY = if (at < -1) 2 * height else (turn.offset + at * height).roundToInt().toFloat()
+            }.layout { measurable, constraints ->
+                val room = place(scene).roundToIntRect()
+                val placed = measurable.measure(Constraints.fixed(room.width, room.height))
+                layout(constraints.maxWidth, constraints.maxHeight) { placed.place(room.left, room.top) }
+            },
+            onRelease = scene.player::clearVideoSurfaceView,
+        ) { it.keepScreenOn = awake }
     }
-    for ((id, at) in listOf(playback.before?.id to -1, playback.short?.video to 0, playback.after?.id to 1)) if (id != null) key(id) {
-        Box(
-            Modifier
-                .offset { IntOffset(0, (turn.offset + at * height).roundToInt()) }
-                .graphicsLayer { alpha = if (at != 0 || covered()) 1f else 0f }
-                .fillMaxSize()
-                .background(Color.Black),
-        ) {
-            if (at != 0 || !playback.stopped) AsyncImage("https://i.ytimg.com/vi/$id/oar2.jpg", null, Modifier.fillMaxSize(), contentScale = scale)
+    for (at in -1..1) key(at) {
+        val bare by remember(playback, turn) {
+            derivedStateOf {
+                when (at) {
+                    0 -> !playback.framed || playback.soundOnly
+                    else -> (if (at < 0) playback.before else playback.after)?.takeIf { turn.offset * at < 0 }?.let { beside -> playback.scenes.none { it.waiting == beside.id && it.framed } } ?: false
+                }
+            }
+        }
+        if (bare) Box(Modifier.offset { IntOffset(0, (turn.offset + at * height).roundToInt()) }.fillMaxSize().background(Color.Black)) {
+            if (at != 0 || !playback.stopped && !playback.soundOnly) {
+                val light = remember { Light(true) }
+                val seen = LocalSeen.current
+                LaunchedEffect(light) { light.shine(seen) }
+                Box(Modifier.fillMaxSize().shape(light, dark, 0.dp))
+            }
         }
     }
 }
