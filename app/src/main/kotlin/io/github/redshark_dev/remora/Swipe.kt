@@ -102,8 +102,8 @@ private const val TOSS_SECONDS = 0.05f
 /** A side without buttons gives way only a little. */
 private const val RESISTANCE = 0.15f
 
-/** [icon] is asked for only once the button shows. */
-class SwipeAction(@param:StringRes val label: Int, val icon: @Composable () -> Int, val run: () -> Unit)
+/** [icon] is asked for only once the button shows. While it has a [share], the bar draws a ring that fills up instead. */
+class SwipeAction(@param:StringRes val label: Int, val icon: @Composable () -> Int, val share: (() -> Float)? = null, val run: () -> Unit)
 
 /** Where something stays that was let go at [offset], having rested at [from]. The buttons are [left] and [right] wide, 0 without any. */
 fun restOf(from: Float, offset: Float, velocity: Float, left: Float, right: Float): Float {

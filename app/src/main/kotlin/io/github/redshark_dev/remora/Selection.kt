@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -199,7 +200,9 @@ fun Selecting(selection: Selection<*>, actions: List<SwipeAction>, colours: Colo
         Row(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
             actions.forEach {
                 Box(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClick = it.run), Alignment.Center) {
-                    Icon(it.icon(), stringResource(it.label), colours.text)
+                    val label = stringResource(it.label)
+                    if (it.share == null) Icon(it.icon(), label, colours.text)
+                    else Spacer(Modifier.size(20.dp).semantics { contentDescription = label }.drawBehind { ring(it.share(), colours) })
                 }
             }
         }

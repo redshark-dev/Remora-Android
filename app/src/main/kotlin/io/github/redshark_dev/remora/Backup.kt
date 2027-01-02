@@ -6,13 +6,9 @@ import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
 import android.database.SQLException
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
-import android.provider.DocumentsContract
-import android.provider.DocumentsContract.Document
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,8 +57,8 @@ class Backup(private val app: Remora) {
     private val scope = MainScope()
     private val turn = Mutex()
 
-    /** Apart from the settings, because the folder belongs to this device. */
-    private val notes by lazy { app.getSharedPreferences("backup", Context.MODE_PRIVATE) }
+    val place = Place(app, "backup")
+    private val notes get() = place.notes
 
     /** Null until one was chosen. */
     var folder by mutableStateOf<Folder?>(null)
@@ -127,7 +123,7 @@ class Backup(private val app: Remora) {
         }
     }
 
-    private fun folder() = notes.getString(NAME, null)?.let { name ->
+    private fun folder() = place.name?.let { name ->
         Folder(name, notes.getLong(LAST, 0).takeIf { it > 0 }, Trouble.entries.find { it.name == notes.getString(TROUBLE, null) })
     }
 
@@ -135,15 +131,7 @@ class Backup(private val app: Remora) {
         scope.launch {
             turn.withLock {
                 withContext(Dispatchers.IO) {
-                    val files = app.contentResolver
-                    files.takePersistableUriPermission(tree, ACCESS)
-                    files.persistedUriPermissions.filter { it.uri != tree }.forEach { files.releasePersistableUriPermission(it.uri, ACCESS) }
-                    notes.edit {
-                        // What lies in another folder is no longer ours to delete.
-                        if (notes.getString(TREE, null) != tree.toString()) clear()
-                        putString(TREE, tree.toString())
-                        putString(NAME, nameOf(documentOf(tree)).orEmpty())
-                    }
+                    place.choose(tree)
                     folder = folder()
                 }
             }
@@ -158,61 +146,36 @@ class Backup(private val app: Remora) {
     /** False if another try may help. */
     suspend fun saveByItself() = turn.withLock {
         withContext(Dispatchers.IO) {
-            val tree = notes.getString(TREE, null)?.toUri() ?: return@withContext true
-            deletePart()
+            if (place.name == null) return@withContext true
+            place.deletePart()
             val trouble = try {
-                val parent = documentOf(tree)
-                val new = DocumentsContract.createDocument(app.contentResolver, parent, BACKUP_TYPE, "remora-auto-${LocalDate.now()}.db") ?: throw IOException("$tree takes no file")
-                notes.edit { putString(PART, new.toString()) }
+                val new = place.create(BACKUP_TYPE, "remora-auto-${LocalDate.now()}.db")
                 write(new)
                 val written = notes.getString(WRITTEN, null).orEmpty().lines().filter(String::isNotEmpty) + new.toString()
+                place.finished()
                 notes.edit {
-                    remove(PART)
                     remove(TROUBLE)
                     putLong(LAST, System.currentTimeMillis())
                     putString(WRITTEN, written.takeLast(KEPT).joinToString("\n"))
                 }
-                written.dropLast(KEPT).forEach { delete(it.toUri()) }
+                written.dropLast(KEPT).forEach { place.delete(it.toUri()) }
                 null
             } catch (_: IOException) {
-                troubleWith(tree)
+                trouble()
             } catch (_: RuntimeException) {
                 // Whatever the app behind the folder throws arrives here.
-                troubleWith(tree)
+                trouble()
             }
             folder = folder()
             trouble != Trouble.Failed
         }
     }
 
-    private fun troubleWith(tree: Uri): Trouble {
-        deletePart()
-        val trouble = if (nameOf(documentOf(tree)) == null) Trouble.Gone else Trouble.Failed
+    private fun trouble(): Trouble {
+        place.deletePart()
+        val trouble = if (place.gone()) Trouble.Gone else Trouble.Failed
         notes.edit { putString(TROUBLE, trouble.name) }
         return trouble
-    }
-
-    /** Also what is left when Android ended the app while it saved. */
-    private fun deletePart() {
-        delete(notes.getString(PART, null)?.toUri() ?: return)
-        notes.edit { remove(PART) }
-    }
-
-    private fun delete(document: Uri) {
-        try {
-            DocumentsContract.deleteDocument(app.contentResolver, document)
-        } catch (_: IOException) {
-        } catch (_: RuntimeException) {
-        }
-    }
-
-    private fun documentOf(tree: Uri) = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-
-    /** Null if the [document] is gone. */
-    private fun nameOf(document: Uri) = try {
-        app.contentResolver.query(document, arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
-    } catch (_: RuntimeException) {
-        null
     }
 
     fun read(from: List<Uri>) {
@@ -251,7 +214,7 @@ class Backup(private val app: Remora) {
             single == null -> throw Unreadable(R.string.unknown_file)
             starts(single, "{") -> open(single).use { jsonIn(it, System.currentTimeMillis()) }
             starts(single, "SQLite format 3") -> R.string.import_from_remora to open(single).use { copied(it, ::stockIn) }
-            else -> open(single).use { textIn(it, nameOf(single).orEmpty().substringBeforeLast('.'), System.currentTimeMillis()) }
+            else -> open(single).use { textIn(it, app.nameOf(single).orEmpty().substringBeforeLast('.'), System.currentTimeMillis()) }
         }
     }
 
@@ -389,10 +352,6 @@ const val BACKUP_TYPE = "application/octet-stream"
 /** So many that the app saved by itself stay. */
 private const val KEPT = 5
 private const val JOB = 1
-private const val ACCESS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-private const val TREE = "tree"
-private const val NAME = "name"
 private const val WRITTEN = "written"
-private const val PART = "part"
 private const val LAST = "last"
 private const val TROUBLE = "trouble"

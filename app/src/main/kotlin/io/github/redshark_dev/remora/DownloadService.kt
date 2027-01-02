@@ -6,16 +6,29 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.job.JobParameters
 import android.app.job.JobService
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.PowerManager
+import androidx.annotation.DrawableRes
 import androidx.annotation.RequiresApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+fun Context.channelForDownloads() =
+    getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(DOWNLOADS, getString(R.string.downloads), NotificationManager.IMPORTANCE_LOW))
+
+/** Tells of work on the downloads that goes on without the app on the screen. */
+fun Context.working(@DrawableRes icon: Int, title: String): Notification.Builder = Notification.Builder(this, DOWNLOADS)
+    .setSmallIcon(icon)
+    .setContentTitle(title)
+    .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+    .setOngoing(true)
+    .setOnlyAlertOnce(true)
 
 /** Android runs it as a job. Before Android 14 there is none that lasts as long as a download, so there it is a foreground service. */
 class DownloadService : JobService() {
@@ -25,7 +38,7 @@ class DownloadService : JobService() {
 
     override fun onCreate() {
         super.onCreate()
-        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(DOWNLOADS, getString(R.string.downloads), NotificationManager.IMPORTANCE_LOW))
+        channelForDownloads()
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
@@ -73,14 +86,9 @@ class DownloadService : JobService() {
         val video = downloads.wanted.value?.find { it.video == id }
         val size = downloads.rows.value[id]?.size ?: 0
         val text = downloads.waits.value?.let(::getString)
-        return Notification.Builder(this, DOWNLOADS)
-            .setSmallIcon(R.drawable.ic_download)
-            .setContentTitle(video?.title ?: getString(R.string.downloads))
+        return working(R.drawable.ic_download, video?.title ?: getString(R.string.downloads))
             .setContentText(text)
             .setProgress(if (text == null) 1_000 else 0, if (size > 0) ((downloads.loaded[id] ?: 0) * 1_000 / size).toInt() else 0, id != null && size == 0L)
-            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
             .build()
     }
 

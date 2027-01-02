@@ -183,8 +183,9 @@ fun ListPage(list: OpenList, page: Sheet, colours: Colours, top: Dp, bottom: Dp)
                 mine.write { mark(list.id, videos, true) }
                 selection.end()
             }
+            val export = if (list.id == DOWNLOADS) exporting { selection.chosen.map(Kept::video) } else null
             val removes = list.feed == null && list.id != Shelf.Liked.name && list.id != Shelf.Disliked.name
-            Selecting(selection, selection.actions(loads = list.id != DOWNLOADS) { it } + listOfNotNull(remove.takeIf { removes }), colours) {
+            Selecting(selection, selection.actions(loads = list.id != DOWNLOADS) { it } + listOfNotNull(export, remove.takeIf { removes }), colours) {
                 Crossfade(if (editing) Pill.Edit else if (list.searching) Pill.Search else Pill.Play, animationSpec = tween(150)) {
                     when (it) {
                         Pill.Edit -> PillButton(R.drawable.ic_check, R.string.done, colours, white = true, press = ::endEditing)
@@ -274,7 +275,7 @@ private fun FromHere(list: OpenList, colours: Colours, top: Dp, end: Dp, endSear
         // In Saved the button takes a video out, so it stays there to be brought back.
         fun back() = mine.write { mark(list.id, listOf(video.video), false) }
         val swipes = swipesOf(video.video, shelf == Shelf.Saved) { video }
-        val sides = if (video.gone && shelf == null) Swipes(swipes.right, listOf(SwipeAction(R.string.bring_back, { R.drawable.ic_undo }, ::back))) else if (downloads != null) Swipes(swipes.right, listOf(SwipeAction(R.string.delete, { R.drawable.ic_trash }) { mine.write { mark(list.id, listOf(video.video), true) } }))
+        val sides = if (video.gone && shelf == null) Swipes(swipes.right, listOf(SwipeAction(R.string.bring_back, { R.drawable.ic_undo }, run = ::back))) else if (downloads != null) Swipes(swipes.right, listOf(SwipeAction(R.string.delete, { R.drawable.ic_trash }) { mine.write { mark(list.id, listOf(video.video), true) } }))
         else swipes
         val result = titles.shown(video)
         val row = rows[video.video] ?: Download(video.video)

@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
                     app.backup.plan()
                     app.updates.look()
                     app.downloads.look()
+                    app.exports.look()
                 }
             }
             val asks = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -123,7 +124,7 @@ class MainActivity : ComponentActivity() {
                 links.makeRoom()
                 search.asked = text
             } }
-            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalShared provides shared, LocalTitles provides app.titles, LocalHome provides app.home, LocalPlayback provides playback, LocalWatched provides app.watched, LocalSearches provides app.searches, LocalUpdates provides app.updates, LocalCrashes provides app.crashes, LocalBackup provides app.backup, LocalDownloads provides app.downloads, LocalBells provides app.bells, LocalReminders provides app.reminders, LocalSearchFor provides searchFor, LocalSunk provides sunk::floatValue) {
+            CompositionLocalProvider(LocalIndication provides Press, LocalHapticFeedback provides haptics, LocalSettings provides app.settings, LocalMessage provides playback.message, LocalMyLists provides app.lists, LocalShared provides shared, LocalTitles provides app.titles, LocalHome provides app.home, LocalPlayback provides playback, LocalWatched provides app.watched, LocalSearches provides app.searches, LocalUpdates provides app.updates, LocalCrashes provides app.crashes, LocalBackup provides app.backup, LocalDownloads provides app.downloads, LocalExports provides app.exports, LocalBells provides app.bells, LocalReminders provides app.reminders, LocalSearchFor provides searchFor, LocalSunk provides sunk::floatValue) {
                 Box(Modifier.showWhile { !playing || !short && !mini.large && !inPictureInPicture }) {
                     CompositionLocalProvider(LocalJoined provides (playing || crashed || update != null), LocalSeen provides { playback.id == null || !short && !mini.large }) {
                         LinkPages(links, playback::open) { SearchScreen(search, { news }, { history }, playback::open) }
