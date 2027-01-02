@@ -159,4 +159,20 @@ class ZipsTest {
         assertEquals(listOf(Triple(a, "Anna", "https://picture/a"), Triple(b, "", null)), stock.subscriptions.map { Triple(it.channel, it.name, it.picture) })
         assertEquals(Stock(), stock.newTo(stock))
     }
+
+    @Test
+    fun `reads the zips in a backup of Namida`() {
+        val (title, stock) = read(
+            "LOCAL_FILES.zip" to zip("yt_subs.json" to "broken".toByteArray()),
+            "YOUTUBE_FILES.zip" to zip("Youtube/yt_subs.json" to """{"$a":{"title":"Anna","channelID":"$a","subscribed":true},"$b":{"title":"Ben","channelID":"$b","subscribed":false}}""".toByteArray()),
+            "YOUTUBE_TEMPDIR_Youtube History.zip" to zip(
+                "20601.json" to """[{"id":"video-bbbbb","watch":{"date":1780000100000,"isYTMusic":false}},{"id":"video-ccccc","watch":{"date":1780000050000,"isYTMusic":true}}]""".toByteArray(),
+                "20600.json" to """[{"id":"video-aaaaa","watch":{"date":1779999000000,"isYTMusic":false}}]""".toByteArray(),
+            ),
+        )!!
+        assertEquals(R.string.import_from_namida, title)
+        assertEquals(listOf(a to "Anna"), stock.subscriptions.map { it.channel to it.name })
+        assertEquals(listOf("video-bbbbb" to 1_780_000_100_000, "video-aaaaa" to 1_779_999_000_000), stock.history.map { it.video to it.opened })
+        assertEquals(Stock(), stock.newTo(stock))
+    }
 }

@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalSerializationApi::class)
+
 package io.github.redshark_dev.remora
 
 import androidx.sqlite.SQLiteConnection
@@ -23,6 +25,16 @@ fun zipIn(zip: InputStream, now: Long, database: (InputStream, (SQLiteConnection
             name in SKYTUBE -> R.string.import_from_skytube to database(files) { skyTubeIn(it, now) }
             name.endsWith("state_updater_data") -> R.string.import_from_smarttube to smartTubeHistoryIn(files.reader().readText())
             name.endsWith("channel_group_data") -> R.string.import_from_smarttube to smartTubeChannelsIn(files.reader().readText(), now)
+            name.startsWith("YOUTUBE_") && name.endsWith(".zip") -> zipIn(files, now, database)
+            name == "yt_subs.json" -> R.string.import_from_namida to Stock(
+                Json.decodeFromStream<JsonObject>(files).values.mapNotNull { it as? JsonObject }.filter { it["subscribed"].yes }.mapNotNull { subscription(it["channelID"].text, it["title"].text, null, now) },
+            )
+            // 1 file per day.
+            NAMIDA.matches(name) -> R.string.import_from_namida to Stock(
+                history = Json.decodeFromStream<JsonArray>(files).objects.mapNotNull { row ->
+                    (row["watch"] as? JsonObject)?.takeIf { !it["isYTMusic"].yes }?.let { opening("namida", row["id"].text, opened = it["date"].number) }
+                },
+            )
             else -> null
         }
     }.filter { (_, stock) -> stock != Stock() }.toList()
@@ -39,7 +51,6 @@ fun zipIn(zip: InputStream, now: Long, database: (InputStream, (SQLiteConnection
 }
 
 /** Its stores hold links, and a cache tells what it knows of them. They are of many sites, and only those to YouTube count. Its times are seconds. */
-@OptIn(ExperimentalSerializationApi::class)
 private fun grayjayIn(files: ZipInputStream, now: Long): Stock {
     val rows = generateSequence(files::getNextEntry).filter { it.name in GRAYJAY }.associate { it.name to Json.decodeFromStream<JsonArray>(files) }
     val videos = rows["cache_videos"].objects.associateBy { it["url"].text }
@@ -106,3 +117,5 @@ private fun smartTubeChannelsIn(groups: String, now: Long) = Stock(
     groups.substringBefore("%OB%").split("%AR%").map { it.split("&sgi;") }.filter { it[0] == "1000" && it.size > 3 }.flatMap { it[3].split("&sga;") }.map { it.split("&ci;") }
         .mapNotNull { subscription(it.getOrNull(2), it[0].takeIf { it != "null" }, it.getOrNull(1)?.takeIf { it != "null" }, now) }.distinctBy(Subscription::channel),
 )
+
+private val NAMIDA = Regex("""\d+\.json""")
