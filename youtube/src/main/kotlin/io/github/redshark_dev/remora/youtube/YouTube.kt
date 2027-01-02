@@ -37,7 +37,9 @@ open class Unplayable(reason: String, val passing: Boolean = false) : Exception(
 class NotStarted(val video: Video, val start: Long?, reason: String) : Unplayable(reason)
 
 /** Reached, but without the answer asked for. */
-class Refused(reason: String, val code: Int) : IOException(reason)
+class Refused(reason: String, val code: Int) : IOException(reason) {
+    val throttled get() = code == 429
+}
 
 /** What still runs or has just ended. Its places are not those of the video YouTube makes of it. */
 class Stream(val live: Boolean, val seekable: Boolean)
@@ -315,6 +317,7 @@ class YouTube(
         return try {
             ask(track)
         } catch (e: Refused) {
+            if (e.throttled) throw e
             ask(video(id).captions.find { it.id == track.id } ?: throw e)
         }
     }

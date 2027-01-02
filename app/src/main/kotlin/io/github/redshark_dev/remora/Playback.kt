@@ -15,6 +15,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityManager
 import androidx.annotation.OptIn
+import androidx.annotation.StringRes
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -942,14 +943,14 @@ class Playback(private val app: Remora) : Player.Listener {
         reading?.cancel()
         val asked = Transcript(track)
         transcript = asked
-        fun failed() {
-            asked.failed = Feed.Rest.Failed(R.string.captions_failed) {
+        fun failed(@StringRes reason: Int = R.string.captions_failed) {
+            asked.failed = Feed.Rest.Failed(reason) {
                 read(track)
                 prefer()
             }
             if (wanted != track.id) return
             wanted = null
-            message.value = Message(app.getString(R.string.captions_failed), { if (this.id == id) choose(track) })
+            message.value = Message(app.getString(reason), { if (this.id == id) choose(track) })
         }
         reading = scope.launch {
             try {
@@ -957,8 +958,8 @@ class Playback(private val app: Remora) : Player.Listener {
                 asked.sentences = withContext(Dispatchers.Default) { lines.sentences() }
                 asked.lines = lines
                 watch()
-            } catch (_: IOException) {
-                failed()
+            } catch (e: IOException) {
+                failed(if (e is Refused && e.throttled) R.string.captions_refused else R.string.captions_failed)
             } catch (_: Unplayable) {
                 failed()
             } catch (_: IllegalArgumentException) {
