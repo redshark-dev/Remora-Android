@@ -171,7 +171,6 @@ private suspend fun join(files: List<File>, to: FileOutputStream, came: (Long) -
                 it.selectTrack(0)
                 muxer.addTrack(MediaFormatUtil.createFormatFromMediaFormat(it.getTrackFormat(0)))
             }
-            var sample = ByteBuffer.allocateDirect(1 shl 20)
             var written = 0L
             var told = 0L
             while (true) {
@@ -179,8 +178,8 @@ private suspend fun join(files: List<File>, to: FileOutputStream, came: (Long) -
                 val next = sources.indices.filter { sources[it].sampleTrackIndex >= 0 }.minByOrNull { sources[it].sampleTime } ?: break
                 val source = sources[next]
                 val size = source.sampleSize.toInt()
-                if (size > sample.capacity()) sample = ByteBuffer.allocateDirect(size * 2)
-                sample.clear()
+                // The muxer keeps it until it writes the next second.
+                val sample = ByteBuffer.allocate(size)
                 source.readSampleData(sample, 0)
                 muxer.writeSampleData(tracks[next], sample, BufferInfo(source.sampleTime, size, source.sampleFlags))
                 source.advance()
