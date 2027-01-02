@@ -171,4 +171,9 @@ class DownloadsTest {
     fun `names a file so that every storage takes it`() {
         for ((title, name) in listOf("Was ist das? | Teil 1/2" to "Was ist das Teil 1 2", "AC/DC: \"Live\"\n" to "AC DC Live", ".NET in 100 s" to "NET in 100 s", "Ärger 🎉" to "Ärger 🎉", "???" to "")) assertEquals(name, fileName(title))
     }
+
+    @Test
+    fun `an export that stops before the end of a file is not whole`() {
+        assertEquals(listOf(true, true, true, false, false), listOf(59_980_000L to 60_000_000L, 59_000_000L to 60_000_000L, 59_980_000L to 0L, 57_000_000L to 60_000_000L, 0L to 60_000_000L).map { (last, length) -> atEnd(last, length) })
+    }
 }

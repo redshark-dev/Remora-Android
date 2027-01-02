@@ -7,6 +7,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.MediaFormat
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
@@ -20,6 +21,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.media3.common.util.MediaFormatUtil
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.source.BundledExtractorsAdapter
+import androidx.media3.exoplayer.source.ProgressiveMediaExtractor
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.PositionHolder
 import androidx.media3.inspector.MediaExtractorCompat
 import androidx.media3.muxer.BufferInfo
 import androidx.media3.muxer.Mp4Muxer
@@ -165,24 +171,41 @@ class Exports(private val app: Remora) {
 /** Puts the only track of each file into 1 mp4, as it is. [came] is told how many bytes are written. */
 @OptIn(UnstableApi::class)
 private suspend fun join(context: Context, files: List<File>, to: FileOutputStream, came: (Long) -> Unit) {
-    val sources = files.map { file -> MediaExtractorCompat(context).apply { setDataSource(file.path) } }
+    // MediaExtractorCompat takes an error for the end of the file.
+    var broken: Throwable? = null
+    val sources = files.map { file ->
+        val reader = BundledExtractorsAdapter(DefaultExtractorsFactory())
+        val watched = object : ProgressiveMediaExtractor by reader {
+            override fun read(next: PositionHolder) = try {
+                reader.read(next)
+            } catch (e: Throwable) {
+                broken = e
+                throw e
+            }
+        }
+        MediaExtractorCompat(watched, DefaultDataSource.Factory(context)).apply { setDataSource(file.path) }
+    }
     try {
         Mp4Muxer.Builder(SeekableMuxerOutput.of(to)).setSampleBatchingEnabled(true).build().use { muxer ->
             val tracks = sources.map {
                 it.selectTrack(0)
                 muxer.addTrack(MediaFormatUtil.createFormatFromMediaFormat(it.getTrackFormat(0)))
             }
+            val last = LongArray(sources.size)
             var written = 0L
             var told = 0L
             while (true) {
                 currentCoroutineContext().ensureActive()
-                val next = sources.indices.filter { sources[it].sampleTrackIndex >= 0 }.minByOrNull { sources[it].sampleTime } ?: break
+                val next = sources.indices.filter { sources[it].sampleTrackIndex >= 0 }.minByOrNull { sources[it].sampleTime }
+                broken?.let { throw IOException(it) }
+                if (next == null) break
                 val source = sources[next]
                 val size = source.sampleSize.toInt()
                 // The muxer keeps it until it writes the next second.
                 val sample = ByteBuffer.allocate(size)
                 source.readSampleData(sample, 0)
                 muxer.writeSampleData(tracks[next], sample, BufferInfo(source.sampleTime, size, source.sampleFlags))
+                last[next] = maxOf(last[next], source.sampleTime)
                 source.advance()
                 written += size
                 if (written - told > TOLD) {
@@ -190,11 +213,17 @@ private suspend fun join(context: Context, files: List<File>, to: FileOutputStre
                     came(written)
                 }
             }
+            sources.forEachIndexed { i, it ->
+                if (!atEnd(last[i], it.getTrackFormat(0).getLong(MediaFormat.KEY_DURATION, 0))) throw IOException("${files[i]} ends early")
+            }
         }
     } finally {
         sources.forEach(MediaExtractorCompat::release)
     }
 }
+
+/** Zeros in a damaged mp4 count as a box up to the end of the file, so reading stops there without an error. */
+fun atEnd(last: Long, length: Long) = last >= length - 2_000_000
 
 /** Without what some storages refuse, and never hidden. */
 fun fileName(title: String) = title.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), " ").replace(Regex(" +"), " ").trim().trimStart('.', ' ')
