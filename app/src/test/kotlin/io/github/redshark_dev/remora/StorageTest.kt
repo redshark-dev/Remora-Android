@@ -125,20 +125,29 @@ class StorageTest {
     }
 
     @Test
-    fun `only a video known by its ID takes the title that has loaded`() {
+    fun `only what is known by its ID takes what has loaded`() {
         BundledSQLiteDriver().open(":memory:").use { storage ->
             storage.create(schema(20))
-            for ((list, title) in listOf("known" to "Mine", "new" to "")) {
-                storage.execSQL("INSERT INTO kept (video, list, title, channel, seconds, since, position, gone, short) VALUES ('a', '$list', '$title', '', 0, 7, 3, 0, 0)")
+            for ((id, title) in listOf("known" to "Mine", "new" to "")) {
+                storage.execSQL("INSERT INTO kept (video, list, title, channel, seconds, since, position, gone, short) VALUES ('a', '$id', '$title', '', 0, 7, 3, 0, 0)")
+                storage.execSQL("INSERT INTO history (id, video, title, channel, name, seconds, opened, place, played, watched, short) VALUES ('$id', 'a', '$title', '', '', 0, 7, 0, 0, 0, 0)")
+                storage.execSQL("INSERT INTO subscription (channel, name, since) VALUES ('$id', '$title', 7)")
             }
-            storage.prepare(TELL).use {
-                listOf("Theirs", "Channel", "90", "5", "1", "UCa", "a").forEachIndexed { index, value -> it.bindText(index + 1, value) }
+            fun run(query: String, vararg values: String) = storage.prepare(query).use {
+                values.forEachIndexed { index, value -> it.bindText(index + 1, value) }
                 it.step()
             }
+            for (query in listOf(TELL, TELL_HISTORY)) run(query, "Theirs", "Channel", "90", "5", "1", "UCa", "a")
+            for (channel in listOf("known", "new")) run(LOADED, "9", "picture", "Theirs", channel)
             assertEquals(
-                listOf(listOf("known", "Mine", "0", "7"), listOf("new", "Theirs", "90", "7")),
-                storage.rows("SELECT list, title, seconds, since FROM kept ORDER BY list").map { it.values.toList() },
+                listOf(listOf("known", "Mine", "", null, "0", "7"), listOf("new", "Theirs", "Channel", "UCa", "90", "7")),
+                storage.rows("SELECT list, title, channel, channelId, seconds, since FROM kept ORDER BY list").map { it.values.toList() },
             )
+            assertEquals(
+                listOf(listOf("known", "Mine", "", "", "0", "7"), listOf("new", "Theirs", "Channel", "UCa", "90", "7")),
+                storage.rows("SELECT id, title, name, channel, seconds, opened FROM history ORDER BY id").map { it.values.toList() },
+            )
+            assertEquals(listOf("Mine", "Theirs"), storage.rows("SELECT name FROM subscription ORDER BY channel").map { it["name"] })
         }
     }
 

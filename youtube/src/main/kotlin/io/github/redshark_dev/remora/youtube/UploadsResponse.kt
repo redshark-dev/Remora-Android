@@ -27,7 +27,7 @@ private fun NodeList.elements() = List(length) { item(it) as Element }
 
 /** Without it the answer is about 60 times as large. */
 internal const val CHANNEL_FIELDS =
-    "metadata.channelMetadataRenderer.avatar," +
+    "metadata.channelMetadataRenderer(avatar,title)," +
         "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.richGridRenderer.contents.richItemRenderer.content.lockupViewModel" +
             "(contentId,contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text," +
             "metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content)"
@@ -36,7 +36,7 @@ internal const val CHANNEL_FIELDS =
  * `lengths` holds the last 30 videos by ID, with a word instead of the length while one is live or has yet to start.
  * Shorts and past live streams are missing. `views` says how many watch those that are live, and `starts` when the others begin.
  */
-class Channel(val picture: String?, val lengths: Map<String, String>, val views: Map<String, String>, val starts: Map<String, Long>)
+class Channel(val name: String?, val picture: String?, val lengths: Map<String, String>, val views: Map<String, String>, val starts: Map<String, Long>)
 
 internal fun channelIn(response: String): Channel {
     val answer = json.parseToJsonElement(response)
@@ -45,7 +45,7 @@ internal fun channelIn(response: String): Channel {
     val views = videos.mapNotNull { (id, video) -> video.all("text").mapNotNull { it.text("content") }.firstOrNull(::countsViews)?.let { id to it } }.toMap()
     val starts = videos.filter { (id) -> lengths[id] == UPCOMING }.mapNotNull { (id, video) -> video.all("text").firstNotNullOfOrNull { it.text("content")?.let(::startOf) }?.let { id to it } }.toMap()
     val picture = answer.find("avatar")?.let { json.decodeFromJsonElement<Thumbnails>(it).largest }?.let(::avatar)
-    return Channel(picture, lengths, views, starts)
+    return Channel(answer.find("channelMetadataRenderer")?.text("title"), picture, lengths, views, starts)
 }
 
 /** The size asked for stands in the link, and no answer offers a fitting one. */

@@ -172,7 +172,7 @@ fun Subscriptions.load(channel: String, youtube: YouTube): Outcome {
         val length = page?.lengths?.get(it.id) ?: if (start != null) UPCOMING else old?.length?.takeIf { page == null || it != UPCOMING }
         NewVideo(it.id, channel, it.title, it.published, it.short, length, page?.views?.get(it.id) ?: it.views?.let(::views), start)
     }
-    replace(channel, videos, System.currentTimeMillis(), page?.picture)
+    replace(channel, videos, System.currentTimeMillis(), page?.picture, page?.name)
     return Outcome.Loaded
 }
 

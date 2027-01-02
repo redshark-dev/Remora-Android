@@ -149,6 +149,7 @@ fun HistoryPage(history: OpenHistory, colours: Colours, edges: PaddingValues, op
     val shown = history.shown ?: return
     val settings = LocalSettings.current
     val paused = settings[Switch.PauseHistory]
+    LoadTitles(history.list, remember(shown) { shown.filter { it.title.isEmpty() }.associate { it.id to it.video } })
     val days = remember(shown) { shown.days(ZoneId.systemDefault()) }
     val first = days.keys.firstOrNull().takeUnless { paused }
     Box(Modifier.fillMaxSize()) {
@@ -182,17 +183,18 @@ private fun HistoryRow(history: OpenHistory, row: Opening, colours: Colours, ope
     val gone = history.gone(row)
     val selection = history.selection
     val selecting = selection.active
+    val video = LocalTitles.current.shown(row.kept())
     Swipeable(
         listOf(
             if (gone) SwipeAction(R.string.bring_back, { R.drawable.ic_undo }) { history.bringBack(row) }
             else SwipeAction(R.string.remove, { R.drawable.ic_trash }) { history.remove(listOf(row)) },
         ),
         colours,
-        { if (gone) history.bringBack(row) else if (!selecting) open(row.kept().result(), history.reel(row)) },
+        { if (gone) history.bringBack(row) else if (!selecting) open(video, history.reel(row)) },
         if (gone) emptyList() else swipesOf(row.video) { row.kept() }.right,
         marked = if (selecting && !gone) row.id in selection else null,
         mark = { selection.tap(row.id) }.takeUnless { gone },
-    ) { SmallRow(row.kept().result(), colours, gone, it, share = row::share) }
+    ) { SmallRow(video, colours, gone, it, share = row::share) }
 }
 
 private val thisYear = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
@@ -200,6 +202,8 @@ private val anyYear = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
 
 @Composable
 fun named(day: LocalDate): String {
+    // An import without times.
+    if (day.year < 1971) return stringResource(R.string.no_date)
     val today = LocalDate.now()
     return when (day) {
         today -> stringResource(R.string.today)

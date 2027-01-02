@@ -64,6 +64,9 @@ data class NewVideoOfChannel(val video: String, val channel: String, val name: S
 const val REJOIN = "UPDATE subscription SET left_at = NULL, bell = CASE WHEN bell IS NOT NULL AND left_at > :now - 60000 THEN :now ELSE :bell END WHERE channel = :channel AND left_at IS NOT NULL"
 const val RING_BELLS = "UPDATE subscription SET bell = CASE WHEN :now IS NOT NULL THEN coalesce(bell, :now) END WHERE left_at IS NULL AND (:channel IS NULL OR channel = :channel)"
 
+/** An import may know no more of a channel than its ID. */
+const val LOADED = "UPDATE subscription SET loaded = :now, picture = coalesce(:picture, picture), name = CASE WHEN name = '' THEN coalesce(:name, '') ELSE name END WHERE channel = :channel"
+
 @Dao
 interface Subscriptions {
     @Query("SELECT EXISTS(SELECT 1 FROM subscription WHERE channel = :channel AND left_at IS NULL)")
@@ -120,8 +123,8 @@ interface Subscriptions {
     @Query("SELECT channel FROM subscription WHERE loaded <= :until AND left_at IS NULL")
     fun loadedUntil(until: Long): List<String>
 
-    @Query("UPDATE subscription SET loaded = :now, picture = coalesce(:picture, picture) WHERE channel = :channel")
-    fun loaded(channel: String, now: Long, picture: String?): Int
+    @Query(LOADED)
+    fun loaded(channel: String, now: Long, picture: String?, name: String?): Int
 
     @Query("SELECT video, channel, name, title, published, short, length, views, picture, start FROM new_video JOIN subscription USING (channel) WHERE left_at IS NULL ORDER BY published DESC LIMIT 1000")
     fun newVideos(): Flow<List<NewVideoOfChannel>>
@@ -143,8 +146,8 @@ interface Subscriptions {
 
     /** Does nothing if the channel was removed while its videos loaded. */
     @Transaction
-    fun replace(channel: String, videos: List<NewVideo>, now: Long, picture: String?) {
-        if (loaded(channel, now, picture) == 0) return
+    fun replace(channel: String, videos: List<NewVideo>, now: Long, picture: String?, name: String?) {
+        if (loaded(channel, now, picture, name) == 0) return
         forget(channel)
         add(videos)
         moveReminders()
@@ -251,8 +254,14 @@ interface Library {
     @Query(TELL)
     fun tell(video: String, title: String, channel: String, seconds: Long, published: Long?, short: Boolean, channelId: String)
 
+    @Query(TELL_HISTORY)
+    fun tellHistory(video: String, title: String, channel: String, seconds: Long, published: Long?, short: Boolean, channelId: String)
+
     @Transaction
-    fun tell(facts: Map<String, Facts>) = facts.forEach { (video, it) -> tell(video, it.title, it.channel, it.seconds, it.published, it.short, it.channelId) }
+    fun tell(facts: Map<String, Facts>) = facts.forEach { (video, it) ->
+        tell(video, it.title, it.channel, it.seconds, it.published, it.short, it.channelId)
+        tellHistory(video, it.title, it.channel, it.seconds, it.published, it.short, it.channelId)
+    }
 
     @Query("UPDATE own_list SET used = :now WHERE id IN (:lists)")
     fun use(lists: Set<String>, now: Long)
@@ -332,6 +341,7 @@ interface Library {
 
 /** To every row that knows no more than its ID. */
 const val TELL = "UPDATE kept SET title = :title, channel = :channel, seconds = :seconds, published = :published, short = :short, channelId = :channelId WHERE video = :video AND title = ''"
+const val TELL_HISTORY = "UPDATE history SET title = :title, name = :channel, seconds = :seconds, published = :published, short = :short, channel = :channelId WHERE video = :video AND title = ''"
 
 /** What was tapped on a post, for YouTube counts only votes of an account. */
 @Entity(tableName = "post_tap")

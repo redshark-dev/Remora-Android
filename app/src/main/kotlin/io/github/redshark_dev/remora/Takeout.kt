@@ -283,8 +283,8 @@ private fun plain(time: String) = buildString {
     }
 }.trim()
 
-private val CHANNEL = Regex("""UC[\w-]{22}""")
-private val VIDEO = Regex("""[\w-]{11}""")
+val CHANNEL = Regex("""UC[\w-]{22}""")
+val VIDEO = Regex("""[\w-]{11}""")
 private val WATCH = Regex("""https://www\.youtube\.com/watch\?v=([\w-]{11})(?:&.*)?""")
 private val CELL = Regex("""mdl-typography--body-1">(.*?)</div>""", RegexOption.DOT_MATCHES_ALL)
 private val CAPTION = Regex("""mdl-typography--caption">(.*?)</div>""", RegexOption.DOT_MATCHES_ALL)
