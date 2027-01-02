@@ -371,7 +371,11 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (!stopped && !controls.scrubbing) playback.caption?.let { Caption(it, if (fullscreen.on) titleType else smallTitleType) }
-        Pills(playback, Modifier.align(Alignment.End).then(if (fullscreen.on) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) else Modifier))
+        Pills(
+            playback,
+            Modifier.align(Alignment.End).then(if (fullscreen.on) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) else Modifier),
+            room = if (controls.shown && !fullscreen.on) 1 else 2,
+        )
     }
 
     AnimatedVisibility(loading && !stopped, Modifier.align(Alignment.Center), fadeIn(), fadeOut()) { Spinner(64.dp, Color.White, shadow = 0.15f) }
@@ -480,13 +484,14 @@ private fun Offered(offer: Playback.Offer, playback: Playback) {
     }
 }
 
-/** A part may run while the button for the highlight shows, so each has its place. */
+/** A part may run while the button for the highlight shows, so each has its place. With [room] for 1, that of the part stays: a second one would cover the button to pause. */
 @Composable
-fun Pills(playback: Playback, modifier: Modifier) = Column(modifier, horizontalAlignment = Alignment.End) {
-    AnimatedContent(playback.jump.takeIf { !playback.stopped }, Modifier, { fadeIn(blink) togetherWith fadeOut(blink) using null }, Alignment.BottomEnd) {
+fun Pills(playback: Playback, modifier: Modifier, room: Int = 2) = Column(modifier, horizontalAlignment = Alignment.End) {
+    val part = (playback.skip ?: playback.skippable).takeIf { !playback.stopped }
+    AnimatedContent(playback.jump.takeIf { !playback.stopped && (part == null || room > 1) }, Modifier, { fadeIn(blink) togetherWith fadeOut(blink) using null }, Alignment.BottomEnd) {
         if (it != null) Pill(stringResource(R.string.highlight_at, clock(playback.running(it.place))), R.drawable.ic_next, R.string.skip, left(it.since) { playback.forget(it) }, playback::toHighlight)
     }
-    AnimatedContent((playback.skip ?: playback.skippable).takeIf { !playback.stopped }, Modifier, { fadeIn(blink) togetherWith fadeOut(blink) using null }, Alignment.BottomEnd) {
+    AnimatedContent(part, Modifier, { fadeIn(blink) togetherWith fadeOut(blink) using null }, Alignment.BottomEnd) {
         when (it) {
             is Playback.Skip -> Pill(ofPart(R.string.part_skipped, it.part), R.drawable.ic_undo, R.string.undo, left(it.since) { playback.forget(it) }, playback::bringBack)
             is Segment -> Skippable(it, playback)
