@@ -515,17 +515,19 @@ class Playback(private val app: Remora) : Player.Listener {
     fun open(video: SearchResult, reel: Reel? = null, at: Long? = null) {
         if (video.id != id || video.short && short == null) {
             val below = below()
-            if (video.short) {
-                small = true
-                play(queue, short = beside(queue.playOne(video.kept(null), now())), reel = reel)
+            val given = {
                 views = video.views
                 picture = video.picture
+                linked = at
+                this.below = below.copy(added = queue)
+            }
+            if (video.short) {
+                small = true
+                play(queue, short = beside(queue.playOne(video.kept(null), now())), reel = reel, given = given)
             } else {
                 mini = false
-                start(video, reel)
+                play(queue.adding { playOne(video.kept(null), now()) }, reel = reel, given = given)
             }
-            this.below = below.copy(added = queue)
-            linked = at
             return
         }
         if (at != null) if (player.mediaItemCount == 0) linked = at else if (at < (this.video?.seconds ?: 0) * 1_000) player.seekTo(at)
@@ -533,12 +535,6 @@ class Playback(private val app: Remora) : Player.Listener {
         if (stopped) return retry()
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
         player.playWhenReady = true
-    }
-
-    private fun start(video: SearchResult, reel: Reel? = null) {
-        play(queue.adding { playOne(video.kept(null), now()) }, reel = reel)
-        views = video.views
-        picture = video.picture
     }
 
     /** No key of the queue is negative. */
@@ -706,7 +702,7 @@ class Playback(private val app: Remora) : Player.Listener {
         queue.advance(now())?.let { play(it, passes = true) }
     }
 
-    private fun play(now: Queue, skipping: Boolean = false, passes: Boolean = skipping, short: Queued? = null, reel: Reel? = null) {
+    private fun play(now: Queue, skipping: Boolean = false, passes: Boolean = skipping, short: Queued? = null, reel: Reel? = null, given: () -> Unit = {}) {
         Steps.add(Step.VideoOpened)
         skipped = skipping
         this.passes = passes
@@ -721,6 +717,8 @@ class Playback(private val app: Remora) : Player.Listener {
         below = null
         change(now)
         id = current?.video
+        // A remembered answer is there before load returns.
+        given()
         load()
         player.playWhenReady = true
     }
@@ -1160,7 +1158,10 @@ class Playback(private val app: Remora) : Player.Listener {
     fun follow() {
         val video = following?.video
         countdown = null
-        video?.let { start(it) }
+        if (video != null) play(queue.adding { playOne(video.kept(null), now()) }) {
+            views = video.views
+            picture = video.picture
+        }
     }
 
     override fun onPositionDiscontinuity(before: Player.PositionInfo, after: Player.PositionInfo, reason: Int) {
