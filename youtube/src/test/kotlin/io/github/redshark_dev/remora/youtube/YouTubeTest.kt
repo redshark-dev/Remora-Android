@@ -327,6 +327,33 @@ class YouTubeTest {
     }
 
     @Test
+    fun `follows a channel that YouTube forwards once, and only on YouTube`() {
+        val old = "https://www.youtube.com/@HikakinTV"
+        val new = "https://www.youtube.com/hikakintv"
+        val channel = """{"endpoint":{"browseEndpoint":{"browseId":"UCZf__ehlCEBPop-_sldpBUQ"}}}"""
+        fun to(address: String) = """{"endpoint":{"urlEndpoint":{"url":"$address"}}}"""
+        fun follow(vararg answers: Pair<String, String>): Pair<String?, Int> {
+            var asked = 0
+            val youtube = YouTube { url ->
+                val body = ByteArrayOutputStream()
+                object : HttpURLConnection(url) {
+                    override fun connect() = Unit
+                    override fun disconnect() = Unit
+                    override fun usingProxy() = false
+                    override fun getOutputStream() = body
+                    override fun getResponseCode() = 200
+                    override fun getInputStream() = answers.first { (address) -> "\"$address\"" in "$body" }.second.byteInputStream().also { asked++ }
+                }
+            }
+            return youtube.channelAt(old) to asked
+        }
+        assertEquals("UCZf__ehlCEBPop-_sldpBUQ" to 1, follow(old to channel))
+        assertEquals("UCZf__ehlCEBPop-_sldpBUQ" to 2, follow(old to to(new), new to channel))
+        assertEquals(null to 2, follow(old to to(new), new to to(old)))
+        assertEquals(null to 1, follow(old to to("https://example.com/hikakintv")))
+    }
+
+    @Test
     fun `asks for the country in English`() {
         val asked = mutableListOf<String>()
         var translated = false
