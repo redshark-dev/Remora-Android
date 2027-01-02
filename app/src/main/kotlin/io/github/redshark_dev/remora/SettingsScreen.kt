@@ -173,6 +173,7 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
             val mode = LocalContext.current.getSystemService(UiModeManager::class.java);
             { mode.setApplicationNightMode(it.night) }
         },
+        choice(R.string.videos_in_lists, videosInLists),
         choice(R.string.start_with, startPage),
         choice(R.string.vibration, vibration),
     ),

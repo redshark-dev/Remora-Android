@@ -143,6 +143,7 @@ class Choice<T>(val name: String, val options: List<T>, private val initial: T =
 }
 
 val theme = Choice("Theme", Theme.entries)
+val videosInLists = Choice("VideosInLists", VideoSize.entries)
 val startPage = Choice("StartPage", StartPage.entries)
 val doubleTap = Choice("DoubleTap", Jump.entries, Jump.Ten)
 val holding = Choice("Holding", Holding.entries, Holding.Double)
@@ -168,6 +169,12 @@ enum class Theme(override val label: Int, val night: Int) : Option {
     System(R.string.system, UiModeManager.MODE_NIGHT_AUTO),
     Light(R.string.light, UiModeManager.MODE_NIGHT_NO),
     Dark(R.string.dark, UiModeManager.MODE_NIGHT_YES),
+}
+
+/** Of the lists that suggest, find or tell of new videos. */
+enum class VideoSize(override val label: Int) : Option {
+    Large(R.string.large),
+    Small(R.string.small),
 }
 
 /** The page of the library the app starts on. */
