@@ -143,7 +143,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
     LaunchedEffect(following) { following?.run { runDown(time.last - time.first, time.first) { left = it } } }
     val ended = stage.state == Player.STATE_ENDED
     val running = stage.wanted && !ended
-    val controls = remember { Controls(shown = !stage.wanted) }
+    val controls = remember { Controls(mini.lock, shown = !stage.wanted) }
     val waiting = playback.video == null && !playback.standing || stage.wanted && stage.state == Player.STATE_BUFFERING && !controls.scrubbing
     val loading = lasts(waiting)
     val dim by animateFloatAsState(if (controls.shown || playback.stopped || playback.asks) 1f else 0f, blink)
@@ -213,8 +213,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             delay(1_000)
         }
     }
-    LaunchedEffect(sheet, fullscreen.moving) {
-        if (!fullscreen.moving) return@LaunchedEffect
+    LaunchedEffect(sheet, fullscreen.moving, mini.lock.on) {
+        if (!fullscreen.moving && !mini.lock.on) return@LaunchedEffect
         shared.value = null
         queueSheet.close()
         commentSheet.close()

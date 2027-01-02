@@ -208,6 +208,7 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         switch(R.string.small_window, Switch.SmallWindow),
         choice(R.string.double_tap, doubleTap),
         choice(R.string.holding, holding),
+        switch(R.string.lock_in_fullscreen, Switch.LockInFullscreen),
         Entry(R.string.speed) { colours, _ ->
             val settings = LocalSettings.current
             var open by remember { mutableStateOf(false) }

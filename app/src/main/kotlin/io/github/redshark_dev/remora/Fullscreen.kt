@@ -134,7 +134,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
     private fun follow() {
         val now = posture.turned(moving) ?: return
         val free = Settings.System.getInt(activity.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
-        if (!free || !turns || !mini.large) return
+        if (!free || !turns || !mini.large || mini.lock.on && now == 0) return
         if (on && now != 0) {
             side = now
             orient()
@@ -178,6 +178,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
 
     /** A link can make the player small without a way back through the large one. */
     fun leave() {
+        mini.lock.on = false
         on = false
         turn = 0f
         activity.showBars()
@@ -231,7 +232,7 @@ class Fullscreen(private val activity: Activity, private val scope: CoroutineSco
     fun release(velocity: Float, reach: Float) {
         if (ignored || moving) return
         val forward = (if (on) velocity else -velocity) / activity.resources.displayMetrics.density
-        if (flips(if (on) drop else pull, forward)) return toggle()
+        if (!mini.lock.on && flips(if (on) drop else pull, forward)) return toggle()
         touch = scope.launch {
             if (on) animate(drop, 0f, velocity / reach, LET_GO) { value, _ -> drop = value }
             else animate(pull, 0f, -velocity / reach, LET_GO) { value, _ -> pull = value }
