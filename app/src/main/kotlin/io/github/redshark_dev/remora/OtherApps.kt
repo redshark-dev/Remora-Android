@@ -2,12 +2,14 @@ package io.github.redshark_dev.remora
 
 import io.github.redshark_dev.remora.youtube.videoId
 import java.io.InputStream
+import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromStream
+import org.w3c.dom.Element
 
 /** With the title of the import page. */
 @OptIn(ExperimentalSerializationApi::class)
@@ -18,6 +20,22 @@ fun jsonIn(file: InputStream, now: Long): Pair<Int, Stock> {
         json["format"].text == "Piped" -> R.string.import_from_piped to pipedIn(json, now)
         else -> R.string.import_from_newpipe to subscriptionsIn(json, now)
     }
+}
+
+/** OPML with the feeds of channels, or links to videos as yt-dlp takes them, which become a list with the [name] of the file. */
+fun textIn(file: InputStream, name: String, now: Long): Pair<Int, Stock> {
+    // No text holds a NUL, so a large file of another kind is not read to its end.
+    val lines = file.bufferedReader().lineSequence().takeWhile { '\u0000' !in it }.map { it.trim(' ', '\t', '\uFEFF') }.filter(String::isNotEmpty).toList()
+    if (lines.firstOrNull()?.startsWith('<') == true) return R.string.import_from_opml to Stock(channelsIn(lines.joinToString("\n"), now))
+    return R.string.import_from_links to listed("links", listOf(name to lines.filter { it[0] !in "#;]" }.mapNotNull(::videoId)), now)
+}
+
+private fun channelsIn(opml: String, now: Long): List<Subscription> {
+    val outlines = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(opml.byteInputStream()).getElementsByTagName("outline")
+    return List(outlines.length) { outlines.item(it) as Element }.mapNotNull { outline ->
+        val channel = FEED.find(outline.getAttribute("xmlUrl"))?.groupValues?.get(1) ?: return@mapNotNull null
+        Subscription(channel, outline.getAttribute("title").ifEmpty { outline.getAttribute("text") }, now)
+    }.distinctBy(Subscription::channel)
 }
 
 /** IDs only. The history starts with the oldest and tells no times, so its rows count up from 1970. */
@@ -55,3 +73,5 @@ private fun listed(source: String, playlists: List<Pair<String, List<String>>>, 
 
 private val JsonElement?.objects get() = (this as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 private val JsonElement?.texts get() = (this as? JsonArray).orEmpty().mapNotNull { it.text }
+
+private val FEED = Regex("""youtube\.com/feeds/videos\.xml\?channel_id=(UC[\w-]{22})""")

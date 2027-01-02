@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.xml.sax.SAXException
 
 /** How often a backup is saved without being asked for. */
 enum class Often(override val label: Int, val every: Duration?) : Option {
@@ -141,7 +142,7 @@ class Backup(private val app: Remora) {
                         // What lies in another folder is no longer ours to delete.
                         if (notes.getString(TREE, null) != tree.toString()) clear()
                         putString(TREE, tree.toString())
-                        putString(NAME, nameOf(tree).orEmpty())
+                        putString(NAME, nameOf(documentOf(tree)).orEmpty())
                     }
                     folder = folder()
                 }
@@ -160,7 +161,7 @@ class Backup(private val app: Remora) {
             val tree = notes.getString(TREE, null)?.toUri() ?: return@withContext true
             deletePart()
             val trouble = try {
-                val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+                val parent = documentOf(tree)
                 val new = DocumentsContract.createDocument(app.contentResolver, parent, BACKUP_TYPE, "remora-auto-${LocalDate.now()}.db") ?: throw IOException("$tree takes no file")
                 notes.edit { putString(PART, new.toString()) }
                 write(new)
@@ -186,7 +187,7 @@ class Backup(private val app: Remora) {
 
     private fun troubleWith(tree: Uri): Trouble {
         deletePart()
-        val trouble = if (nameOf(tree) == null) Trouble.Gone else Trouble.Failed
+        val trouble = if (nameOf(documentOf(tree)) == null) Trouble.Gone else Trouble.Failed
         notes.edit { putString(TROUBLE, trouble.name) }
         return trouble
     }
@@ -205,9 +206,10 @@ class Backup(private val app: Remora) {
         }
     }
 
-    /** Null if the folder is gone. */
-    private fun nameOf(tree: Uri) = try {
-        val document = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+    private fun documentOf(tree: Uri) = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+
+    /** Null if the [document] is gone. */
+    private fun nameOf(document: Uri) = try {
         app.contentResolver.query(document, arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
     } catch (_: RuntimeException) {
         null
@@ -223,6 +225,8 @@ class Backup(private val app: Remora) {
                         stockOf(from)
                     } catch (_: IllegalArgumentException) {
                         // Names in a zip that are not in UTF-8, or broken JSON.
+                        throw Unreadable(R.string.unknown_file)
+                    } catch (_: SAXException) {
                         throw Unreadable(R.string.unknown_file)
                     } catch (_: SQLException) {
                         throw Unreadable(R.string.unknown_file)
@@ -246,7 +250,8 @@ class Backup(private val app: Remora) {
             from.all { starts(it, "PK\u0003\u0004") } -> single?.let(::newPipeIn)?.let { R.string.import_from_newpipe to it } ?: (R.string.import_from_takeout to takeoutIn(from))
             single == null -> throw Unreadable(R.string.unknown_file)
             starts(single, "{") -> open(single).use { jsonIn(it, System.currentTimeMillis()) }
-            else -> R.string.import_from_remora to open(single).use { copied(it, ::stockIn) }
+            starts(single, "SQLite format 3") -> R.string.import_from_remora to open(single).use { copied(it, ::stockIn) }
+            else -> open(single).use { textIn(it, nameOf(single).orEmpty().substringBeforeLast('.'), System.currentTimeMillis()) }
         }
     }
 

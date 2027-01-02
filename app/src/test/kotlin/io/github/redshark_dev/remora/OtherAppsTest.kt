@@ -2,6 +2,8 @@ package io.github.redshark_dev.remora
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import org.xml.sax.SAXException
 
 /** The files have the shape the apps write, with invented names. */
 class OtherAppsTest {
@@ -52,6 +54,38 @@ class OtherAppsTest {
             ),
             stock.history,
         )
+    }
+
+    @Test
+    fun `reads the channels of an OPML file`() {
+        fun read(opml: String) = textIn(opml.byteInputStream(), "feeds", NOW).let { (title, stock) -> title to stock.subscriptions.map { it.channel to it.name } }
+        val outlines = """<opml version="1.1"><body><outline text="Videos" title="Videos">
+            <outline text="Anna" title="Anna &amp; Co" type="rss" xmlUrl="https://www.youtube.com/feeds/videos.xml?channel_id=$a"/>
+            <outline text="Ben" type="rss" xmlUrl="http://youtube.com/feeds/videos.xml?channel_id=$b"/>
+            <outline text="Blog" type="rss" xmlUrl="https://blog.example/feed"/></outline></body></opml>"""
+        for (start in listOf("", "\uFEFF<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")) assertEquals(R.string.import_from_opml to listOf(a to "Anna & Co", b to "Ben"), read(start + outlines))
+        assertFailsWith<SAXException> { read("<opml>") }
+    }
+
+    @Test
+    fun `a list of links gets the name of its file`() {
+        val (title, stock) = textIn(
+            """
+            # https://www.youtube.com/watch?v=video-zzzzz
+            ; https://youtu.be/video-yyyyy
+            https://www.youtube.com/watch?v=video-bbbbb&t=5 # Walk
+
+              https://youtu.be/video-aaaaa
+            https://www.youtube.com/shorts/video-ccccc
+            https://youtu.be/video-bbbbb
+            https://blog.example/
+            """.byteInputStream(),
+            "Road", NOW,
+        )
+        assertEquals(R.string.import_from_links, title)
+        assertEquals(mapOf("Road" to listOf("video-bbbbb", "video-aaaaa", "video-ccccc")), stock.listed())
+        assertEquals(Stock(), stock.newTo(stock))
+        for (other in listOf("", "Nothing here", "a\u0000\nhttps://youtu.be/video-aaaaa")) assertEquals(Stock(), textIn(other.byteInputStream(), "Road", NOW).second, other)
     }
 }
 
