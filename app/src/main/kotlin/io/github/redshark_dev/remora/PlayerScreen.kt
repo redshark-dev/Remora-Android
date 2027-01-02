@@ -525,7 +525,10 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     if (shrinks) mini.drag(it) else fullscreen.drag(it / reach) { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
                 },
                 Orientation.Vertical,
-                onDragStarted = { fullscreen.grab(it.y, sideAt(it.x / (window.width - panel()), settings[onLeft], settings[onRight])) },
+                onDragStarted = {
+                    fullscreen.grab(it.y, sideAt(it.x / (window.width - panel()), settings[onLeft], settings[onRight]))
+                    if (fullscreen.levels.on) controls.shown = false
+                },
                 onDragStopped = { if (mini.large) fullscreen.release(it, reach) else mini.release(it, density.density) },
             ),
         ) {
