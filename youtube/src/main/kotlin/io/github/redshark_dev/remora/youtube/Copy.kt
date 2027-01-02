@@ -47,7 +47,7 @@ fun Video.copy(quality: Int, about: About): Copy {
     val names = files.entries.associate { it.value to it.key }
     return Copy(
         id, title, author, channel, seconds, short, thumbnail, storyboard, captions, language, about, files.quality,
-        dash(id, files.values.toList(), seconds) { "<BaseURL>${names[it]}</BaseURL>" },
+        dash(id, files.values.toList(), seconds, sounds.usual(youtube.dubbed())) { "<BaseURL>${names[it]}</BaseURL>" },
         files.mapValues { (_, it) -> Copy.Stream(streamOf(it.url!!), it.size!!, it.url) },
     )
 }
@@ -64,7 +64,8 @@ private fun Video.files(quality: Int): Map<String, Format>? {
     val (pictures, sounds) = formats.filter { it.size != null }.partition { it.width != null }
     val picture = pictures.filter { it.quality <= quality }.ifEmpty { pictures.sortedBy(Format::quality).take(1) }
         .maxWithOrNull(compareBy(Format::quality, { PICTURES.indexOf(it.codec) }, Format::bitrate))
-    val sound = sounds.maxWithOrNull(compareBy({ it.codec == "opus" }, Format::bitrate))
+    val usual = this.sounds.usual(youtube.dubbed())?.id
+    val sound = sounds.filter { it.audioTrack?.id == usual }.maxWithOrNull(compareBy({ it.codec == "opus" }, Format::bitrate))
     return when {
         sound == null -> null
         quality == Copy.SOUND_ONLY -> mapOf(Copy.SOUND to sound)

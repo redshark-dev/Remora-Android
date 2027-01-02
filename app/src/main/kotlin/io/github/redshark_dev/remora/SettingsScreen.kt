@@ -223,6 +223,7 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         choice(R.string.quality_on_wifi, qualityOnWifi),
         choice(R.string.quality_on_mobile, qualityOnMobile),
         choice(R.string.codec, codec, R.string.about_codec),
+        switch(R.string.dubbed_audio, Switch.DubbedAudio, R.string.about_dubbed_audio),
         cuts = listOf(10),
     ),
     Captions(

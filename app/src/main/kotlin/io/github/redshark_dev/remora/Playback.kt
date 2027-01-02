@@ -76,17 +76,21 @@ import io.github.redshark_dev.remora.youtube.Owner
 import io.github.redshark_dev.remora.youtube.Part
 import io.github.redshark_dev.remora.youtube.Refused
 import io.github.redshark_dev.remora.youtube.SearchResult
+import io.github.redshark_dev.remora.youtube.Sound
 import io.github.redshark_dev.remora.youtube.Track
 import io.github.redshark_dev.remora.youtube.Unplayable
 import io.github.redshark_dev.remora.youtube.Video
 import io.github.redshark_dev.remora.youtube.YouTube
+import io.github.redshark_dev.remora.youtube.labelOf
+import io.github.redshark_dev.remora.youtube.playable
 import io.github.redshark_dev.remora.youtube.sentences
 import io.github.redshark_dev.remora.youtube.streamOf
-import io.github.redshark_dev.remora.youtube.withoutHdrAndDubs
+import io.github.redshark_dev.remora.youtube.usual
 import java.io.File
 import java.io.IOException
 import java.io.SequenceInputStream
 import java.time.LocalDate
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
@@ -271,6 +275,11 @@ class Playback(private val app: Remora) : Player.Listener {
     var quality by mutableStateOf<Int?>(null)
     private var rested by mutableStateOf<Int?>(null)
     private var tracks by mutableStateOf(Tracks.EMPTY)
+
+    private var heard by mutableStateOf<String?>(null)
+
+    /** What is heard of a video with several. Choosing another holds for this video only, and until then the settings do. */
+    val sound by derivedStateOf { video?.sounds?.run { find { it.id == heard } ?: usual(app.dubbed()) } }
 
     /** Those the phone can play, from the lowest on. */
     val qualities by derivedStateOf { tracks.streams().map { it.quality }.distinct().sorted() }
@@ -489,6 +498,11 @@ class Playback(private val app: Remora) : Player.Listener {
                 scenes.forEach { it.player.trackSelectionParameters = it.player.trackSelectionParameters.buildUpon().setPreferredVideoMimeType(mime).build() }
             }
         }
+        scope.launch {
+            snapshotFlow { id?.let { id -> sound?.let { labelOf(id, it.id) } } }.drop(1).collect { label ->
+                scenes.forEach { it.player.trackSelectionParameters = it.player.trackSelectionParameters.buildUpon().setPreferredAudioLabels(*listOfNotNull(label).toTypedArray()).build() }
+            }
+        }
         scope.launch { snapshotFlow { passed to offered }.collect { watch() } }
         scope.launch { snapshotFlow { preferred to app.settings[Switch.CaptionsOn] }.collect { prefer() } }
         scope.launch {
@@ -583,7 +597,7 @@ class Playback(private val app: Remora) : Player.Listener {
         val known = below
         if (short != null && known != null) return known.copy(queue = queue)
         val place = if (standing) place else maxOf(player.currentPosition, left).takeUnless { player.mediaItemCount == 0 || player.playbackState == Player.STATE_ENDED || player.isCurrentMediaItemLive }
-        return Below(queue, queue, place, chosen, quality, track.takeIf { picked }, picked, views, picture, opening)
+        return Below(queue, queue, place, chosen, quality, heard, track.takeIf { picked }, picked, views, picture, opening)
     }
 
     /** Only the answer of YouTube tells what a link leads to. */
@@ -818,6 +832,7 @@ class Playback(private val app: Remora) : Player.Listener {
             place = waiting.place
             chosen = waiting.speed
             quality = waiting.quality
+            heard = waiting.heard
             if (waiting.picked) pick(waiting.track)
             views = waiting.views
             picture = waiting.picture
@@ -846,6 +861,7 @@ class Playback(private val app: Remora) : Player.Listener {
         chosen = null
         quality = null
         rested = null
+        heard = null
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
         choose(null)
         reading?.cancel()
@@ -891,6 +907,11 @@ class Playback(private val app: Remora) : Player.Listener {
             evictor.evict(cache, 0)
             cache.cacheSpace
         }
+    }
+
+    fun hear(sound: Sound) {
+        heard = sound.id
+        Steps.add(Step.SoundChosen)
     }
 
     /** Holds for this video, whatever the settings say. */
@@ -1075,7 +1096,7 @@ class Playback(private val app: Remora) : Player.Listener {
             .build()
         val item = MediaItem.Builder().setMediaId(id).setMediaMetadata(metadata).setUri(loaded.hls.takeIf { loaded.overHls }).build()
         return loaded to when {
-            manifest == null -> HlsMediaSource.Factory(streams).setPlaylistParserFactory(Playlists(id, over)).createMediaSource(item)
+            manifest == null -> HlsMediaSource.Factory(streams).setPlaylistParserFactory(Playlists(id, over, app.dubbed())).createMediaSource(item)
             copy == null -> source(id, loaded).createMediaSource(manifest, item)
             else -> DashMediaSource.Factory(FileDataSource.Factory()).createMediaSource(manifest, item)
         }
@@ -1416,6 +1437,7 @@ class Playback(private val app: Remora) : Player.Listener {
         val place: Long?,
         val speed: Float?,
         val quality: Int?,
+        val heard: String?,
         val track: Track?,
         val picked: Boolean,
         val views: String?,
@@ -1593,10 +1615,10 @@ class Playback(private val app: Remora) : Player.Listener {
             if (info.exception is Refused) C.TIME_UNSET else super.getRetryDelayMsFor(info)
     }
 
-    /** Names the pictures by their [video], so that a chosen quality finds them. YouTube marks the end of a stream that is [over] too late. */
-    private class Playlists(private val video: String, private val over: Boolean) : HlsPlaylistParserFactory {
+    /** Names the pictures by their [video], so that a chosen quality finds them, and the sounds like our own manifest does. YouTube marks the end of a stream that is [over] too late. */
+    private class Playlists(private val video: String, private val over: Boolean, private val dubbed: Locale?) : HlsPlaylistParserFactory {
         override fun createPlaylistParser() = ParsingLoadable.Parser<HlsPlaylist> { uri, input ->
-            val playlist = HlsPlaylistParser().parse(uri, withoutHdrAndDubs(input.readBytes().decodeToString()).byteInputStream())
+            val playlist = HlsPlaylistParser().parse(uri, playable(input.readBytes().decodeToString()).byteInputStream())
             if (playlist is HlsMultivariantPlaylist) named(playlist) else playlist
         }
 
@@ -1606,9 +1628,15 @@ class Playback(private val app: Remora) : Player.Listener {
         }
 
         private fun named(playlist: HlsMultivariantPlaylist) = playlist.run {
+            val usual = audios.map { Sound(it.name, it.name) }.usual(dubbed)?.id
             HlsMultivariantPlaylist(
                 baseUri, tags, variants.map { it.copyWithFormat(it.format.buildUpon().setLabel(video).build()) },
-                videos, audios, subtitles, closedCaptions, muxedAudioFormat, muxedCaptionFormats,
+                videos,
+                audios.map {
+                    val format = it.format.buildUpon().setLabel(labelOf(video, it.name)).setRoleFlags(if (it.name == usual) 0 else C.ROLE_FLAG_DUB).build()
+                    HlsMultivariantPlaylist.Rendition(it.url, format, it.groupId, it.name, it.stableRenditionId)
+                },
+                subtitles, closedCaptions, muxedAudioFormat, muxedCaptionFormats,
                 hasIndependentSegments, variableDefinitions, sessionKeyDrmInitData, contentSteeringInfo,
             )
         }

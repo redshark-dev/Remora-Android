@@ -28,6 +28,7 @@ enum class Step(val words: String) {
     Paused("Paused"),
     Resumed("Resumed"),
     CaptionsChosen("Captions chosen"),
+    SoundChosen("Audio chosen"),
     Searched("Searched"),
     ChannelOpened("Channel opened"),
     ListOpened("List opened"),
