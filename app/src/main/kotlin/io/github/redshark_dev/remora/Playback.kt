@@ -308,10 +308,14 @@ class Playback(private val app: Remora) : Player.Listener {
     /** Whether somebody chose captions for this video, or none. Until then the settings do. */
     private var picked = false
 
+    /** Those offered at once. */
+    val usual by derivedStateOf { video?.run { captions.usual(app.settings.languageOr(app.resources.configuration.locales[0]), language) }.orEmpty() }
+
     /** What the settings want. The captions of a stream that still runs would end where it was opened. */
-    private val preferred by derivedStateOf {
-        video?.takeIf { app.settings[Switch.CaptionsOn] && it.stream == null }?.run { captions.usual(app.settings.languageOr(app.resources.configuration.locales[0]), language).firstOrNull() }
-    }
+    private val preferred by derivedStateOf { usual.firstOrNull()?.takeIf { video?.stream == null } }
+
+    /** The transcript is of this one. With captions off it is the one they would have. */
+    val toRead by derivedStateOf { track ?: preferred }
 
     /** What stands on the video now. */
     var caption by mutableStateOf<String?>(null)
@@ -486,7 +490,7 @@ class Playback(private val app: Remora) : Player.Listener {
             }
         }
         scope.launch { snapshotFlow { passed to offered }.collect { watch() } }
-        scope.launch { snapshotFlow { preferred }.collect { prefer() } }
+        scope.launch { snapshotFlow { preferred to app.settings[Switch.CaptionsOn] }.collect { prefer() } }
         scope.launch {
             snapshotFlow { Triple(reel, short?.video, looks) }.collectLatest { (reel, id) ->
                 if (id != null) reel?.look(id) { scope.request { youtube.facts(it) }?.short == true }
@@ -897,7 +901,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     /** Loads nothing while nobody sees it. */
     private fun prefer() {
-        if (visible && !picked) choose(preferred)
+        if (visible && !picked) choose(preferred.takeIf { app.settings[Switch.CaptionsOn] })
     }
 
     private fun choose(track: Track?) {
@@ -918,7 +922,10 @@ class Playback(private val app: Remora) : Player.Listener {
         val asked = Transcript(track)
         transcript = asked
         fun failed() {
-            asked.failed = Feed.Rest.Failed(R.string.captions_failed) { read(track) }
+            asked.failed = Feed.Rest.Failed(R.string.captions_failed) {
+                read(track)
+                prefer()
+            }
             if (wanted != track.id) return
             wanted = null
             message.value = Message(app.getString(R.string.captions_failed), { if (this.id == id) choose(track) })

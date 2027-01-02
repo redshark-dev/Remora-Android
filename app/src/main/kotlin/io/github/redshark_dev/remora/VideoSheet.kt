@@ -61,7 +61,7 @@ fun VideoSheet(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifier)
     val card = chosen.takeIf { it in cards } ?: Card.Speed
     var all by remember(playback.id) { mutableStateOf(false) }
     if (all && captioned) return Languages(playback, sheet, bottom, modifier) { all = false }
-    val track = trackToRead(playback)
+    val track = playback.toRead
     var whole by remember(playback.id) { mutableStateOf(false) }
     if (whole && track != null) return WholeTranscript(playback, track, sheet, bottom, modifier) { whole = false }
     val below = track.takeIf { !sheet.beside }
