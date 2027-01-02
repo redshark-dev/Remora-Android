@@ -78,4 +78,33 @@ class ZipsTest {
         assertEquals(listOf(a), stock.subscriptions.map(Subscription::channel))
         assertEquals(Stock(), stock.newTo(stock))
     }
+
+    @Test
+    fun `reads what Grayjay keeps of YouTube`() {
+        val (title, stock) = read(
+            "exportInfo" to """{"version":"1"}""".toByteArray(),
+            "settings" to "{}".toByteArray(),
+            "stores/" to ByteArray(0),
+            "stores/subscriptions" to """["https://www.youtube.com/channel/$a","https://www.youtube.com/@ben","https://odysee.com/@carl"]""".toByteArray(),
+            "stores/playlists" to """["Road:::1-2\nhttps://www.youtube.com/watch?v=video-bbbbb\nhttps://odysee.com/@carl/song\nhttps://www.youtube.com/watch?v=video-aaaaa"]""".toByteArray(),
+            "stores/watch_later" to """["https://www.youtube.com/watch?v=video-ccccc"]""".toByteArray(),
+            "stores/history" to """["https://www.youtube.com/watch?v=video-aaaaa|||1780000000|||240|||Old","https://www.youtube.com/watch?v=video-bbbbb|||1780000100|||5|||Walk ||| run"]""".toByteArray(),
+            "plugins" to "{}".toByteArray(),
+            "cache_videos" to """[{"id":{"value":"video-aaaaa"},"name":"Tea","author":{"id":{"value":"$a"},"name":"Anna","url":"https://www.youtube.com/channel/$a"},"datetime":5,"url":"https://www.youtube.com/watch?v=video-aaaaa","duration":600}]""".toByteArray(),
+            "cache_channels" to """[{"id":{"value":"$a"},"name":"Anna","thumbnail":"https://picture/a","url":"https://www.youtube.com/channel/$a"},{"id":{"value":"$b"},"name":"Ben","thumbnail":null,"url":"https://www.youtube.com/@ben"}]""".toByteArray(),
+        )!!
+        assertEquals(R.string.import_from_grayjay, title)
+        assertEquals(listOf(Triple(a, "Anna", "https://picture/a"), Triple(b, "Ben", null)), stock.subscriptions.map { Triple(it.channel, it.name, it.picture) })
+        assertEquals(
+            listOf(
+                Opening("grayjay:video-aaaaa:1780000000", "video-aaaaa", "Tea", a, "Anna", 600, picture("video-aaaaa"), 5000, 1_780_000_000_000, 240_000),
+                Opening("grayjay:video-bbbbb:1780000100", "video-bbbbb", "Walk ||| run", "", "", 0, picture("video-bbbbb"), null, 1_780_000_100_000, 5000),
+            ),
+            stock.history,
+        )
+        assertEquals(listOf("Road"), stock.lists.map(OwnList::name))
+        assertEquals(listOf("video-bbbbb", "video-aaaaa"), stock.on(stock.lists[0].id))
+        assertEquals(listOf("video-ccccc"), stock.on(Shelf.Saved.name))
+        assertEquals(Stock(), stock.newTo(stock))
+    }
 }

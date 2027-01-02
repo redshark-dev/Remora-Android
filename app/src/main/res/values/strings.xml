@@ -272,6 +272,7 @@
     <string name="reading_failed">Reading the file failed</string>
     <string name="no_date">Without a date</string>
     <string name="unknown_file">Remora does not know this file</string>
+    <string name="locked_backup">This backup has a password. Save one without it in Grayjay</string>
     <string name="newer_backup">This backup needs a newer Remora</string>
     <string name="import_from_remora">Import from Remora</string>
     <string name="import_from_takeout">Import from Google Takeout</string>
@@ -284,6 +285,7 @@
     <string name="import_from_yattee">Import from Yattee</string>
     <string name="import_from_streamtube">Import from Stream Tube</string>
     <string name="import_from_tubehaus">Import from TubeHaus</string>
+    <string name="import_from_grayjay">Import from Grayjay</string>
     <string name="import_from_opml">Import from OPML</string>
     <string name="import_from_links">Import from a list of links</string>
     <string name="import_note">Nothing here is deleted. What exists stays as it is.</string>

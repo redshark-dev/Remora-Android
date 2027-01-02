@@ -211,6 +211,12 @@ class Backup(private val app: Remora) {
         return when {
             from.all { starts(it, "PK\u0003\u0004") } -> single?.let { open(it).buffered().use(::zipIn) } ?: (R.string.import_from_takeout to takeoutIn(from))
             single == null -> throw Unreadable(R.string.unknown_file)
+            // The backups Grayjay writes by itself are zips behind 8 bytes of its own.
+            starts(single, "\u0011\"3DGJ\u0001\u0000") -> open(single).buffered().use { file ->
+                repeat(8) { file.read() }
+                zipIn(file)
+            } ?: throw Unreadable(R.string.unknown_file)
+            starts(single, "\u0011\"3D") -> throw Unreadable(R.string.locked_backup)
             starts(single, "{") || starts(single, "[") -> open(single).use { jsonIn(it, System.currentTimeMillis()) }
             starts(single, "SQLite format 3") -> R.string.import_from_remora to open(single).use { copied(it, ::stockIn) }
             else -> open(single).use { textIn(it, app.nameOf(single).orEmpty().substringBeforeLast('.'), System.currentTimeMillis()) }
