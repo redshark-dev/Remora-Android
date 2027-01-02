@@ -40,16 +40,16 @@ class CaptionsTest {
         assertEquals(listOf(Line(1200, 3360, "in front of the\nelephants")), linesIn("""{"events":[{"tStartMs":1200,"dDurationMs":2160,"segs":[{"utf8":"in front of the\nelephants\n"}]},{"tStartMs":4000}]}"""))
 
     @Test
-    fun `an old address is asked for anew once`() {
+    fun `an old address is asked for anew once, a throttled one not at all`() {
         val asked = mutableListOf<String>()
-        fun youtube(served: String) = YouTube { url ->
+        fun youtube(served: String, refusal: Int = 404) = YouTube { url ->
             if (url.path == "/api/timedtext") asked += url.query
             object : HttpURLConnection(url) {
                 override fun connect() = Unit
                 override fun disconnect() = Unit
                 override fun usingProxy() = false
                 override fun getOutputStream() = ByteArrayOutputStream()
-                override fun getResponseCode() = if (url.path != "/api/timedtext" || served in url.query) 200 else 404
+                override fun getResponseCode() = if (url.path != "/api/timedtext" || served in url.query) 200 else refusal
                 override fun getInputStream() = when {
                     url.path.endsWith("visitor_id") -> """{"responseContext":{"visitorData":"v"}}"""
                     url.path.endsWith("player") -> PLAYER
@@ -62,6 +62,8 @@ class CaptionsTest {
         assertEquals(listOf("expire=1&fmt=json3", "expire=2&fmt=json3"), asked)
         assertFailsWith<Refused> { youtube(served = "none").lines("aqz-KE-bpKQ", old) }
         assertEquals(4, asked.size)
+        assertFailsWith<Refused> { youtube(served = "none", refusal = 429).lines("aqz-KE-bpKQ", old) }
+        assertEquals(5, asked.size)
     }
 
     private fun words(vararg words: Pair<Int, Long>) = words.map { (at, from) -> Line.Word(at, from) }
