@@ -23,7 +23,7 @@
 - Suggestions, subscriptions, history and lists without an account, all on your phone
 - Downloads, background play and a queue
 - SponsorBlock, captions, comments and a sleep timer
-- Backup, and import from Google Takeout and NewPipe
+- Backup, and import from Google Takeout, NewPipe and PipePipe
 
 Needs Android 13 or newer. This is an early version.
 

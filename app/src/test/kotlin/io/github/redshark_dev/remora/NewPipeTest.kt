@@ -71,6 +71,26 @@ class NewPipeTest {
     }
 
     @Test
+    fun `reads PipePipe, which has columns and services of its own`() {
+        val own = tables.map { table ->
+            listOf("is_thumbnail_permanent INTEGER NOT NULL, thumbnail_stream_id INTEGER NOT NULL" to "thumbnail_url TEXT", "is_upload_date_approximation INTEGER" to "is_upload_date_approximation INTEGER, is_paid INTEGER NOT NULL DEFAULT 0")
+                .fold(table) { it, (column, other) -> it.replace(column, other) }
+        }
+        val stock = read(
+            own,
+            "streams VALUES (1, 0, 'https://www.youtube.com/watch?v=video-aaaaa', 'Tea', 'VIDEO_STREAM', 600, 'Anna', 'https://www.youtube.com/channel/$a', NULL, 7, NULL, 5000, 1, 0)",
+            "streams VALUES (2, 5, 'https://www.bilibili.com/video/BV1aaaaaaaaa', 'Song', 'VIDEO_STREAM', 60, 'Ben', NULL, NULL, 7, NULL, 5000, 1, 0)",
+            "stream_history VALUES (1, 1000123, 2), (2, 2000000, 1)",
+            "stream_state VALUES (1, 240000)",
+            "playlists VALUES (1, 'Road', 'https://picture/road', 0)",
+            "playlist_stream_join VALUES (1, 2, 0), (1, 1, 1)",
+        )
+        assertEquals(listOf(Triple("Tea", a, 240_000L)), stock.history.map { Triple(it.title, it.channel, it.place) })
+        assertEquals(listOf("Road" to "newpipe:1:Road"), stock.lists.map { it.name to it.id })
+        assertEquals(listOf("newpipe:1:Road" to "video-aaaaa"), stock.kept.map { it.list to it.video })
+    }
+
+    @Test
     fun `reads the subscriptions of YouTube from the JSON file`() {
         fun read(json: String) = subscriptionsIn(json.byteInputStream(), NOW).subscriptions.map { it.channel to it.name }
         assertEquals(
