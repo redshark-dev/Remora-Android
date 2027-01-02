@@ -1,59 +1,44 @@
 {
-  "version": "0.4.0",
+  "version": "0.5.0",
   "changes": [
     {
-      "icon": "captions",
-      "name": "Captions",
-      "about": "Choose their size, look and language, and whether they are always on."
+      "icon": "download",
+      "name": "Download lists and channels",
+      "about": "Take a whole list or the newest videos of a channel with you. New ones come by themselves."
+    },
+    {
+      "icon": "export",
+      "name": "Export",
+      "about": "Save a download as an mp4 in a folder you choose."
+    },
+    {
+      "icon": "quality",
+      "name": "Other quality",
+      "about": "Stream a downloaded video in another quality than the one you keep."
     },
     {
       "icon": "transcript",
-      "name": "Transcript",
-      "about": "Read a video as text, and tap a sentence to go there."
-    },
-    {
-      "icon": "audio",
-      "name": "Audio languages",
-      "about": "Videos play in their original language. Pick another one in the player."
-    },
-    {
-      "icon": "fullscreen",
-      "name": "Zoom",
-      "about": "Pull with 2 fingers in fullscreen to fill the screen or look closer."
-    },
-    {
-      "icon": "brightness",
-      "name": "Brightness and volume",
-      "about": "Swipe up or down at the sides in fullscreen."
-    },
-    {
-      "icon": "lock",
-      "name": "Lock",
-      "about": "Keeps touches from doing anything in fullscreen, once you turn it on in the settings."
-    },
-    {
-      "icon": "skip",
-      "name": "Chapters and highlights",
-      "about": "Videos without chapters get those of YouTube. SponsorBlock adds those of viewers and the best part."
+      "name": "Original titles",
+      "about": "Videos are called what their channel called them, not what YouTube translated."
     },
     {
       "icon": "video",
-      "name": "Glow",
-      "about": "The colours of the video shine softly around it, once you turn it on in the settings."
+      "name": "Large or small videos",
+      "about": "Choose in the settings how large videos are in lists."
     },
     {
-      "icon": "search",
-      "name": "Hashtags",
-      "about": "Tap one in a description to search for it."
+      "icon": "like",
+      "name": "Better suggestions",
+      "about": "The home page also learns from what you subscribe to, save, share and pass by. All of it stays on your phone."
     },
     {
-      "icon": "download",
-      "name": "Downloads",
-      "about": "SponsorBlock works without a network too."
+      "icon": "library",
+      "name": "Import",
+      "about": "Bring your channels, lists and history from 13 more apps, such as FreeTube, LibreTube and SmartTube."
     }
   ],
   "fixed": [
-    "The reason why a video does not play stays on the screen.",
-    "Turning the phone back quickly was sometimes ignored."
+    "Captions say it when YouTube refuses them for now.",
+    "Old videos show their pictures."
   ]
 }
