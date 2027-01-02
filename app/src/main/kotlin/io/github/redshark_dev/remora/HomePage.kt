@@ -33,6 +33,7 @@ fun HomePage(list: LazyGridState, selection: Selection<Kept>, colours: Colours, 
     val home = LocalHome.current
     val feed = home.feed
     LoadAhead(feed, list)
+    Glances(home, list)
     LaunchedEffect(home, list, selection) {
         snapshotFlow { home.fresh != null && !list.scrolled && !list.isScrollInProgress && !selection.active }.filter { it }.collect { home.swap() }
     }

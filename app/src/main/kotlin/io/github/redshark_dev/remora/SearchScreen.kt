@@ -213,6 +213,7 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
     val selection = remember(search) { selection { (if (search.results.rest == null) home.feed else search.results).items.map { it.kept(null) } } }
     val selecting = selection.active
     BackHandler(selecting, selection::end)
+    val seen = LocalSeen.current
     LaunchedEffect(search.asked) {
         val text = search.asked ?: return@LaunchedEffect
         settings.close()
@@ -240,7 +241,7 @@ fun SearchScreen(search: Search, news: () -> News, history: () -> OpenHistory, o
                 field.setTextAndPlaceCursorAtEnd(it)
                 submit()
             }
-        } else CompositionLocalProvider(LocalOpenChannel provides openChannel) {
+        } else CompositionLocalProvider(LocalOpenChannel provides openChannel, LocalSeen provides { seen() && !settings.visible && !page.visible }) {
             if (empty) HomePage(start, selection, colours, edges, settings::show, open)
             else Results(search.results, list, selection, colours, edges, open)
         }

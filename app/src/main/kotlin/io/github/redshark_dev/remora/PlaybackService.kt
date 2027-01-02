@@ -85,7 +85,13 @@ private class QueuePlayer(private val playback: Playback) : ForwardingSimpleBase
         return MediaItemData.Builder("requested").setMediaItem(MediaItem.Builder().setMediaMetadata(metadata).build()).setIsPlaceholder(true).build()
     }
 
+    override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        playback.touched()
+        return super.handleSetPlayWhenReady(playWhenReady)
+    }
+
     override fun handleSeek(index: Int, position: Long, command: Int): ListenableFuture<*> {
+        playback.touched()
         when (command) {
             COMMAND_SEEK_TO_NEXT -> playback.next()
             COMMAND_SEEK_TO_PREVIOUS -> playback.previous()

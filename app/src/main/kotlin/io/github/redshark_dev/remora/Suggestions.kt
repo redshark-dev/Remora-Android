@@ -43,6 +43,7 @@ class Suggestions(private val youtube: YouTube, private val preferences: Prefere
     /** The page after the videos already [shown]. Fails only if nothing at all could be loaded. */
     suspend fun page(shown: Set<String>): Suggested = coroutineScope {
         val now = System.currentTimeMillis()
+        val passed = shown + withContext(threads) { preferences.tired() }
         val (liked, seen, sources) = withContext(threads) {
             val watched = preferences.all()
             val liked = (watched + preferences.taught()).together(now)
@@ -50,10 +51,10 @@ class Suggestions(private val youtube: YouTube, private val preferences: Prefere
             Triple(liked, seen, sources(liked, seen, preferences.words(), preferences.subscribed() - watched.mapTo(mutableSetOf()) { it.channel }, now, random))
         }
         val new = if (shown.isEmpty()) favourites(liked).map { async { load { newOf(it) } } } else emptyList()
-        val related = sources.map { async { load { foundBy(it, shown) } } }
+        val related = sources.map { async { load { foundBy(it, passed) } } }
         val loaded = (new + related).awaitAll()
         if (loaded.isNotEmpty() && loaded.all { it == null }) throw IOException("No source answered")
-        val page = rank(liked, seen, loaded.filterNotNull().flatten(), shown, now, random)
+        val page = rank(liked, seen, loaded.filterNotNull().flatten(), passed, now, random)
         page.reminder?.let { withContext(storage) { history.remind(it, now) } }
         page
     }
@@ -103,7 +104,7 @@ private val Preference.familiar get() = good >= 0.5 && estimate(good, bad) >= 0.
 fun favourites(preferences: List<Preference>) = preferences.filter { it.familiar }.sortedByDescending { it.good }.take(5)
 
 /** An import tells of some videos neither their length nor how much of them ran. */
-private val Seen.share get() = if (seconds == 0L && played == 0L) 0.5 else share(played, seconds)
+private val Seen.share get() = if (seconds == 0L && played == 0L) 0.5 else share(played, seconds) * if (alone) ALONE else 1.0
 
 /** 8 at random, those that weigh more more often. All that is [subscribed] to, never watched and not liked for another reason weighs as much as 1 video. */
 fun sources(preferences: List<Preference>, seen: List<Seen>, words: List<Word>, subscribed: List<String>, now: Long, random: Random): List<Source> {

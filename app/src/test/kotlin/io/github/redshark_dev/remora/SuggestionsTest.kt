@@ -106,9 +106,9 @@ class SuggestionsTest {
 
     @Test
     fun `sources are what was watched, and the channel where the history no longer holds it`() {
-        val seen = listOf(seen("a"), seen("disliked").copy(thumb = Shelf.Disliked), seen("not played", played = 0), seen("live").copy(seconds = 0), seen("imported", played = 0).copy(seconds = 0))
+        val seen = listOf(seen("a"), seen("disliked").copy(thumb = Shelf.Disliked), seen("not played", played = 0), seen("live").copy(seconds = 0), seen("imported", played = 0).copy(seconds = 0), seen("by itself").copy(alone = true))
         val found = sources(listOf(liked("known", 1.0), liked("cleared", 4.0)), seen, emptyList(), emptyList(), now, Random(1))
-        assertEquals(setOf(Source.Watched("a", 1.0), Source.Watched("imported", 0.5), Source.Channel("cleared", 1.0)), found.toSet())
+        assertEquals(setOf(Source.Watched("a", 1.0), Source.Watched("imported", 0.5), Source.Watched("by itself", 0.5), Source.Channel("cleared", 1.0)), found.toSet())
         assertEquals(8, sources(emptyList(), (0 until 20).map { seen("$it") }, emptyList(), emptyList(), now, Random(1)).size)
     }
 
@@ -125,9 +125,10 @@ class SuggestionsTest {
             if ("\"hiking\"" in request) """{"contents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[{"compactVideoRenderer":{"videoId":"found","title":{"runs":[{"text":"T"}]}}}]}}]}}}"""
             else """{"lockupViewModel":{"contentId":"related","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","title":{"content":"T"}}}"""
         }
-        val suggestions = Suggestions(youtube, Learned().apply { like(listOf(Word("hiking", System.currentTimeMillis()))) }, Past())
-        assertEquals(listOf("found"), suggestions.page(emptySet()).ids())
-        assertEquals(listOf("related"), suggestions.page(setOf("found")).ids())
+        fun suggestions(vararg tired: String) = Suggestions(youtube, Learned(tired = tired.toList()).apply { like(listOf(Word("hiking", System.currentTimeMillis()))) }, Past())
+        assertEquals(listOf("found"), suggestions().page(emptySet()).ids())
+        assertEquals(listOf("related"), suggestions().page(setOf("found")).ids())
+        assertEquals(listOf("related"), suggestions("found").page(emptySet()).ids(), "shown often enough")
     }
 
     @Test
@@ -196,10 +197,11 @@ class SuggestionsTest {
         override fun watched() = error("")
         override fun opened() = error("")
         override fun channel(video: String) = error("")
+        override fun halfSeen(channel: String, id: String) = error("")
         override fun unwatch(video: String) = error("")
         override fun remove(id: String) = error("")
         override fun clear() = error("")
         override fun add(opening: Opening) = error("")
-        override fun reach(id: String, place: Long, more: Long, watched: Boolean, published: Long?) = error("")
+        override fun reach(id: String, place: Long, more: Long, watched: Boolean, alone: Boolean, published: Long?) = error("")
     }
 }

@@ -4,6 +4,7 @@ import androidx.room.RoomRawQuery
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -63,6 +64,50 @@ class HistoryTest {
         assertEquals(mapOf("B" to 0.0, "C" to 0.0, "L" to 0.0), good(0), "what was marked while paused taught nothing")
     }
 
+    @Test
+    fun `an opening that started by itself counts half until somebody touches the phone`() {
+        val known = Learned()
+        val new = Opening("1", "a", "", "A", "", 100, null, null, 0, alone = true)
+        val past = Past(new)
+        fun go(before: Opening?, after: Opening) = after.also { learn(before, it, past, known, 0, ZoneOffset.UTC) }
+        fun taught() = known.of("A")!!.let { it.good to it.bad }
+
+        val begun = go(null, new)
+        assertEquals(0.0 to 0.5, taught())
+        val half = go(begun, begun.copy(played = 50_000))
+        assertEquals(0.25 to 0.25, taught())
+        val touched = go(half, half.copy(alone = false))
+        assertEquals(0.5 to 0.5, taught())
+        go(touched, touched.copy(played = 100_000))
+        assertEquals(1.0 to 0.0, taught())
+        go(null, new.copy(channel = "live", seconds = 0))
+        assertEquals(null, known.of("live"))
+    }
+
+    @Test
+    fun `a channel counts more if somebody comes back on another day`() {
+        fun hour(hour: Int) = hour * 3_600_000L
+        // When each video was opened, and what they teach together.
+        val cases = listOf(
+            listOf(20, 21, 22) to 3.0,
+            listOf(23, 25, 27) to 3.0,
+            listOf(20, 29) to 2.5,
+            listOf(20, 44, 45, 68) to 5.0,
+        )
+        for ((hours, good) in cases) {
+            val known = Learned()
+            val past = Past()
+            for (opening in hours.map { Opening("$it", "$it", "", "A", "", 100, null, null, hour(it)) }) {
+                learn(null, opening, past, known, 0, ZoneOffset.UTC)
+                val half = opening.copy(played = 50_000)
+                learn(opening, half, past, known, 0, ZoneOffset.UTC)
+                learn(half, half.copy(played = 100_000), past, known, 0, ZoneOffset.UTC)
+                past.add(half.copy(played = 100_000))
+            }
+            assertEquals(good, known.of("A")!!.good, "$hours")
+        }
+    }
+
     private fun row(id: String, opened: Long) = Opening(id, "", "", "", "", 0, null, null, opened)
 
     @Test
@@ -105,8 +150,10 @@ class HistoryTest {
         override fun clear() = rows.clear()
         override fun openings(query: RoomRawQuery) = error("")
         override fun seen() = error("")
+        override fun halfSeen(channel: String, id: String) =
+            rows.filter { it.channel == channel && it.id != id && !it.alone && it.played >= it.seconds * 500 }.maxOfOrNull { it.opened }
         override fun remind(video: String, now: Long) = error("")
         override fun left(videos: Collection<String>) = error("")
-        override fun reach(id: String, place: Long, more: Long, watched: Boolean, published: Long?) = error("")
+        override fun reach(id: String, place: Long, more: Long, watched: Boolean, alone: Boolean, published: Long?) = error("")
     }
 }

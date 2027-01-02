@@ -17,6 +17,7 @@ class StockTest {
         playlists = listOf(KeptPlaylist("PL", "", null, null, null, 0)),
         skipped = listOf(Skipped(2026, 5_000), Skipped(2027, 9_000)),
         shared = listOf(SharedVideo("a", "UCa", "A", 1)),
+        shown = listOf(ShownVideo("c", "UCa", "A", 3, 1)),
         settings = mapOf("Theme" to "Dark"),
     )
 

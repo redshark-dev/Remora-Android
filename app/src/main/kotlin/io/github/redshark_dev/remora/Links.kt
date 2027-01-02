@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -106,6 +107,7 @@ fun LinkPages(links: Links, open: (SearchResult, Reel?) -> Unit, content: @Compo
     val colours = systemColours()
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
+    val seen = LocalSeen.current
     LaunchedEffect(links.opened) { if (pages != null) focus.clearFocus() }
     val list = rememberSaveable(links.opened, pages?.openList == null, saver = Saver({ it.open }, { Sheet(scope, it && pages?.openList != null) })) {
         Sheet(scope).apply { if (pages?.openList != null) show() }
@@ -114,7 +116,7 @@ fun LinkPages(links: Links, open: (SearchResult, Reel?) -> Unit, content: @Compo
     val page = rememberSaveable(links.opened, pages?.channel == null, saver = Saver({ it.open }, { Sheet(scope, it && pages?.channel != null, whole = !over) })) {
         Sheet(scope, whole = !over).apply { if (pages?.channel != null) show() }
     }
-    Box(if (over) Modifier.below(list) else Modifier.under(page)) { content() }
+    Box(if (over) Modifier.below(list) else Modifier.under(page)) { CompositionLocalProvider(LocalSeen provides { seen() && !list.visible && !page.visible }, content) }
     if (pages == null) return
     ListOver(pages, list, colours) {
         focus.clearFocus()

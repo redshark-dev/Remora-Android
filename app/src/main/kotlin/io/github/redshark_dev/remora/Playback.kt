@@ -354,6 +354,9 @@ class Playback(private val app: Remora) : Player.Listener {
     var offer by mutableStateOf<Offer?>(null)
         private set
 
+    /** Nobody has touched the phone since a video started by itself. */
+    private var alone = false
+
     private var countdown by mutableStateOf<LongRange?>(null)
 
     /** Starts by itself after the video that has ended. */
@@ -1238,6 +1241,7 @@ class Playback(private val app: Remora) : Player.Listener {
         val arrived = upcoming ?: return
         if (player.currentMediaItemIndex != 1) return
         val now = queue.advance(now()) ?: return
+        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) alone = true
         Steps.add(Step.NextVideo)
         reset()
         change(now)
@@ -1258,6 +1262,7 @@ class Playback(private val app: Remora) : Player.Listener {
         countdown = null
         if (state != Player.STATE_ENDED) return
         record()
+        alone = true
         if (sleep == Sleep.EndOfVideo) fallAsleep() else if (queue.next == null) suggest() else goOn()
     }
 
@@ -1383,6 +1388,10 @@ class Playback(private val app: Remora) : Player.Listener {
         player.seekTo(skip.position)
     }
 
+    fun touched() {
+        alone = false
+    }
+
     fun forget(skip: Skip) {
         if (this.skip === skip) this.skip = null
     }
@@ -1407,11 +1416,11 @@ class Playback(private val app: Remora) : Player.Listener {
         other?.let { offer = Offer(it, SystemClock.uptimeMillis()) }
         other = null
         if (opening?.key == current.key) return
-        val new = Opening(UUID.randomUUID().toString(), current.video, video.title, video.channel, video.author, video.seconds, video.thumbnail, published(), now(), reached(player.currentPosition), short = video.short)
+        val new = Opening(UUID.randomUUID().toString(), current.video, video.title, video.channel, video.author, video.seconds, video.thumbnail, published(), now(), reached(player.currentPosition), short = video.short, alone = alone)
         opening = Recorded(current.key, new.id)
         write {
             history().add(new)
-            if (new.seconds > 0) preferences().learn(new.channel, new.name, 0.0, 1.0, new.opened)
+            learn(null, new, history(), preferences(), new.opened)
         }
     }
 
@@ -1439,12 +1448,12 @@ class Playback(private val app: Remora) : Player.Listener {
         val more = from?.let { (now - it).coerceAtLeast(0) } ?: 0
         val published = published()
         val reached = reached(place)
+        val alone = alone
         if (from != null) from = now
         write {
             val before = history().opening(opening.id) ?: return@write
-            history().reach(opening.id, reached, more, watched(reached, length), published)
-            val share = share(before.played + more, length) - share(before.played, length)
-            if (share > 0) preferences().learn(before.channel, before.name, share, -share, now())
+            history().reach(opening.id, reached, more, watched(reached, length), alone, published)
+            learn(before, before.copy(played = before.played + more, alone = before.alone && alone), history(), preferences(), now())
         }
     }
 
