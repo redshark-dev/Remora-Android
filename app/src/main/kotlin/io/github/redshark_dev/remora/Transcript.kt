@@ -19,9 +19,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -113,7 +113,7 @@ fun SmallTranscript(playback: Playback, track: Track, modifier: Modifier, open: 
     modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(raised).clickable(onClickLabel = stringResource(R.string.transcript), role = Role.Button, onClick = open),
     PaddingValues(16.dp),
 ) { sentences, current ->
-    val list = rememberLazyListState(current.intValue.coerceAtLeast(0))
+    val list = remember(sentences) { LazyListState(current.intValue.coerceAtLeast(0)) }
     LaunchedEffect(list) { snapshotFlow { current.intValue.coerceAtLeast(0) }.collectLatest { list.animateScrollToItem(it) } }
     LazyColumn(
         Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp).fillMaxSize().drawWithCache {
@@ -157,7 +157,7 @@ fun WholeTranscript(playback: Playback, track: Track, sheet: Sheet, bottom: Dp, 
         Transcript(playback, track, style, onSheet, Modifier.fillMaxWidth().weight(1f), PaddingValues(16.dp, 12.dp, 16.dp, edge + underBar())) { sentences, current ->
             // What was said before stays in sight where there is room for it.
             val above = with(LocalDensity.current) { if (sheet.beside) 0 else 88.dp.roundToPx() }
-            val list = rememberLazyListState(current.intValue.coerceAtLeast(0), -above)
+            val list = remember(sentences) { LazyListState(current.intValue.coerceAtLeast(0), -above) }
             val shown = remember(sentences, typed) { sentences.withIndex().filter { it.value.text.contains(typed, ignoreCase = true) } }
             var following by remember { mutableStateOf(true) }
             var pushing by remember { mutableStateOf(false) }
