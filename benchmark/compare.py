@@ -13,10 +13,11 @@ PHONE = "/data/local/tmp/remora-benchmark"
 
 CONFIG = """
 buffers { size_kb: 131072 }
-data_sources { config { name: "linux.process_stats" process_stats_config { scan_all_processes_on_start: true } } }
+data_sources { config { name: "linux.process_stats" process_stats_config { scan_all_processes_on_start: true proc_stats_poll_ms: 1000 proc_stats_cache_ttl_ms: 1000 } } }
 data_sources { config { name: "android.surfaceflinger.frametimeline" } }
 data_sources { config { name: "linux.ftrace" ftrace_config {
     atrace_categories: "gfx" atrace_categories: "view" atrace_categories: "input" atrace_categories: "am" atrace_categories: "wm" atrace_categories: "database"
+    ftrace_events: "task/task_newtask" ftrace_events: "task/task_rename"
     atrace_apps: "APP"
     buffer_size_kb: 16384 drain_period_ms: 500
 } } }
@@ -28,25 +29,31 @@ CREATE PERFETTO VIEW app_slice AS SELECT slice.*, thread.name AS thread FROM sli
 CREATE PERFETTO VIEW picture AS SELECT ts, track.id AS surface FROM counter JOIN process_counter_track track ON track.id = track_id JOIN process USING (upid)
     WHERE value > 0 AND (track.name LIKE 'SurfaceView[%' OR track.name LIKE 'SurfaceTexture-%') AND process.name = 'APP';
 CREATE PERFETTO VIEW intent AS SELECT MIN(ts) AS ts FROM slice WHERE name = 'MetricsLogger:launchObserverNotifyIntentStarted';
-CREATE PERFETTO TABLE lift AS SELECT ts FROM (SELECT ts, LEAD(ts) OVER (ORDER BY ts) - ts AS pause FROM slice WHERE name GLOB 'deliverInputEvent src=0x1002*')
+CREATE PERFETTO TABLE lift AS SELECT ts FROM (SELECT ts, LEAD(ts) OVER (ORDER BY ts) - ts AS pause FROM app_slice WHERE name GLOB 'deliverInputEvent src=0x1002*')
     WHERE pause IS NULL OR pause > 300e6;
 """
 
 START = "SELECT (MIN(app_slice.ts + dur) - intent.ts) / 1e6 FROM intent JOIN app_slice ON app_slice.ts > intent.ts WHERE thread = 'RenderThread' AND name GLOB 'DrawFrame*'"
 FROM_LINK = "SELECT (MIN(picture.ts) - intent.ts) / 1e6 FROM intent JOIN picture ON picture.ts > intent.ts"
 FROM_TAP = "SELECT (MIN(picture.ts) - lift.ts) / 1e6 FROM (SELECT MAX(ts) AS ts FROM lift) lift JOIN picture ON picture.ts > lift.ts"
-# The video before shows pictures until the next one gets its decoder.
-TURNS = """SELECT ((SELECT MIN(ts) FROM picture WHERE ts > (SELECT MIN(ts) FROM slice WHERE name GLOB 'createCodec:*' AND ts > lift.ts)) - lift.ts) / 1e6 FROM lift ORDER BY ts"""
-WRITES = """SELECT (MAX(app_slice.ts + dur) - MIN(app_slice.ts)) / 1e6 FROM lift
-    LEFT JOIN app_slice ON app_slice.ts BETWEEN lift.ts AND lift.ts + 3e9 AND (name GLOB '*DELETE FROM queued*' OR name GLOB '*INTO `queued`*' OR name GLOB '*COMMIT*')
+# The next video moves once 2 pictures follow each other. It has a surface of its own, or that of the one before with a new decoder.
+TURNS = """WITH moving AS (SELECT * FROM (SELECT ts, surface, LEAD(ts) OVER (PARTITION BY surface ORDER BY ts) - ts AS pause FROM picture) WHERE pause < 100e6)
+    SELECT (MIN(moving.ts) - lift.ts) / 1e6 FROM lift LEFT JOIN moving ON moving.ts > IIF(
+        surface = (SELECT surface FROM moving WHERE ts < lift.ts ORDER BY ts DESC LIMIT 1),
+        (SELECT MIN(ts) FROM slice WHERE name GLOB 'createCodec:*' AND ts > lift.ts),
+        lift.ts)
     GROUP BY lift.ts ORDER BY lift.ts"""
+# A write changes threads, and those can be too new for the trace to know their app.
+WRITES = """SELECT ((SELECT MIN(ts + dur) FROM slice WHERE ts > clear.ts AND name GLOB 'execute COMMIT*') - ts) / 1e6
+    FROM slice clear WHERE name = 'execute DELETE FROM queued' ORDER BY ts"""
 # How late, and whether the app missed it. A frame that only waits behind another late one does not count.
 FRAMES = """SELECT (actual.ts + actual.dur - expected.ts - expected.dur) / 1e6, actual.jank_type GLOB '*App Deadline Missed*' AND NOT actual.jank_type GLOB '*Buffer Stuffing*'
     FROM actual_frame_timeline_slice actual JOIN expected_frame_timeline_slice expected USING (upid, surface_frame_token) JOIN process USING (upid)
     WHERE process.name = 'APP' AND NOT actual.layer_name GLOB '*SurfaceView*' AND actual.dur > 0"""
 
 TIMES = {"coldStart": START, "link": FROM_LINK, "list": FROM_TAP, "nextShort": TURNS, "quickShorts": TURNS, "queue": WRITES}
-SCROLLS = ["scroll", "scrollUnderMini", "newVideos", "channels", "channelPage", "history", "home", "related", "openComments", "comments", "landscape", "shorts", "miniPlayer", "firstMiniPlayer"]
+PLAYING = ["scrollUnderMini", "related", "openComments", "comments", "landscape", "shorts", "miniPlayer", "firstMiniPlayer"]
+SCROLLS = ["scroll", "newVideos", "channels", "channelPage", "history", "home", *PLAYING]
 
 
 def query(trace, sql, app):
@@ -59,6 +66,10 @@ def query(trace, sql, app):
 
 
 def report(test, traces, app):
+    if test in PLAYING:
+        for trace in traces:
+            if query(trace, "SELECT COUNT(*) FROM picture", app) == [[0]]:
+                print(f"{test}: no video played in {trace}, so its numbers do not count")
     if test in TIMES:
         rows = [[value for value, in query(trace, TIMES[test], app)] or [None] for trace in traces]
         times = sorted(value for row in rows for value in row if value is not None)

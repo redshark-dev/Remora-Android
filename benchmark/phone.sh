@@ -61,9 +61,15 @@ place() {
     eval "X=\$X$N Y=\$Y$N"
 }
 press() { place "$1"; input tap $X $Y; sleep 1.5; }
+# <x> <y> <what>: a tap there shows the controls of the video, of which it presses 1. They are gone again by the time round 0 has found it.
+control() {
+    input tap $1 $2; sleep 0.5; place "$3"
+    [ $ROUND = 0 ] && { sleep 5; input tap $1 $2; sleep 0.5; }
+    input tap $X $Y
+}
 
-launch() { am start --activity-clear-task -n $MAIN >/dev/null; }
-view() { am start -a android.intent.action.VIEW -d "$1" -p $APP >/dev/null; }
+launch() { am start -W --activity-clear-task -n $MAIN >/dev/null; }
+view() { am start -W -a android.intent.action.VIEW -d "$1" -p $APP >/dev/null; }
 clear_cache() {
     am start --activity-clear-task -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$APP >/dev/null; sleep 1.5
     press 'text="(Storage|Speicher)'
@@ -103,10 +109,8 @@ round() {
         openComments) play; place 'text="Comments"'; trace 6; tap ;;
         comments) play; press 'text="Comments"'; sleep 3; trace 17; flings 45 85 ;;
         landscape)
-            play; input tap $((W / 2)) $((H / 8)); press 'content-desc="Fullscreen"'; sleep 6
-            [ $ROUND = 0 ] || trace 7
-            input tap $((H / 2)) $((W / 4)); sleep 0.5
-            place 'text="Big Buck Bunny'; input tap $X $Y; sleep 2
+            play; sleep 8; control $((W / 2)) $((H / 8)) 'content-desc="Fullscreen"'; sleep 6
+            trace 7; control $((H / 2)) $((W / 4)) 'text="Big Buck Bunny'; sleep 2
             input keyevent BACK; sleep 1 ;;
         shorts) short; trace 17; flings 25 75 ;;
         # Long enough to turn without any speed.
