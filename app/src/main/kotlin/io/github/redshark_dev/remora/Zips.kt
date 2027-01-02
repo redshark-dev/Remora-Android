@@ -20,6 +20,7 @@ fun zipIn(zip: InputStream, now: Long, database: (InputStream, (SQLiteConnection
             name == "app_data.json" -> jsonIn(files, now)
             // It comes first, and the rest belongs together.
             name == "exportInfo" -> R.string.import_from_grayjay to grayjayIn(files, now)
+            name in SKYTUBE -> R.string.import_from_skytube to database(files) { skyTubeIn(it, now) }
             else -> null
         }
     }.filter { (_, stock) -> stock != Stock() }.toList()
@@ -60,3 +61,26 @@ private fun grayjayIn(files: ZipInputStream, now: Long): Stock {
 }
 
 private val GRAYJAY = setOf("stores/subscriptions", "stores/playlists", "stores/watch_later", "stores/history", "cache_videos", "cache_channels")
+
+/** 1 database, or 3 of old versions, where the subscriptions hold the names too. What was watched has no times. */
+private fun skyTubeIn(database: SQLiteConnection, now: Long): Stock {
+    val tables = database.rows("SELECT name FROM sqlite_master").mapNotNull { it["name"] }
+    fun rows(table: String, query: String) = if (table in tables) database.rows(query) else emptyList()
+    val channels = rows("Channel", "SELECT * FROM Channel").associateBy { it["Channel_Id"] }
+    val saved = rows("Bookmarks", "SELECT CAST(YouTube_Video AS TEXT) AS video FROM Bookmarks ORDER BY Order_Index DESC").mapNotNull { row ->
+        val video = row["video"]?.let { Json.parseToJsonElement(it) as? JsonObject } ?: return@mapNotNull null
+        val channel = video["channel"] as? JsonObject
+        opening("skytube", video["id"].text, video["title"].text, channel?.get("id").text ?: video["channelId"].text, channel?.get("title").text ?: video["channelName"].text, video["durationInSeconds"].number, video["publishTimestamp"].number)
+    }
+    return Stock(
+        subscriptions = rows("Subs", "SELECT * FROM Subs").mapNotNull {
+            val about = channels[it["Channel_Id"]] ?: it
+            subscription(it["Channel_Id"], about["Title"], about["Thumbnail_Normal_Url"], now)
+        },
+        history = rows("PlaybackHistory", "SELECT * FROM PlaybackHistory")
+            .mapNotNull { opening("skytube", it["YouTube_Video_Id"], place = it["YouTube_Video_Position"]?.toLong(), done = it["YouTube_Video_Watched"] == "1") }.undated(),
+        kept = saved.on(Shelf.Saved.name, now),
+    )
+}
+
+private val SKYTUBE = setOf("subs.db", "bookmarks.db", "playbackhistory.db")

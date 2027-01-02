@@ -107,4 +107,34 @@ class ZipsTest {
         assertEquals(listOf("video-ccccc"), stock.on(Shelf.Saved.name))
         assertEquals(Stock(), stock.newTo(stock))
     }
+
+    @Test
+    fun `reads SkyTube, also the 3 databases of old versions`() {
+        val bookmarks = arrayOf(
+            "CREATE TABLE Bookmarks (YouTube_Video_Id TEXT PRIMARY KEY NOT NULL, YouTube_Video BLOB, Order_Index INTEGER)",
+            """INSERT INTO Bookmarks VALUES ('video-aaaaa', CAST('{"id":"video-aaaaa","title":"Tea","channel":{"id":"$a","title":"Anna"},"durationInSeconds":600,"publishTimestamp":5000}' AS BLOB), 1),
+                ('video-bbbbb', CAST('{"id":"video-bbbbb","title":"Walk","channelId":"$b","channelName":"Ben","durationInSeconds":-1}' AS BLOB), 2)""",
+        )
+        val history = arrayOf("CREATE TABLE PlaybackHistory (YouTube_Video_Id TEXT PRIMARY KEY NOT NULL, YouTube_Video_Position INT, YouTube_Video_Watched INT)", "INSERT INTO PlaybackHistory VALUES ('video-ccccc', 90000, 0), ('video-aaaaa', 0, 1)")
+        val new = read(
+            "subs.db" to database(
+                "CREATE TABLE Subs (_id INTEGER PRIMARY KEY, Channel_Id TEXT UNIQUE NOT NULL)", "INSERT INTO Subs VALUES (1, '$a')",
+                "CREATE TABLE Channel (_id INTEGER PRIMARY KEY, Channel_Id TEXT, Title TEXT, Thumbnail_Normal_Url TEXT)", "INSERT INTO Channel VALUES (1, '$b', 'Ben', NULL), (2, '$a', 'Anna', 'https://picture/a')",
+                *bookmarks, *history,
+            ),
+            "preferences.json" to "{}".toByteArray(),
+        )!!
+        val old = read(
+            "subs.db" to database("CREATE TABLE Subs (_id INTEGER PRIMARY KEY, Channel_Id TEXT UNIQUE NOT NULL, Title TEXT, Thumbnail_Normal_Url TEXT)", "INSERT INTO Subs VALUES (1, '$a', 'Anna', 'https://picture/a')"),
+            "bookmarks.db" to database(*bookmarks),
+            "playbackhistory.db" to database(*history),
+        )!!
+        for ((title, stock) in listOf(new, old)) {
+            assertEquals(R.string.import_from_skytube, title)
+            assertEquals(listOf(Triple(a, "Anna", "https://picture/a")), stock.subscriptions.map { Triple(it.channel, it.name, it.picture) })
+            assertEquals(listOf(listOf("video-bbbbb", "Walk", b, "Ben"), listOf("video-aaaaa", "Tea", a, "Anna")), stock.kept.map { listOf(it.video, it.title, it.channelId, it.channel) })
+            assertEquals(listOf(Triple("video-ccccc", 90_000L, false), Triple("video-aaaaa", 0L, true)), stock.history.map { Triple(it.video, it.place, it.watched) })
+            assertEquals(Stock(), stock.newTo(stock))
+        }
+    }
 }
