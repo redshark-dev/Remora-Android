@@ -32,7 +32,7 @@ class Remora : Application(), SingletonImageLoader.Factory {
 
     /** Asks before it reads [engine]: where the class is missing, a null in there crashes, too. */
     val http get() = if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7) engine.value else null
-    val youtube by lazy { YouTube(country = settings::country, memory = KeptVisitor(this), dubbed = ::dubbed, connect = ::connect) }
+    val youtube by lazy { YouTube(country = settings::country, memory = KeptVisitor(this), dubbed = ::dubbed, translated = { settings[Switch.TranslatedTitles] }, original = { titles.original(it) }, connect = ::connect) }
 
     /** The language of the phone, if it goes before the original sound of a video. */
     fun dubbed() = if (settings[Switch.DubbedAudio]) resources.configuration.locales[0] else null
@@ -46,7 +46,7 @@ class Remora : Application(), SingletonImageLoader.Factory {
     val crashes by lazy { Crashes(File(filesDir, "crash")) }
     val backup by lazy { Backup(this) }
     val shorts by lazy { Shorts(settings) { storage.shorts().all() } }
-    val lists by lazy { MyLists(shorts) { storage.library() } }
+    val lists by lazy { MyLists(shorts, { titles.named(it) }) { storage.library() } }
     val titles by lazy { Titles(this) }
     val watched by lazy { Watched { storage } }
     val searches by lazy { Searches(settings) { storage.searches() } }
@@ -58,7 +58,7 @@ class Remora : Application(), SingletonImageLoader.Factory {
     val bells by lazy { Bells(this) }
     val reminders by lazy { Reminders(this) }
     /** A page waits for all of its sources, so one that hangs is given up early. */
-    val suggestions by lazy { Suggestions(YouTube(5_000, settings::country, connect = ::connect), storage.preferences(), storage.history()) }
+    val suggestions by lazy { Suggestions(YouTube(5_000, settings::country, translated = { settings[Switch.TranslatedTitles] }, original = { titles.original(it) }, connect = ::connect), storage.preferences(), storage.history()) }
 
     val home by lazy { Home(settings, { storage.feed() }, { storage.preferences() }, { first }, shorts::hides) { suggestions.page(it).videos } }
 

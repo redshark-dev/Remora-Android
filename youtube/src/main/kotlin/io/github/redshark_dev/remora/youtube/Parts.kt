@@ -40,6 +40,18 @@ internal class Text(private val runs: List<Run> = emptyList()) {
     class Browse(val browseId: String)
 }
 
+private val exact = Regex("(\\d[\\d,]*)(.*)")
+
+/** "1,16,88,122 views" becomes "11M views": what YouTube shortens by itself depends on the kind of English. */
+internal fun shortened(count: String): String? {
+    val (number, word) = exact.matchEntire(count)?.destructured ?: return null
+    val digits = number.replace(",", "")
+    val thousands = (digits.length - 1) / 3
+    val whole = digits.dropLast(3 * thousands)
+    val tenth = digits.getOrNull(1)?.takeIf { thousands > 0 && whole.length == 1 && it != '0' }
+    return whole + tenth?.let { ".$it" }.orEmpty() + listOf("", "K", "M", "B")[thousands] + word
+}
+
 private val aroundAge = Regex("^(Streamed|Started streaming|Premiered) (on )?| ago\\b")
 
 internal fun ageOf(text: String) = text.replace(aroundAge, "")

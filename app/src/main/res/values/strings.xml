@@ -156,6 +156,7 @@
     <string name="dubbed">dubbed</string>
     <string name="dubbed_audio">Dubbed audio</string>
     <string name="about_dubbed_audio">In the language of the phone</string>
+    <string name="translated_titles">Translated titles</string>
     <string name="captions">Captions</string>
     <string name="by_the_channel">by the channel</string>
     <string name="automatic">automatic</string>
