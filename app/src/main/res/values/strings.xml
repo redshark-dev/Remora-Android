@@ -120,6 +120,10 @@
     <string name="fifteen_seconds">15 s</string>
     <string name="thirty_seconds">30 s</string>
     <string name="holding">Holding</string>
+    <string name="on_left">Swipe on the left</string>
+    <string name="on_right">Swipe on the right</string>
+    <string name="brightness">Brightness</string>
+    <string name="volume">Volume</string>
     <string name="lock_in_fullscreen">Lock in fullscreen</string>
     <string name="speed">Speed</string>
     <string name="normal_speed">Back to 1×</string>

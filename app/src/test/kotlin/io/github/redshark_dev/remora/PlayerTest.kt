@@ -99,6 +99,12 @@ class PlayerTest {
     }
 
     @Test
+    fun `only the quarter at a side changes what is set for it`() {
+        val cases = listOf(0f to Side.Volume, 0.24f to Side.Volume, 0.26f to Side.Off, 0.5f to Side.Off, 0.74f to Side.Off, 0.76f to Side.Brightness, 1f to Side.Brightness)
+        for ((x, side) in cases) assertEquals(side, sideAt(x, Side.Volume, Side.Brightness), "$x")
+    }
+
+    @Test
     fun `a pull flips past the middle or with a flick, unless it is thrown back`() {
         val cases = listOf(
             Triple(0.4f, 0f, false),

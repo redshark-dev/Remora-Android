@@ -208,6 +208,8 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         switch(R.string.small_window, Switch.SmallWindow),
         choice(R.string.double_tap, doubleTap),
         choice(R.string.holding, holding),
+        choice(R.string.on_left, onLeft),
+        choice(R.string.on_right, onRight),
         switch(R.string.lock_in_fullscreen, Switch.LockInFullscreen),
         Entry(R.string.speed) { colours, _ ->
             val settings = LocalSettings.current
@@ -220,7 +222,7 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         choice(R.string.quality_on_wifi, qualityOnWifi),
         choice(R.string.quality_on_mobile, qualityOnMobile),
         choice(R.string.codec, codec, R.string.about_codec),
-        cuts = listOf(7),
+        cuts = listOf(9),
     ),
     Captions(
         R.string.captions,

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -372,6 +373,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
         }
     }
     Faster(playback.held != null)
+    LevelBar(fullscreen.levels)
 
     // Above the buttons, or in their place.
     val raised by animateFloatAsState(if (controls.shown) 40f else if (mini.lock.on && mini.lock.shown) 96f else 0f, blink)
@@ -458,8 +460,7 @@ suspend fun PointerInputScope.tapsAndHolds(playback: Playback, settings: LiveSet
 )
 
 @Composable
-fun BoxScope.Faster(held: Boolean, top: Dp = 0.dp) = AnimatedVisibility(held, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
-    val time by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = LinearEasing)))
+fun BoxScope.TopNote(shown: Boolean, top: Dp = 0.dp, content: @Composable RowScope.() -> Unit) = AnimatedVisibility(shown, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -467,10 +468,15 @@ fun BoxScope.Faster(held: Boolean, top: Dp = 0.dp) = AnimatedVisibility(held, Mo
             .padding(top = top + 12.dp, bottom = 24.dp + 16.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         Alignment.CenterVertically,
-    ) {
-        BasicText(stringResource(LocalSettings.current[holding].label), style = videoNoteStyle)
-        Chevrons(2, back = false) { 0.5f + 0.5f * cos(2 * PI.toFloat() * (time - it / 3f)) }
-    }
+        content,
+    )
+}
+
+@Composable
+fun BoxScope.Faster(held: Boolean, top: Dp = 0.dp) = TopNote(held, top) {
+    val time by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = LinearEasing)))
+    BasicText(stringResource(LocalSettings.current[holding].label), style = videoNoteStyle)
+    Chevrons(2, back = false) { 0.5f + 0.5f * cos(2 * PI.toFloat() * (time - it / 3f)) }
 }
 
 /** How much of the time since an offer came is left, from 1 to 0, and then its [end]. */
