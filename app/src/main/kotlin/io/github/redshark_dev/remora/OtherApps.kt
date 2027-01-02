@@ -20,6 +20,8 @@ fun jsonIn(file: InputStream, now: Long): Pair<Int, Stock> {
         "watch_history" in json -> R.string.import_from_invidious to invidiousIn(json, now)
         json["format"].text == "Piped" -> R.string.import_from_piped to pipedIn(json, now)
         FREETUBE.any(json::containsKey) -> R.string.import_from_freetube to freeTubeIn(rows, now)
+        "viewHistory" in json -> R.string.import_from_flow to flowIn(json, now)
+        json["format"].text == "flow-playlist" -> R.string.import_from_flow to flowPlaylistIn(json, now)
         LIBRETUBE.any(json::containsKey) || json["subscriptions"].objects.any { "channelId" in it } -> R.string.import_from_libretube to libreTubeIn(json, now)
         else -> R.string.import_from_newpipe to subscriptionsIn(json, now)
     }
@@ -65,7 +67,7 @@ private fun libreTubeIn(json: JsonObject, now: Long): Stock {
     val places = json["watchPositions"].objects.associate { it["videoId"].text to it["position"].number }
     fun video(row: JsonObject) = opening(
         "libretube", row["videoId"].text, row["title"].text, row["uploaderUrl"].text, row["uploader"].text, row["duration"].number,
-        instant("${row["uploadDate"].text}T00:00:00Z"), place = places[row["videoId"].text], short = row["isShort"].text == "true",
+        instant("${row["uploadDate"].text}T00:00:00Z"), place = places[row["videoId"].text], short = row["isShort"].yes,
     )
     val lists = json["localPlaylists"].objects.map { (it["playlist"] as? JsonObject)?.get("name").text.orEmpty() to it["videos"].objects.mapNotNull(::video) }
     return listed("libretube", lists.ifEmpty { linked("libretube", json) }, now).copy(
@@ -86,6 +88,38 @@ private fun freeTubeIn(rows: List<JsonObject>, now: Long): Stock {
         subscriptions = rows.flatMap { it["subscriptions"].objects }.mapNotNull { subscription(it["id"].text, it["name"].text, it["thumbnail"].text, now) }.distinctBy(Subscription::channel),
         history = rows.mapNotNull(::video).distinctBy(Opening::id),
     )
+}
+
+private fun flowIn(json: JsonObject, now: Long): Stock {
+    val videos = json["videos"].objects.associateBy { it["id"].text }
+    val rows = json["playlistVideos"].objects.sortedBy { it["position"].number }.groupBy({ it["playlistId"].text }) { row ->
+        val video = videos[row["videoId"].text]
+        opening("flow", row["videoId"].text, video?.get("title").text, video?.get("channelId").text, video?.get("channelName").text, video?.get("duration").number, opened = row["addedAt"].number)
+    }.mapValues { it.value.filterNotNull() }
+    val (own, others) = json["playlists"].objects.filter { !it["isMusic"].yes && it["id"].text != "watch_later" }.partition { it["isUserCreated"].yes }
+    val liked = json["likedVideos"].objects.filter { !it["isMusic"].yes }
+        .mapNotNull { opening("flow", it["videoId"].text, it["title"].text, it["channelId"].text, it["channelName"].text, it["durationSeconds"].number, opened = it["likedAt"].number) }
+    return listed("flow", own.map { it["name"].text.orEmpty() to rows[it["id"].text].orEmpty() }, now, mapOf(Shelf.Saved to rows["watch_later"].orEmpty(), Shelf.Liked to liked)).copy(
+        subscriptions = json["subscriptions"].objects.filter { !it["isMusic"].yes }.mapNotNull { subscription(it["channelId"].text, it["channelName"].text, it["channelThumbnail"].text, now) }.distinctBy(Subscription::channel),
+        history = json["viewHistory"].objects.filter { !it["isMusic"].yes && !it["isLocal"].yes }.mapNotNull {
+            opening("flow", it["videoId"].text, it["title"].text, it["channelId"].text, it["channelName"].text, it["duration"].number?.div(1_000), opened = it["timestamp"].number, place = it["position"].number, short = it["isShort"].yes)
+        }.distinctBy(Opening::id),
+        playlists = others.mapNotNull { playlist(it["id"].text, it["name"].text, null, rows[it["id"].text]?.size?.toLong(), it["thumbnailUrl"].text, now) },
+    )
+}
+
+private fun flowPlaylistIn(json: JsonObject, now: Long): Stock {
+    val about = json["playlist"] as? JsonObject
+    if (about?.get("isMusic").yes) return Stock()
+    val videos = json["videos"].objects.mapNotNull {
+        opening("flow", it["id"].text, it["title"].text, it["channelId"].text, it["channelName"].text, it["durationSeconds"].number, it["publishedAt"].number, it["addedAt"].number)
+    }
+    return when (about?.get("kind").text) {
+        "liked_music" -> Stock()
+        "watch_later" -> listed("flow", emptyList(), now, mapOf(Shelf.Saved to videos))
+        "liked" -> listed("flow", emptyList(), now, mapOf(Shelf.Liked to videos))
+        else -> listed("flow", listOf(about?.get("name").text.orEmpty() to videos), now)
+    }
 }
 
 fun subscription(link: String?, name: String?, picture: String?, now: Long) = channel(link.orEmpty())?.let { Subscription(it, name.orEmpty(), now, picture = picture) }
@@ -124,6 +158,7 @@ fun listed(source: String, playlists: List<Pair<String, List<Opening>>>, now: Lo
 
 val JsonElement?.objects get() = (this as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 val JsonElement?.texts get() = (this as? JsonArray).orEmpty().mapNotNull { it.text }
+val JsonElement?.yes get() = text == "true"
 val JsonElement?.number get() = text?.toDoubleOrNull()?.toLong()
 
 /** When a video was opened, if nothing tells it. */

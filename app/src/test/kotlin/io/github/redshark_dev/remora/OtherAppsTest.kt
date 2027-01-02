@@ -109,6 +109,35 @@ class OtherAppsTest {
     }
 
     @Test
+    fun `reads the backup of Flow without its music`() {
+        val (title, stock) = read(
+            """{"version":2,"viewHistory":[{"videoId":"video-aaaaa","position":240000,"duration":600000,"timestamp":1780000000123,"title":"Tea","channelName":"Anna","channelId":"$a","isMusic":false,"isShort":true},
+                {"videoId":"video-bbbbb","position":1,"duration":2,"timestamp":1780000000000,"title":"Song","isMusic":true},{"videoId":"video-ccccc","position":1,"duration":2,"timestamp":1780000000000,"title":"File","isMusic":false,"isLocal":true}],
+                "subscriptions":[{"channelId":"$a","channelName":"Anna","channelThumbnail":"https://picture/a"},{"channelId":"$b","channelName":"Band","isMusic":true}],
+                "playlists":[{"id":"1","name":"Road","isMusic":false,"isUserCreated":true},{"id":"2","name":"Songs","isMusic":true,"isUserCreated":true},{"id":"watch_later","name":"Watch Later","isMusic":false,"isUserCreated":true},{"id":"PLcourse","name":"Course","thumbnailUrl":"https://picture/c","isMusic":false,"isUserCreated":false}],
+                "playlistVideos":[{"playlistId":"1","videoId":"video-aaaaa","position":1,"addedAt":1780000000000},{"playlistId":"1","videoId":"video-ddddd","position":0,"addedAt":1780000000000},{"playlistId":"2","videoId":"video-bbbbb","position":0,"addedAt":5},{"playlistId":"watch_later","videoId":"video-ddddd","position":0,"addedAt":1780000000000},{"playlistId":"PLcourse","videoId":"video-ddddd","position":0,"addedAt":5}],
+                "videos":[{"id":"video-aaaaa","title":"Tea","channelName":"Anna","channelId":"$a","duration":600}],
+                "likedVideos":[{"videoId":"video-eeeee","title":"Cake","channelName":"Anna","likedAt":1780000000000},{"videoId":"video-bbbbb","title":"Song","channelName":"Band","likedAt":5,"isMusic":true}]}""",
+        )
+        assertEquals(R.string.import_from_flow, title)
+        assertEquals(listOf(a), stock.subscriptions.map(Subscription::channel))
+        assertEquals(listOf(Opening("flow:video-aaaaa:1780000000", "video-aaaaa", "Tea", a, "Anna", 600, picture("video-aaaaa"), null, 1_780_000_000_123, 240_000, short = true)), stock.history)
+        assertEquals(mapOf("Road" to listOf("video-ddddd", "video-aaaaa")), stock.listed())
+        assertEquals(listOf("flow:Road" to "", "flow:Road" to "Tea", Shelf.Saved.name to "", Shelf.Liked.name to "Cake"), stock.kept.map { it.list to it.title })
+        assertEquals(listOf("PLcourse" to "1 video"), stock.playlists.map { it.id to it.count })
+        assertEquals(Stock(), stock.newTo(stock))
+    }
+
+    @Test
+    fun `reads a playlist of Flow`() {
+        fun playlist(about: String) = read("""{"format":"flow-playlist","version":1,"exportedAt":1780000000000,"playlist":{"name":"Road"$about},"videos":[{"id":"video-aaaaa","title":"Tea","channelName":"Anna","channelId":"$a","durationSeconds":600,"publishedAt":5000,"addedAt":1780000000000},{"id":"video-bbbbb"}]}""").second
+        assertEquals(mapOf("Road" to listOf("video-aaaaa", "video-bbbbb")), playlist("").listed())
+        assertEquals(listOf(5000L to 1_780_000_000_000, null to NOW), playlist("").kept.map { it.published to it.since })
+        for ((kind, shelf) in listOf("watch_later" to Shelf.Saved, "liked" to Shelf.Liked)) assertEquals(listOf(shelf.name, shelf.name), playlist(""","kind":"$kind"""").kept.map(Kept::list))
+        for (music in listOf(""","isMusic":true""", ""","kind":"liked_music"""")) assertEquals(Stock(), playlist(music))
+    }
+
+    @Test
     fun `reads the channels of an OPML file`() {
         fun read(opml: String) = textIn(opml.byteInputStream(), "feeds", NOW).let { (title, stock) -> title to stock.subscriptions.map { it.channel to it.name } }
         val outlines = """<opml version="1.1"><body><outline text="Videos" title="Videos">
