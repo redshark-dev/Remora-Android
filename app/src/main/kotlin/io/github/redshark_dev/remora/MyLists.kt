@@ -28,7 +28,7 @@ import kotlinx.coroutines.withContext
 val LocalMyLists = staticCompositionLocalOf<MyLists> { error("No lists") }
 
 /** Everything kept on this device, for every screen. */
-class MyLists(private val shorts: Shorts, open: () -> Library) {
+class MyLists(private val shorts: Shorts, private val named: (Kept) -> Kept, open: () -> Library) {
     val library by lazy(open)
     private val scope = MainScope()
 
@@ -53,7 +53,7 @@ class MyLists(private val shorts: Shorts, open: () -> Library) {
     fun edit(list: String, how: OwnList.() -> OwnList) = write { edit(list, how) }
 
     /** In the order of the [list]. */
-    fun videos(list: String) = combine(library.videos(list), order(list), shorts.changes) { videos, order, _ -> videos.filterNot { shorts.hides(it.video, it.short) }.arranged(order) }
+    fun videos(list: String) = combine(library.videos(list), order(list), shorts.changes) { videos, order, _ -> videos.filterNot { shorts.hides(it.video, it.short) }.map(named).arranged(order) }
         .flowOn(Dispatchers.Default)
 
     fun order(list: String) = library.own().map { all -> all.find { it.id == list }?.order ?: ListOrder.Latest }.distinctUntilChanged()

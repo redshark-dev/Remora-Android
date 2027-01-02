@@ -409,6 +409,7 @@ private fun FromYouTube(list: OpenList, playlist: KeptPlaylist, feed: Feed<Searc
         light,
         feed.request != null,
     ) { video ->
+        LocalTitles.current.Ask(video.id)
         val named = video.copy(channel = video.channel ?: playlist.channel)
         SmallVideo(named, playlist.channel.orEmpty(), list.selection, colours) {
             if (video.short) playback.open(named, Reel(video.id, shown, feed)) else play(shown.dropWhile { it !== video }.map { it.kept(playlist.channel) })

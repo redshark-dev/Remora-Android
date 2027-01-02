@@ -194,6 +194,10 @@ class YouTube(
     },
     /** The language that goes before the original, if there is one. */
     internal val dubbed: () -> Locale? = { null },
+    /** Whether a search gives the titles in English instead of the ones the channels gave. */
+    private val translated: () -> Boolean = { false },
+    /** Goes before the title in the answers that YouTube only gives with translated ones. */
+    private val original: (String) -> String? = { null },
     private val connect: (URL) -> URLConnection = URL::openConnection,
 ) {
     private var visitor: String? = null
@@ -274,14 +278,25 @@ class YouTube(
         throw Refused("YouTube refused $RENEWALS visitors in a row", FORBIDDEN)
     }
 
-    fun about(id: String) = aboutIn(post("next", null, ABOUT_FIELDS, WEB) { put("videoId", id) })
+    fun about(id: String) = aboutIn(post("next", null, ABOUT_FIELDS, WEB) { put("videoId", id) }).run { copy(related = related.named()) }
 
     fun facts(id: String) = factsIn(post("player", null, FACTS_FIELDS, WEB) { put("videoId", id) })
 
-    /** Those of [about] without the rest of it. */
-    fun related(id: String) = relatedIn(json.parseToJsonElement(post("next", null, RELATED_FIELDS, WEB) { put("videoId", id) })).items
+    /** The one its channel gave it. Null if the video is gone. Without a player elsewhere only the facts tell it. */
+    fun title(id: String) = try {
+        json.parseToJsonElement(answer("https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=$id")).text("title")
+    } catch (e: Refused) {
+        when (e.code) {
+            401 -> facts(id)?.title
+            400, 403, 404 -> null
+            else -> throw e
+        }
+    }
 
-    fun moreRelated(token: String) = moreRelatedIn(post("next", null, MORE_RELATED_FIELDS, WEB) { put("continuation", token) })
+    /** Those of [about] without the rest of it. */
+    fun related(id: String) = relatedIn(json.parseToJsonElement(post("next", null, RELATED_FIELDS, WEB) { put("videoId", id) })).named().items
+
+    fun moreRelated(token: String) = moreRelatedIn(post("next", null, MORE_RELATED_FIELDS, WEB) { put("continuation", token) }).named()
 
     /** Those of a video, or the replies to one of them. */
     fun comments(token: String) = commentsIn(post("next", null, COMMENTS_FIELDS, WEB) { put("continuation", token) })
@@ -324,14 +339,17 @@ class YouTube(
         }
     }
 
+    /** The only English that YouTube translates no title into, and only in a search. */
+    private val searched get() = if (translated()) "en" else "en-IN"
+
     fun search(query: String) = searchPageIn(
-        post("search", null) {
+        post("search", null, language = searched) {
             put("query", query)
             put("params", VIDEOS_ONLY)
         },
     )
 
-    fun moreResults(token: String) = searchPageIn(post("search", null) { put("continuation", token) })
+    fun moreResults(token: String) = searchPageIn(post("search", null, language = searched) { put("continuation", token) })
 
     fun uploads(channel: String) = uploadsIn(answer("https://www.youtube.com/feeds/videos.xml?channel_id=$channel"))
 
@@ -343,40 +361,40 @@ class YouTube(
     )
 
     fun channelPage(id: String): ChannelPage {
-        val page = channelPageIn(browse(id, VIDEOS_TAB))
+        val page = channelPageIn(browse(id, VIDEOS_TAB)).run { copy(videos = videos.named()) }
         val first = page.orders.firstOrNull() ?: return page
         return if (first.sort == Sort.Live) page.copy(videos = channelVideos(id, first)) else page
     }
 
     fun channelVideos(id: String, order: Order) =
-        order.token?.let(::moreOfChannel) ?: channelVideosIn(browse(id, if (order.sort == Sort.Live) LIVE_TAB else VIDEOS_TAB))
+        order.token?.let(::moreOfChannel) ?: channelVideosIn(browse(id, if (order.sort == Sort.Live) LIVE_TAB else VIDEOS_TAB)).named()
 
     fun channelAt(address: String) = json.parseToJsonElement(
         post("navigation/resolve_url", null, "endpoint.browseEndpoint.browseId", WEB) { put("url", address) },
     ).find("browseEndpoint")?.text("browseId")?.takeIf { it.startsWith("UC") }
 
-    fun channelShorts(id: String) = channelVideosIn(browse(id, SHORTS_TAB))
+    fun channelShorts(id: String) = channelVideosIn(browse(id, SHORTS_TAB)).named()
 
-    fun searchChannel(id: String, query: String) = channelVideosIn(browse(id, SEARCH_TAB, query))
+    fun searchChannel(id: String, query: String) = channelVideosIn(browse(id, SEARCH_TAB, query)).named()
 
-    fun moreOfChannel(token: String) = channelVideosIn(more(token, CHANNEL_PAGE_FIELDS))
+    fun moreOfChannel(token: String) = channelVideosIn(more(token, CHANNEL_PAGE_FIELDS)).named()
 
     fun channelLists(id: String, kind: Kind) = playlistsIn(browse(id, kind.tab, fields = LISTS_FIELDS))
 
     fun moreLists(token: String) = playlistsIn(more(token, LISTS_FIELDS))
 
-    fun playlist(id: String) = playlistPageIn(post("browse", null, PLAYLIST_FIELDS, WEB) { put("browseId", "VL$id") })
+    fun playlist(id: String) = playlistPageIn(post("browse", null, PLAYLIST_FIELDS, WEB) { put("browseId", "VL$id") }).run { copy(videos = videos.named()) }
 
-    fun moreOfPlaylist(token: String) = playlistVideosIn(more(token, PLAYLIST_FIELDS))
+    fun moreOfPlaylist(token: String) = playlistVideosIn(more(token, PLAYLIST_FIELDS)).named()
 
-    fun channelPosts(id: String) = postsIn(browse(id, POSTS_TAB, fields = POSTS_FIELDS))
+    fun channelPosts(id: String) = postsIn(browse(id, POSTS_TAB, fields = POSTS_FIELDS)).run { Batch(items.map { it.named() }, next) }
 
-    fun morePosts(token: String) = postsIn(more(token, POSTS_FIELDS))
+    fun morePosts(token: String) = postsIn(more(token, POSTS_FIELDS)).run { Batch(items.map { it.named() }, next) }
 
     fun post(id: String): PostPage? {
         val page = json.parseToJsonElement(post("navigation/resolve_url", null, "endpoint.browseEndpoint.params", WEB) { put("url", "https://www.youtube.com/post/$id") })
             .find("browseEndpoint")?.text("params") ?: return null
-        return postPageIn(browse("FEpost_detail", page, fields = POST_FIELDS), page)
+        return postPageIn(browse("FEpost_detail", page, fields = POST_FIELDS), page)?.run { PostPage(owner, post.named()) }
     }
 
     /** Those of a post, or the replies to one of them. */
@@ -390,6 +408,12 @@ class YouTube(
         ?: throw SerializationException("The comments have no order")
 
     fun channelInfo(token: String) = channelInfoIn(more(token, CHANNEL_INFO_FIELDS))
+
+    private fun SearchResult.named() = original(id)?.let { copy(title = it) } ?: this
+
+    private fun Batch<SearchResult>.named() = Batch(items.map { it.named() }, next)
+
+    private fun Post.named() = copy(video = video?.named())
 
     private fun browse(id: String, tab: String, query: String? = null, fields: String = CHANNEL_PAGE_FIELDS) = post("browse", null, fields, WEB) {
         put("browseId", id)
@@ -423,6 +447,7 @@ class YouTube(
         visitor: String?,
         fields: String? = null,
         client: Client = VISION,
+        language: String = "en",
         body: JsonObjectBuilder.() -> Unit = {},
     ): String {
         val request = buildJsonObject {
@@ -430,7 +455,7 @@ class YouTube(
                 putJsonObject("client") {
                     put("clientName", client.name)
                     put("clientVersion", client.version)
-                    put("hl", "en")
+                    put("hl", language)
                     put("gl", country())
                     client.device.forEach { (key, value) -> put(key, value) }
                     visitor?.let { put("visitorData", it) }

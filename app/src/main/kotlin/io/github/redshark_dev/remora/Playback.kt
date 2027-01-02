@@ -1140,6 +1140,7 @@ class Playback(private val app: Remora) : Player.Listener {
             val base = if (copy == null) Uri.EMPTY else copies.file(id, Copy.PICTURE).toUri()
             Triple(loaded, if (loaded.overHls) null else DashManifestParser().parse(base, loaded.dash.byteInputStream()), copy)
         }
+        app.titles.learn(id, loaded.title)
         val metadata = MediaMetadata.Builder()
             .setTitle(loaded.title)
             .setArtist(loaded.author)

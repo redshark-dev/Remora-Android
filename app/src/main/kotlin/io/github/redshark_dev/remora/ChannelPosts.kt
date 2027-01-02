@@ -77,7 +77,10 @@ fun Posts(channel: OpenChannel, selection: Selection<Kept>, colours: Colours, en
 private fun Card(post: Post, author: String, tapped: PostTap, selection: Selection<Kept>, colours: Colours, tap: (PostTap) -> Unit, comment: ((PostComments) -> Unit)?, open: (SearchResult) -> Unit) = Card(colours) {
     if (post.text.isNotEmpty()) Words(post.text, colours, open)
     if (post.images.isNotEmpty()) Images(post.images, colours)
-    post.video?.let { SmallVideo(it, author, selection, colours) { open(it.copy(channel = it.channel ?: author)) } }
+    post.video?.let {
+        LocalTitles.current.Ask(it.id)
+        SmallVideo(it, author, selection, colours) { open(it.copy(channel = it.channel ?: author)) }
+    }
     if (post.choices.isNotEmpty()) Choices(post, tapped.choice, colours, open) { tap(tapped.copy(choice = it)) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Thumbs(setOfNotNull(tapped.thumb), post.likes, null, colours, { colours.inset }) { tap(tapped.copy(thumb = it.takeIf { it != tapped.thumb })) }

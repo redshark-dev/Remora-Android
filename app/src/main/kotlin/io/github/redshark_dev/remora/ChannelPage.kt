@@ -371,6 +371,7 @@ private fun Videos(channel: OpenChannel, category: Category, light: Light, selec
         if (shorts) 12.dp else SMALL_GAP,
     ) {
         entries(light, feed.request != null, list, videos, { it.id }, "video", { index, row -> if (shorts) ShortShape(light, index, row, colours) else SmallShape(light, index, row, colours) }) {
+            LocalTitles.current.Ask(it.id)
             val video = it.copy(channelId = channel.id)
             if (shorts) Short(video.copy(channel = channel.name), channel.name, selection, colours) { short -> open(short, Reel(short.id, videos, feed.takeUnless { searched }) { it.copy(channel = channel.name, channelId = channel.id) }) }
             else SmallVideo(video, channel.name, selection, colours) { open(video.copy(channel = channel.name), null) }

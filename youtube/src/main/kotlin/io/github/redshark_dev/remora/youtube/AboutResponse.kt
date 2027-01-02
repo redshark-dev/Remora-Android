@@ -100,10 +100,8 @@ internal fun aboutIn(response: String): About {
 
 /** A live video only has the exact number: "1,704", " watching now". */
 private fun viewersIn(count: JsonObject): String? {
-    val (number, word) = count["runs"]?.jsonArray?.mapNotNull { it.jsonObject.text("text") }?.takeIf { it.size == 2 } ?: return null
-    val groups = number.split(',')
-    val tenth = groups.getOrNull(1)?.first()?.takeIf { groups[0].length == 1 && it != '0' }
-    return groups[0] + tenth?.let { ".$it" }.orEmpty() + listOf("", "K", "M")[groups.lastIndex] + word.removeSuffix(" now")
+    val parts = count["runs"]?.jsonArray?.mapNotNull { it.jsonObject.text("text") }?.takeIf { it.size == 2 } ?: return null
+    return shortened(parts.joinToString("").removeSuffix(" now"))
 }
 
 internal fun relatedIn(answer: JsonElement) = Batch(answer.all("lockupViewModel").mapNotNull(::relatedVideoIn).toList(), answer.next)

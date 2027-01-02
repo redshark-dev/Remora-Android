@@ -161,6 +161,7 @@ enum class Switch(val initially: Boolean) {
     LockInFullscreen(false),
     DubbedAudio(false),
     ZoomWithTwoFingers(false),
+    TranslatedTitles(false),
     ;
 
     fun of(stored: String?) = stored?.toBoolean() ?: initially

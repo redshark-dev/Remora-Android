@@ -82,7 +82,10 @@ fun VideoDetails(playback: Playback, video: Video?, list: LazyGridState, selecti
     LoadAhead(related, list)
     Videos(list, dark, edges, start) {
         wide("details", "details") { Details(playback, video, light, standing, describe, channel) }
-        entries(light, request != null, list, related.items, { it.id }, "video", { index, row -> LargeShape(light, index, row, dark) }) { LargeVideo(it, selection, dark) { video -> playback.open(video) } }
+        entries(light, request != null, list, related.items, { it.id }, "video", { index, row -> LargeShape(light, index, row, dark) }) {
+            LocalTitles.current.Ask(it.id)
+            LargeVideo(it, selection, dark) { video -> playback.open(video) }
+        }
         if (!none) wide("rest") { Rest(related, light, Missing.Videos, dark, Modifier.fillMaxWidth()) }
     }
     if (none) Box(

@@ -9,13 +9,13 @@ class SearchResponseTest {
         val page = searchPageIn(
             """{"contents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[
             {"compactVideoRenderer":{"videoId":"aqz-KE-bpKQ","title":{"runs":[{"text":"Big Buck "},{"text":"Bunny"}]},
-              "shortBylineText":{"runs":[{"text":"Blender","navigationEndpoint":{"browseEndpoint":{"browseId":"UC1"}}}]},"publishedTimeText":{"runs":[{"text":"Streamed 12 years ago"}]},"shortViewCountText":{"runs":[{"text":"24M views"}]},
+              "shortBylineText":{"runs":[{"text":"Blender","navigationEndpoint":{"browseEndpoint":{"browseId":"UC1"}}}]},"publishedTimeText":{"runs":[{"text":"Streamed 12 years ago"}]},"shortViewCountText":{"runs":[{"text":"2.4 crore views"}]},"viewCountText":{"runs":[{"text":"2,41,16,881 views"}]},
               "channelThumbnail":{"thumbnails":[{"url":"https://yt3.ggpht.com/a=s68","width":68}]},
               "thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/small.jpg","width":320,"height":180},
                 {"url":"https://i.ytimg.com/large.jpg","width":1280,"height":720}]},
               "thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"text":{"runs":[{"text":"10:35"}]},"style":"DEFAULT"}}]}},
             {"compactChannelRenderer":{"channelId":"c"}},
-            {"compactVideoRenderer":{"videoId":"rFZHOHl-L8A","title":{"runs":[{"text":"lofi"}]},"shortViewCountText":{"runs":[{"text":"5.7K"},{"text":" watching"}]},
+            {"compactVideoRenderer":{"videoId":"rFZHOHl-L8A","title":{"runs":[{"text":"lofi"}]},"viewCountText":{"runs":[{"text":"5,712"},{"text":" watching"}]},
               "thumbnailOverlays":[{"thumbnailOverlayNowPlayingRenderer":{}},
                 {"thumbnailOverlayTimeStatusRenderer":{"text":{"runs":[{"text":"Live now"}]},"style":"LIVE"}}]}},
             {"compactVideoRenderer":{"videoId":"JFRYeMg5rEY","title":{"runs":[{"text":"Premiere"}]},"shortViewCountText":{"runs":[{"text":"1"},{"text":" waiting"}]},

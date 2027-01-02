@@ -50,7 +50,10 @@ fun HomePage(list: LazyGridState, selection: Selection<Kept>, colours: Colours, 
     Pullable(home::loading, home::renew, colours, top) {
         Videos(list, colours, edges) {
             wide("heading") { Spacer(Modifier.height(48.dp)) }
-            entries(light, request != null, list, feed.items, { it.id }, "video", { index, row -> LargeShape(light, index, row, colours) }) { LargeVideo(it, selection, colours) { video -> open(video, Reel(video.id, feed.items, feed)) } }
+            entries(light, request != null, list, feed.items, { it.id }, "video", { index, row -> LargeShape(light, index, row, colours) }) {
+                LocalTitles.current.Ask(it.id)
+                LargeVideo(it, selection, colours) { video -> open(video, Reel(video.id, feed.items, feed)) }
+            }
             if (!none) wide("rest") { Rest(feed, light, Missing.Videos, colours, Modifier.fillMaxWidth()) }
         }
         if (none) Box(Modifier.fillMaxSize().padding(edges), Alignment.Center) {

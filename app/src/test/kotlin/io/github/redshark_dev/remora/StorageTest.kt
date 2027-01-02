@@ -96,7 +96,7 @@ class StorageTest {
 
     @Test
     fun `an update keeps every row of 0_1_0`() {
-        val now = schema(22)
+        val now = schema(23)
         BundledSQLiteDriver().open(":memory:").use { old ->
             val tables = old.create(schema(12))
             for (table in tables) {
@@ -117,6 +117,7 @@ class StorageTest {
             Storage_AutoMigration_21_22_Impl().migrate(old)
             assertEquals(listOf(mapOf("video" to "a", "list" to DOWNLOADS)), old.rows("SELECT * FROM kept_for"))
             old.execSQL("DELETE FROM kept WHERE video = 'a'")
+            Storage_AutoMigration_22_23_Impl().migrate(old)
             for (table in tables) {
                 val added = when (table) {
                     "kept" -> mapOf("channelId" to null, "taught" to "0")
@@ -128,7 +129,7 @@ class StorageTest {
                 assertEquals(before.getValue(table) + added, old.rows("SELECT * FROM $table").single(), table)
             }
             BundledSQLiteDriver().open(":memory:").use { new ->
-                assertEquals(new.create(now).associateWith { new.columns(it) }, (tables + "skipped" + "searched" + "word" + "download" + "reminder" + "shared_video" + "loaded_list" + "kept_for").associateWith { old.columns(it) })
+                assertEquals(new.create(now).associateWith { new.columns(it) }, (tables + "skipped" + "searched" + "word" + "download" + "reminder" + "shared_video" + "loaded_list" + "kept_for" + "title").associateWith { old.columns(it) })
             }
         }
     }
@@ -143,7 +144,7 @@ class StorageTest {
     @Test
     fun `only what is known by its ID takes what has loaded`() {
         BundledSQLiteDriver().open(":memory:").use { storage ->
-            storage.create(schema(22))
+            storage.create(schema(23))
             for ((id, title) in listOf("known" to "Mine", "new" to "")) {
                 storage.execSQL("INSERT INTO kept (video, list, title, channel, seconds, since, position, gone, short) VALUES ('a', '$id', '$title', '', 0, 7, 3, 0, 0)")
                 storage.execSQL("INSERT INTO history (id, video, title, channel, name, seconds, opened, place, played, watched, short) VALUES ('$id', 'a', '$title', '', '', 0, 7, 0, 0, 0, 0)")
@@ -170,7 +171,7 @@ class StorageTest {
     @Test
     fun `a bell starts once and comes back only right after the channel was left`() {
         BundledSQLiteDriver().open(":memory:").use { storage ->
-            storage.create(schema(22))
+            storage.create(schema(23))
             // Channel, when it was left and its bell.
             for ((channel, left, bell) in listOf(Triple("on", "NULL", "5"), Triple("off", "NULL", "NULL"), Triple("just left", "99000", "5"), Triple("long left", "1000", "5"))) {
                 storage.execSQL("INSERT INTO subscription (channel, name, since, left_at, bell) VALUES ('$channel', '', 0, $left, $bell)")
@@ -188,7 +189,7 @@ class StorageTest {
     @Test
     fun `a tap teaches once, and as long as what it changed lasts`() {
         BundledSQLiteDriver().open(":memory:").use { storage ->
-            storage.create(schema(22))
+            storage.create(schema(23))
             fun taught() = storage.rows(TAUGHT).map { "${it["channel"]} ${it["good"]} ${it["since"]}" }.sorted()
             fun pause(on: Boolean) = storage.execSQL("INSERT OR REPLACE INTO setting (name, value) VALUES ('PauseHistory', '$on')")
             fun leave(at: Long) = storage.execSQL("UPDATE subscription SET left_at = $at")
@@ -235,7 +236,7 @@ class StorageTest {
     @Test
     fun `a reminder moves along with its video until it was told`() {
         BundledSQLiteDriver().open(":memory:").use { storage ->
-            storage.create(schema(22))
+            storage.create(schema(23))
             // Video, its start in the feed and when its reminder asks next. All were planned for 5.
             for ((video, start, at) in listOf(Triple("moved", "9", "5"), Triple("late", "5", "6"), Triple("told", "9", "NULL"), Triple("running", "NULL", "5"))) {
                 storage.execSQL("INSERT INTO new_video (video, channel, title, published, short, start) VALUES ('$video', '', '', 0, 0, $start)")
@@ -251,6 +252,20 @@ class StorageTest {
     }
 
     @Test
+    fun `the 5_000 titles learned last stay`() {
+        BundledSQLiteDriver().open(":memory:").use { storage ->
+            storage.create(schema(23))
+            storage.execSQL("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5001) INSERT INTO title SELECT i, 'old' FROM n")
+            storage.execSQL("INSERT OR REPLACE INTO title VALUES ('1', 'new')")
+            storage.execSQL(FORGET_TITLES)
+            assertEquals(
+                listOf(mapOf("count" to "5000", "first" to "3", "again" to "new")),
+                storage.rows("SELECT count(*) AS count, min(CAST(video AS INTEGER)) FILTER (WHERE title = 'old') AS first, max(title) FILTER (WHERE video = '1') AS again FROM title"),
+            )
+        }
+    }
+
+    @Test
     fun `words how long a list is`() {
         for ((seconds, text) in listOf(0L to null, 5L to "1 min", 3_599L to "59 min", 3_600L to "1 h 0 min", 11_400L to "3 h 10 min")) assertEquals(text, duration(seconds))
     }
@@ -258,7 +273,7 @@ class StorageTest {
     @Test
     fun `a download goes once neither a list nor a hand keeps it`() {
         BundledSQLiteDriver().open(":memory:").use { storage ->
-            storage.create(schema(22))
+            storage.create(schema(23))
             fun on(list: String, vararg videos: String) = videos.forEach { storage.execSQL("INSERT INTO kept (video, list, title, channel, seconds, since, position, gone, short) VALUES ('$it', '$list', '', '', 0, 0, 0, 0, 0)") }
             fun because(list: String, vararg videos: String) = videos.forEach { storage.execSQL("INSERT INTO kept_for VALUES ('$it', '$list')") }
             fun settle() = listOf(LISTS_ENDED, REASONS_ENDED, UNWANTED).forEach(storage::execSQL)
@@ -289,7 +304,7 @@ class StorageTest {
     @Test
     fun `a list only loads what it has not loaded before`() {
         BundledSQLiteDriver().open(":memory:").use { storage ->
-            storage.create(schema(22))
+            storage.create(schema(23))
             storage.execSQL("INSERT INTO loaded_list VALUES ('Saved', 720, 1, NULL, NULL, NULL), ('Liked', 720, 0, NULL, NULL, NULL)")
             for ((video, list, gone, short) in listOf(listOf("new", "Saved", 0, 0), listOf("short", "Saved", 0, 1), listOf("gone", "Saved", 1, 0), listOf("deleted", "Saved", 0, 0), listOf("other", "Liked", 0, 0))) {
                 storage.execSQL("INSERT INTO kept (video, list, title, channel, seconds, since, position, gone, short) VALUES ('$video', '$list', '', '', 0, 0, 0, $gone, $short)")

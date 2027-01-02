@@ -329,7 +329,8 @@ class YouTubeTest {
     @Test
     fun `asks for the country in English`() {
         val asked = mutableListOf<String>()
-        val youtube = YouTube(country = { "AT" }) { url ->
+        var translated = false
+        val youtube = YouTube(country = { "AT" }, translated = { translated }) { url ->
             object : HttpURLConnection(url) {
                 override fun connect() = Unit
                 override fun disconnect() = Unit
@@ -344,8 +345,44 @@ class YouTubeTest {
         }
         assertFailsWith<IOException> { youtube.search("q") }
         assertFailsWith<IOException> { youtube.suggestions("q") }
-        assertContains(asked[1], """"hl":"en","gl":"AT"""")
+        translated = true
+        assertFailsWith<IOException> { youtube.search("q") }
+        assertContains(asked[1], """"hl":"en-IN","gl":"AT"""")
         assertContains(asked[2], "&hl=en&gl=AT&")
+        assertContains(asked[4], """"hl":"en","gl":"AT"""")
+    }
+
+    @Test
+    fun `finds the original title, also of a video that plays only on YouTube`() {
+        fun title(code: Int) = YouTube { url ->
+            object : HttpURLConnection(url) {
+                override fun connect() = Unit
+                override fun disconnect() = Unit
+                override fun usingProxy() = false
+                override fun getOutputStream() = ByteArrayOutputStream()
+                override fun getResponseCode() = if (url.path == "/oembed") code else 200
+                override fun getInputStream() = (if (url.path == "/oembed") """{"title":"Short answer"}""" else PLAYER).byteInputStream()
+            }
+        }.title(ID)
+        assertEquals(listOf("Short answer", "T", null), listOf(200, 401, 404).map(::title))
+        assertFailsWith<Refused> { title(429) }
+    }
+
+    @Test
+    fun `a known original title goes before the one of a list`() {
+        val item = """{"lockupViewModel":{"contentId":"%s","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","metadata":{"lockupMetadataViewModel":{"title":{"content":"Translated"}}}}}"""
+        val answer = """{"onResponseReceivedEndpoints":[{"appendContinuationItemsAction":{"continuationItems":[${item.format("a")},${item.format("b")}]}}]}"""
+        val youtube = YouTube(original = { "Original".takeIf { _ -> it == "a" } }) { url ->
+            object : HttpURLConnection(url) {
+                override fun connect() = Unit
+                override fun disconnect() = Unit
+                override fun usingProxy() = false
+                override fun getOutputStream() = ByteArrayOutputStream()
+                override fun getResponseCode() = 200
+                override fun getInputStream() = answer.byteInputStream()
+            }
+        }
+        assertEquals(listOf("Original", "Translated"), youtube.moreRelated("token").items.map { it.title })
     }
 
     private companion object {

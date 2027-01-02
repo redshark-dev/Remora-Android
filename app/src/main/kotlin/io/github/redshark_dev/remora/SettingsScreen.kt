@@ -185,6 +185,7 @@ enum class Group(@param:StringRes val label: Int, @param:StringRes val about: In
         switch(R.string.show_dislikes, Switch.ShowDislikes),
         switch(R.string.show_comments, Switch.ShowComments),
         switch(R.string.suggest_while_typing, Switch.SuggestWhileTyping),
+        switch(R.string.translated_titles, Switch.TranslatedTitles),
         Entry(R.string.country) { colours, open ->
             Line(stringResource(R.string.country), colours, Modifier.clickable(role = Role.Button) { open(SettingsPage.Countries) }) {
                 Value(countryName(LocalSettings.current.country), colours)

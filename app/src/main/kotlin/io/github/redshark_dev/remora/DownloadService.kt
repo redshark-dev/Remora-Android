@@ -32,7 +32,8 @@ fun Context.working(@DrawableRes icon: Int, title: String): Notification.Builder
 
 /** Android runs it as a job. Before Android 14 there is none that lasts as long as a download, so there it is a foreground service. */
 class DownloadService : JobService() {
-    private val downloads get() = (application as Remora).downloads
+    private val app get() = application as Remora
+    private val downloads get() = app.downloads
     private val scope = MainScope()
     private var work: Job? = null
 
@@ -86,7 +87,7 @@ class DownloadService : JobService() {
         val video = downloads.wanted.value?.find { it.video == id }
         val size = downloads.rows.value[id]?.size ?: 0
         val text = downloads.waits.value?.let(::getString)
-        return working(R.drawable.ic_download, video?.title ?: getString(R.string.downloads))
+        return working(R.drawable.ic_download, video?.let(app.titles::named)?.title ?: getString(R.string.downloads))
             .setContentText(text)
             .setProgress(if (text == null) 1_000 else 0, if (size > 0) ((downloads.loaded[id] ?: 0) * 1_000 / size).toInt() else 0, id != null && size == 0L)
             .build()

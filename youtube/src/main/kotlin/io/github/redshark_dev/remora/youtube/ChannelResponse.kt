@@ -122,7 +122,7 @@ internal fun channelInfoIn(response: String): ChannelInfo {
 internal fun channelVideosIn(response: String) = videosIn(json.parseToJsonElement(response))
 
 /** An album names nobody who made it. `count` is worded like that of a [Playlist]. */
-class PlaylistPage(val title: String?, val count: String?, val owner: Owner?, val videos: Batch<SearchResult>)
+data class PlaylistPage(val title: String?, val count: String?, val owner: Owner?, val videos: Batch<SearchResult>)
 
 class Owner(val id: String, val name: String, val picture: String?)
 
