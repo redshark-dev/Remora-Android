@@ -151,7 +151,7 @@ private const val NOTIFICATION = 3
 private fun link(video: String) = "https://youtu.be/$video".toUri()
 
 suspend fun Remora.picture(video: String) =
-    SingletonImageLoader.get(this).execute(ImageRequest.Builder(this).data("https://i.ytimg.com/vi_webp/$video/mqdefault.webp").allowHardware(false).build()).image?.toBitmap()
+    SingletonImageLoader.get(this).execute(ImageRequest.Builder(this).data(smallThumbnail(video)).allowHardware(false).build()).image?.toBitmap()
 
 /** A tap opens the [video]. */
 fun Remora.tell(kind: NotificationChannel, video: String, title: String, text: String, since: Long, picture: Bitmap?, vararg actions: Notification.Action) {

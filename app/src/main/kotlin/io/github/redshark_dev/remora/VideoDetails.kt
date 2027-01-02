@@ -80,11 +80,11 @@ fun VideoDetails(playback: Playback, video: Video?, list: LazyGridState, selecti
     val light = light(request)
     val error = playback.aboutError
     LoadAhead(related, list)
-    Videos(list, dark, edges, start) {
+    FeedVideos(list, dark, edges, start) {
         wide("details", "details") { Details(playback, video, light, standing, describe, channel) }
-        entries(light, request != null, list, related.items, { it.id }, "video", { index, row -> LargeShape(light, index, row, dark) }) {
+        entries(light, request != null, list, related.items, { it.id }, "video", { index, row -> FeedShape(light, index, row, dark) }) {
             LocalTitles.current.Ask(it.id)
-            LargeVideo(it, selection, dark) { video -> playback.open(video) }
+            FeedVideo(it, selection, dark) { video -> playback.open(video) }
         }
         if (!none) wide("rest") { Rest(related, light, Missing.Videos, dark, Modifier.fillMaxWidth()) }
     }

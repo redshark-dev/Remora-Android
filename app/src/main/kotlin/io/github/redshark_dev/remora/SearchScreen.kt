@@ -435,8 +435,8 @@ private fun Results(results: Feed<SearchResult>, list: LazyGridState, selection:
     val request = results.request
     val light = light(request)
     val none = results.items.isEmpty()
-    Videos(list, colours, edges) {
-        entries(light, request != null, list, results.items, { it.id }, "video", { index, row -> LargeShape(light, index, row, colours) }) { LargeVideo(it, selection, colours) { video -> open(video, Reel(video.id, results.items, results)) } }
+    FeedVideos(list, colours, edges) {
+        entries(light, request != null, list, results.items, { it.id }, "video", { index, row -> FeedShape(light, index, row, colours) }) { FeedVideo(it, selection, colours) { video -> open(video, Reel(video.id, results.items, results)) } }
         if (!none) wide("rest") { Rest(results, light, Missing.Results, colours, Modifier.fillMaxWidth()) }
     }
     if (none) Rest(results, light, Missing.Results, colours, Modifier.fillMaxSize().padding(edges))

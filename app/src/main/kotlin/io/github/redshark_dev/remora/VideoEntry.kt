@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -18,9 +19,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -55,15 +60,33 @@ import io.github.redshark_dev.remora.youtube.UPCOMING
 val LARGE_GAP = 16.dp
 val SMALL_GAP = 14.dp
 
+private val small @Composable get() = LocalSettings.current[videosInLists] == VideoSize.Small
+
+/** A list of [FeedVideo]s. Another size keeps the first video, whose [LazyGridState.firstVisibleItemScrollOffset] would reach over several small ones. */
 @Composable
-fun LargeVideo(video: SearchResult, selection: Selection<Kept>, colours: Colours, open: (SearchResult) -> Unit) = SwipeableVideo(
+fun FeedVideos(list: LazyGridState, colours: Colours, edges: PaddingValues, head: Dp = 8.dp, content: LazyGridScope.() -> Unit) {
+    val between = if (small) SMALL_GAP else LARGE_GAP
+    val gap = with(LocalDensity.current) { between.roundToPx() }
+    DisposableEffect(list, gap) {
+        val before = list.layoutInfo
+        val first = before.visibleItemsInfo.find { it.index == list.firstVisibleItemIndex }
+        if (before.mainAxisItemSpacing != gap && first?.contentType == "video") list.requestScrollToItem(first.index)
+        onDispose {}
+    }
+    Videos(list, colours, edges, head, between = between, content = content)
+}
+
+/** As large as the settings say. */
+@Composable
+fun FeedVideo(video: SearchResult, selection: Selection<Kept>, colours: Colours, open: (SearchResult) -> Unit) = SwipeableVideo(
     video.id,
     selection,
     colours,
     { open(video) },
     video = { video.kept(null) },
 ) { picture ->
-    Large(
+    if (small) SmallRow(video.copy(thumbnail = smallThumbnail(video.id)), colours, false, picture)
+    else Large(
         { Thumbnail(video, 8.dp, colours, picture) },
         { BasicText(video.title, it, titleType.copy(colours.text), overflow = TextOverflow.Ellipsis, maxLines = 1) },
     ) {
@@ -74,7 +97,7 @@ fun LargeVideo(video: SearchResult, selection: Selection<Kept>, colours: Colours
 }
 
 @Composable
-fun LargeShape(light: Light, index: Int, row: Int, colours: Colours) = Large(
+fun FeedShape(light: Light, index: Int, row: Int, colours: Colours) = if (small) SmallShape(light, index, row, colours, channel = true) else Large(
     { Spacer(Modifier.fillMaxWidth().aspectRatio(PICTURE).shape(light, colours, 12.dp)) },
     { Bar(light, titleType, colours, it.fillMaxWidth(widths[index % widths.size]), row) },
 ) {

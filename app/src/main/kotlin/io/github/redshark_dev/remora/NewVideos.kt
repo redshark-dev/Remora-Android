@@ -81,8 +81,8 @@ fun NewVideos(news: News, videos: MutableState<List<SearchResult>?>, channels: C
     val row = channels.subscribed > 0
     val top = edges.calculateTopPadding()
     Pullable(news::loading, news::reload, colours, top) {
-        Videos(list, colours, edges, if (row) UNDER_ROW else 8.dp) {
-            entries(light, request != null, list, shown, { it.id }, "video", { index, row -> LargeShape(light, index, row, colours) }) { LargeVideo(it, selection, colours) { video -> open(video, Reel(video.id, shown)) } }
+        FeedVideos(list, colours, edges, if (row) UNDER_ROW else 8.dp) {
+            entries(light, request != null, list, shown, { it.id }, "video", { index, row -> FeedShape(light, index, row, colours) }) { FeedVideo(it, selection, colours) { video -> open(video, Reel(video.id, shown)) } }
         }
         if (shown.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) {
             if (request != null) Late(light, colours, news::startOver)

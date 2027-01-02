@@ -202,6 +202,8 @@ fun views(count: Long) = if (count == 0L) null else "${compact(count)} ${if (cou
 /** Unlike the sharper pictures this one exists for every new video. */
 fun thumbnail(video: String) = "https://i.ytimg.com/vi_webp/$video/sddefault.webp"
 
+fun smallThumbnail(video: String) = "https://i.ytimg.com/vi_webp/$video/mqdefault.webp"
+
 const val MINUTE = 60_000L
 const val HOUR = 60 * MINUTE
 const val DAY = 24 * HOUR
