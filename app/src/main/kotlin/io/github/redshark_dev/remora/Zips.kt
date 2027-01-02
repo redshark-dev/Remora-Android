@@ -21,6 +21,8 @@ fun zipIn(zip: InputStream, now: Long, database: (InputStream, (SQLiteConnection
             // It comes first, and the rest belongs together.
             name == "exportInfo" -> R.string.import_from_grayjay to grayjayIn(files, now)
             name in SKYTUBE -> R.string.import_from_skytube to database(files) { skyTubeIn(it, now) }
+            name.endsWith("state_updater_data") -> R.string.import_from_smarttube to smartTubeHistoryIn(files.reader().readText())
+            name.endsWith("channel_group_data") -> R.string.import_from_smarttube to smartTubeChannelsIn(files.reader().readText(), now)
             else -> null
         }
     }.filter { (_, stock) -> stock != Stock() }.toList()
@@ -84,3 +86,23 @@ private fun skyTubeIn(database: SQLiteConnection, now: Long): Stock {
 }
 
 private val SKYTUBE = setOf("subs.db", "bookmarks.db", "playbackhistory.db")
+
+/** 1 file per profile. It starts with the oldest and tells no times. */
+private fun smartTubeHistoryIn(states: String) = Stock(
+    history = states.substringBefore("%OB%").split("&si;").mapNotNull { state ->
+        val fields = state.split("&sf;")
+        val video = fields[0].split("&vi;")
+        // "Anna • 7 views • 1 day ago", or with the kind of the video before the name.
+        val about = video.getOrNull(14)?.split("•").orEmpty()
+        opening(
+            "smarttube", video.getOrNull(3) ?: video[0], video.getOrNull(2)?.takeIf { it != "null" }, video.getOrNull(6), about.getOrNull(if (about.size < 4) 0 else 1)?.trim()?.takeIf { it != "null" },
+            fields.getOrNull(2)?.toLongOrNull()?.div(1_000), place = fields.getOrNull(1)?.toLongOrNull(),
+        )
+    }.undated(),
+)
+
+/** Subscriptions are the group 1000. */
+private fun smartTubeChannelsIn(groups: String, now: Long) = Stock(
+    groups.substringBefore("%OB%").split("%AR%").map { it.split("&sgi;") }.filter { it[0] == "1000" && it.size > 3 }.flatMap { it[3].split("&sga;") }.map { it.split("&ci;") }
+        .mapNotNull { subscription(it.getOrNull(2), it[0].takeIf { it != "null" }, it.getOrNull(1)?.takeIf { it != "null" }, now) }.distinctBy(Subscription::channel),
+)

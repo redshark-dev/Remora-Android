@@ -137,4 +137,26 @@ class ZipsTest {
             assertEquals(Stock(), stock.newTo(stock))
         }
     }
+
+    @Test
+    fun `reads the history and the subscriptions of SmartTube`() {
+        val tea = "0&vi;0&vi;Tea&vi;video-aaaaa&vi;null&vi;null&vi;$a&vi;null&vi;null&vi;null&vi;null&vi;null&vi;null&vi;null&vi;Anna • 7 views • 1 day ago"
+        val files = "data/app.smarttube/Backup/files"
+        val (title, stock) = read(
+            "$files/app_prefs/anna_state_updater_data" to "$tea&sf;240000&sf;600000&sf;1.0&si;video-bbbbb&sf;95000&sf;100000&sf;1.0%OB%null".toByteArray(),
+            "$files/app_prefs/anna_player_data" to "$tea&sf;1&sf;2".toByteArray(),
+            "$files/yt_service_prefs/channel_group_data" to
+                "1000&sgi;Subscriptions&sgi;null&sgi;Anna&ci;https://picture/a&ci;$a&ci;null&sga;null&ci;null&ci;$b&ci;null&sgi;null%AR%7&sgi;Music&sgi;null&sgi;Carl&ci;null&ci;UC${"c".repeat(22)}&ci;null&sgi;null%OB%null".toByteArray(),
+        )!!
+        assertEquals(R.string.import_from_smarttube, title)
+        assertEquals(
+            listOf(
+                Opening("smarttube:video-aaaaa:0", "video-aaaaa", "Tea", a, "Anna", 600, picture("video-aaaaa"), null, 1, 240_000),
+                Opening("smarttube:video-bbbbb:0", "video-bbbbb", "", "", "", 100, picture("video-bbbbb"), null, 2, 95_000, watched = true),
+            ),
+            stock.history,
+        )
+        assertEquals(listOf(Triple(a, "Anna", "https://picture/a"), Triple(b, "", null)), stock.subscriptions.map { Triple(it.channel, it.name, it.picture) })
+        assertEquals(Stock(), stock.newTo(stock))
+    }
 }

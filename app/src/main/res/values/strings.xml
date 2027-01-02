@@ -287,6 +287,7 @@
     <string name="import_from_tubehaus">Import from TubeHaus</string>
     <string name="import_from_grayjay">Import from Grayjay</string>
     <string name="import_from_skytube">Import from SkyTube</string>
+    <string name="import_from_smarttube">Import from SmartTube</string>
     <string name="import_from_opml">Import from OPML</string>
     <string name="import_from_links">Import from a list of links</string>
     <string name="import_note">Nothing here is deleted. What exists stays as it is.</string>
