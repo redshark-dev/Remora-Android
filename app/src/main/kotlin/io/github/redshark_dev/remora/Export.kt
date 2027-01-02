@@ -4,9 +4,9 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.media.MediaExtractor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.media3.common.util.MediaFormatUtil
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.inspector.MediaExtractorCompat
 import androidx.media3.muxer.BufferInfo
 import androidx.media3.muxer.Mp4Muxer
 import androidx.media3.muxer.MuxerException
@@ -151,7 +152,7 @@ class Exports(private val app: Remora) {
             ParcelFileDescriptor.AutoCloseOutputStream(to).use {
                 val disk = Os.fstatvfs(to.fileDescriptor)
                 if (disk.f_blocks > 0 && disk.f_bavail * disk.f_frsize < copy.size) throw Full()
-                join(copy.files.keys.map { name -> app.downloads.copies.file(copy.id, name) }, it, came)
+                join(app, copy.files.keys.map { name -> app.downloads.copies.file(copy.id, name) }, it, came)
             }
             place.finished()
         } catch (e: Exception) {
@@ -163,8 +164,8 @@ class Exports(private val app: Remora) {
 
 /** Puts the only track of each file into 1 mp4, as it is. [came] is told how many bytes are written. */
 @OptIn(UnstableApi::class)
-private suspend fun join(files: List<File>, to: FileOutputStream, came: (Long) -> Unit) {
-    val sources = files.map { file -> MediaExtractor().apply { setDataSource(file.path) } }
+private suspend fun join(context: Context, files: List<File>, to: FileOutputStream, came: (Long) -> Unit) {
+    val sources = files.map { file -> MediaExtractorCompat(context).apply { setDataSource(file.path) } }
     try {
         Mp4Muxer.Builder(SeekableMuxerOutput.of(to)).setSampleBatchingEnabled(true).build().use { muxer ->
             val tracks = sources.map {
@@ -191,7 +192,7 @@ private suspend fun join(files: List<File>, to: FileOutputStream, came: (Long) -
             }
         }
     } finally {
-        sources.forEach(MediaExtractor::release)
+        sources.forEach(MediaExtractorCompat::release)
     }
 }
 
