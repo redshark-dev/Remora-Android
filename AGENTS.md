@@ -49,7 +49,7 @@ If a rule here fights the task, say so and get sign-off before breaking it.
 - Each milestone ends with a release issue, blocked by every other issue in it. Whoever adds an issue to a milestone links it there.
 - The title of a release issue is always `release: publish version <milestone>`: `planning.yml` finds it by that and comments on issues that miss a type, a size or the link to it.
 - `test:device` needs real hardware for its proof: measured numbers, sensors, codecs, sound, background work or a TV. For `test:emulator` the emulator is enough. Neither: a computer is enough.
-- There is 1 phone to measure on, so `test:device` issues take turns there. The full `Comparison` runs once per version, in its release issue.
+- There is 1 phone to measure on, so `test:device` issues take turns there. All of `benchmark/compare.py` runs once per version, in its release issue.
 - `critical-path`: a delay there delays the whole version. Everything else in the milestone that is not blocked can run in parallel.
 - Each issue gets its own branch and worktree. Code reaches `main` through a PR with `Closes #<n>`, squash merged once CI is green.
 - Branch off `origin/main`, never stack on another open PR. Before opening one, `git diff --stat origin/main...HEAD` lists only files the issue needs.
