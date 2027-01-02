@@ -18,10 +18,11 @@ data class Stock(
     val playlists: List<KeptPlaylist> = emptyList(),
     val posts: List<PostTap> = emptyList(),
     val skipped: List<Skipped> = emptyList(),
+    val shared: List<SharedVideo> = emptyList(),
     val settings: Map<String, String>? = null,
 )
 
-/** What the import page offers to take. The history brings what was learned or said and the skipped time, the lists what was tapped on posts. */
+/** What the import page offers to take. The history brings what was learned, said or shared and the skipped time, the lists what was tapped on posts. What subscribing and saving taught comes with the channels and videos. */
 enum class Part(@param:StringRes val label: Int) {
     Subscriptions(R.string.subscriptions),
     History(R.string.history),
@@ -41,6 +42,7 @@ fun Stock.only(parts: Set<Part>): Stock {
         playlists.of(Part.Lists),
         posts.of(Part.Lists),
         skipped.of(Part.History),
+        shared.of(Part.History),
         settings.takeIf { Part.Settings in parts },
     )
 }
@@ -64,6 +66,7 @@ fun Stock.newTo(old: Stock) = Stock(
     playlists.newTo(old.playlists, KeptPlaylist::id),
     posts.newTo(old.posts, PostTap::post),
     skipped.newTo(old.skipped, Skipped::year),
+    shared.newTo(old.shared, SharedVideo::video),
     settings.takeIf { it != old.settings },
 )
 
@@ -76,7 +79,7 @@ private fun <T, K> List<T>.newTo(old: List<T>, key: (T) -> K): List<T> {
 @Dao
 interface Stocks {
     /** Never loaded, so the new videos do not wait for the time of another device. A bell starts now, so an old backup does not tell all since then. */
-    @Query("SELECT channel, name, since, 0 AS loaded, picture, left_at, CASE WHEN bell IS NOT NULL THEN CAST(strftime('%s', 'now') AS INTEGER) * 1000 END AS bell FROM subscription WHERE left_at IS NULL")
+    @Query("SELECT channel, name, since, 0 AS loaded, picture, left_at, CASE WHEN bell IS NOT NULL THEN CAST(strftime('%s', 'now') AS INTEGER) * 1000 END AS bell, taught, rung FROM subscription WHERE left_at IS NULL")
     fun subscriptions(): List<Subscription>
 
     @Query("SELECT * FROM history")
@@ -103,19 +106,22 @@ interface Stocks {
     @Query("SELECT * FROM skipped WHERE time > 0")
     fun skipped(): List<Skipped>
 
+    @Query("SELECT * FROM shared_video")
+    fun shared(): List<SharedVideo>
+
     @Query("SELECT * FROM setting")
     fun settings(): List<Setting>
 
-    fun all() = Stock(subscriptions(), history(), preferences(), words(), lists(), kept(), playlists(), posts(), skipped(), settings().associate { it.name to it.value })
+    fun all() = Stock(subscriptions(), history(), preferences(), words(), lists(), kept(), playlists(), posts(), skipped(), shared(), settings().associate { it.name to it.value })
 
     /** Takes the place of rows that are only kept to bring them back. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun add(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, words: List<Word>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>, skipped: List<Skipped>)
+    fun add(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, words: List<Word>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>, skipped: List<Skipped>, shared: List<SharedVideo>)
 
-    fun add(stock: Stock) = stock.run { add(subscriptions, history, preferences, words, lists, kept, playlists, posts, skipped) }
+    fun add(stock: Stock) = stock.run { add(subscriptions, history, preferences, words, lists, kept, playlists, posts, skipped, shared) }
 
     @Delete
-    fun remove(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, words: List<Word>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>, skipped: List<Skipped>)
+    fun remove(subscriptions: List<Subscription>, history: List<Opening>, preferences: List<Preference>, words: List<Word>, lists: List<OwnList>, kept: List<Kept>, playlists: List<KeptPlaylist>, posts: List<PostTap>, skipped: List<Skipped>, shared: List<SharedVideo>)
 
-    fun remove(stock: Stock) = stock.run { remove(subscriptions, history, preferences, words, lists, kept, playlists, posts, skipped) }
+    fun remove(stock: Stock) = stock.run { remove(subscriptions, history, preferences, words, lists, kept, playlists, posts, skipped, shared) }
 }

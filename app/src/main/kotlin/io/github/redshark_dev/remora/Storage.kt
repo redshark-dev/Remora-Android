@@ -36,6 +36,10 @@ class Subscription(
     @ColumnInfo(name = "left_at") val left: Long? = null,
     /** Null without a bell, otherwise the time up to which its videos were told. */
     val bell: Long? = null,
+    /** When it was tapped, null if that taught nothing. */
+    val taught: Long? = null,
+    /** The same for the bell. */
+    val rung: Long? = null,
 )
 
 data class SubscribedChannel(val channel: String, val name: String, val picture: String?, @ColumnInfo(name = "left_at") val left: Long?)
@@ -61,8 +65,11 @@ class NewVideo(
 
 data class NewVideoOfChannel(val video: String, val channel: String, val name: String, val title: String, val published: Long, val short: Boolean, val length: String?, val views: String?, val picture: String?, val start: Long? = null)
 
-const val REJOIN = "UPDATE subscription SET left_at = NULL, bell = CASE WHEN bell IS NOT NULL AND left_at > :now - 60000 THEN :now ELSE :bell END WHERE channel = :channel AND left_at IS NOT NULL"
-const val RING_BELLS = "UPDATE subscription SET bell = CASE WHEN :now IS NOT NULL THEN coalesce(bell, :now) END WHERE left_at IS NULL AND (:channel IS NULL OR channel = :channel)"
+const val PAUSED = "EXISTS(SELECT 1 FROM setting WHERE name = 'PauseHistory' AND value = 'true')"
+const val REJOIN = "UPDATE subscription SET left_at = NULL, bell = CASE WHEN bell IS NOT NULL AND left_at > :now - 60000 THEN :now ELSE :bell END, " +
+    "taught = CASE WHEN left_at > :now - 60000 THEN taught WHEN NOT $PAUSED THEN :now END, rung = CASE WHEN left_at > :now - 60000 THEN rung END WHERE channel = :channel AND left_at IS NOT NULL"
+const val RING_BELLS = "UPDATE subscription SET bell = CASE WHEN :now IS NOT NULL THEN coalesce(bell, :now) END, " +
+    "rung = CASE WHEN :now IS NULL THEN NULL WHEN bell IS NULL AND :channel IS NOT NULL AND NOT $PAUSED THEN :now ELSE rung END WHERE left_at IS NULL AND (:channel IS NULL OR channel = :channel)"
 
 /** An import may know no more of a channel than its ID. */
 const val LOADED = "UPDATE subscription SET loaded = :now, picture = coalesce(:picture, picture), name = CASE WHEN name = '' THEN coalesce(:name, '') ELSE name END WHERE channel = :channel"
@@ -78,23 +85,26 @@ interface Subscriptions {
     @Query("UPDATE subscription SET left_at = :now WHERE channel = :channel")
     fun leave(channel: String, now: Long)
 
-    /** A bell comes back only right after the channel was left. Otherwise it has the [bell] of a new one. */
+    /** A bell and what was taught come back only right after the channel was left. Otherwise it has the [bell] of a new one. */
     @Query(REJOIN)
     fun rejoin(channel: String, now: Long, bell: Long?)
 
     @Query("SELECT EXISTS(SELECT 1 FROM setting WHERE name = 'AllChannels' AND value = 'true')")
     fun allRing(): Boolean
 
+    @Query("SELECT $PAUSED")
+    fun paused(): Boolean
+
     @Transaction
     fun subscribe(channel: String, name: String, on: Boolean) {
         val now = System.currentTimeMillis()
         if (!on) return leave(channel, now)
         val bell = if (allRing()) now else null
-        add(Subscription(channel, name, now, bell = bell))
+        add(Subscription(channel, name, now, bell = bell, taught = if (paused()) null else now))
         rejoin(channel, now, bell)
     }
 
-    /** All of them without a [channel]. Those that have a bell keep what it has told. */
+    /** All of them without a [channel], which teaches nothing. Those that have a bell keep what it has told. */
     @Query(RING_BELLS)
     fun ring(channel: String?, now: Long?)
 
@@ -189,6 +199,8 @@ data class Kept(
     val short: Boolean = false,
     /** Null in rows from before version 13, and where YouTube does not tell it. */
     val channelId: String? = null,
+    /** Whether putting it there counts for its channel. */
+    @ColumnInfo(defaultValue = "0") val taught: Boolean = false,
 ) {
     /** Null until its title has loaded. */
     val length get() = seconds.takeIf { title.isNotEmpty() }
@@ -263,16 +275,20 @@ interface Library {
         tellHistory(video, it.title, it.channel, it.seconds, it.published, it.short, it.channelId)
     }
 
+    @Query("SELECT $PAUSED")
+    fun paused(): Boolean
+
     @Query("UPDATE own_list SET used = :now WHERE id IN (:lists)")
     fun use(lists: Set<String>, now: Long)
 
     /** Puts the videos on the lists [on] and takes them from the lists [off]. The first of them counts as the latest. A download only counts as gone, so its files are still there if it comes back. */
     @Transaction
     fun change(videos: List<Kept>, on: Set<String>, off: Set<String>, now: Long) {
+        val taught = !paused()
         videos.forEachIndexed { index, video ->
             remove(video.video, off - DOWNLOADS)
             if (DOWNLOADS in off) mark(DOWNLOADS, listOf(video.video), true)
-            add(on.filterNot { contains(video.video, it) }.map { video.copy(list = it, since = now - index, position = now + index) })
+            add(on.filterNot { contains(video.video, it) }.map { video.copy(list = it, since = now - index, position = now + index, taught = taught) })
         }
         use(on, now)
     }
@@ -410,8 +426,8 @@ val tellsShorts = object : Migration(11, 12) {
 }
 
 @Database(
-    [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class, Opening::class, Setting::class, Preference::class, Suggestion::class, Skipped::class, Searched::class, Word::class, Download::class, Reminder::class],
-    version = 20,
+    [Subscription::class, Kept::class, OwnList::class, KeptPlaylist::class, NewVideo::class, PostTap::class, Queued::class, Opening::class, Setting::class, Preference::class, Suggestion::class, Skipped::class, Searched::class, Word::class, Download::class, Reminder::class, SharedVideo::class],
+    version = 21,
     autoMigrations = [
         AutoMigration(1, 2),
         AutoMigration(2, 3),
@@ -431,6 +447,7 @@ val tellsShorts = object : Migration(11, 12) {
         AutoMigration(17, 18),
         AutoMigration(18, 19),
         AutoMigration(19, 20),
+        AutoMigration(20, 21),
     ],
 )
 abstract class Storage : RoomDatabase() {

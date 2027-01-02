@@ -82,11 +82,21 @@ class StorageTest {
         buildList { while (row.step()) add((0 until row.getColumnCount()).associate { row.getColumnName(it) to if (row.isNull(it)) null else row.getText(it) }) }
     }
 
+    private fun SQLiteConnection.run(query: String, vararg values: Pair<String, Any?>) = prepare(query).use {
+        val names = Regex(":\\w+").findAll(query).map(MatchResult::value).distinct().toList()
+        for ((name, value) in values) when (value) {
+            null -> it.bindNull(names.indexOf(name) + 1)
+            is Long -> it.bindLong(names.indexOf(name) + 1, value)
+            else -> it.bindText(names.indexOf(name) + 1, "$value")
+        }
+        it.step()
+    }
+
     private fun SQLiteConnection.columns(table: String) = rows("PRAGMA table_info($table)").map { Triple(it["name"], it["type"], it["notnull"]) }.toSet()
 
     @Test
     fun `an update keeps every row of 0_1_0`() {
-        val now = schema(20)
+        val now = schema(21)
         BundledSQLiteDriver().open(":memory:").use { old ->
             val tables = old.create(schema(12))
             for (table in tables) {
@@ -102,17 +112,19 @@ class StorageTest {
             Storage_AutoMigration_17_18_Impl().migrate(old)
             Storage_AutoMigration_18_19_Impl().migrate(old)
             Storage_AutoMigration_19_20_Impl().migrate(old)
+            Storage_AutoMigration_20_21_Impl().migrate(old)
             for (table in tables) {
                 val added = when (table) {
-                    "kept", "queued" -> mapOf("channelId" to null)
+                    "kept" -> mapOf("channelId" to null, "taught" to "0")
+                    "queued" -> mapOf("channelId" to null)
                     "new_video", "suggestion" -> mapOf("start" to null)
-                    "subscription" -> mapOf("bell" to null)
+                    "subscription" -> mapOf("bell" to null, "taught" to null, "rung" to null)
                     else -> emptyMap()
                 }
                 assertEquals(before.getValue(table) + added, old.rows("SELECT * FROM $table").single(), table)
             }
             BundledSQLiteDriver().open(":memory:").use { new ->
-                assertEquals(new.create(now).associateWith { new.columns(it) }, (tables + "skipped" + "searched" + "word" + "download" + "reminder").associateWith { old.columns(it) })
+                assertEquals(new.create(now).associateWith { new.columns(it) }, (tables + "skipped" + "searched" + "word" + "download" + "reminder" + "shared_video").associateWith { old.columns(it) })
             }
         }
     }
@@ -127,7 +139,7 @@ class StorageTest {
     @Test
     fun `only what is known by its ID takes what has loaded`() {
         BundledSQLiteDriver().open(":memory:").use { storage ->
-            storage.create(schema(20))
+            storage.create(schema(21))
             for ((id, title) in listOf("known" to "Mine", "new" to "")) {
                 storage.execSQL("INSERT INTO kept (video, list, title, channel, seconds, since, position, gone, short) VALUES ('a', '$id', '$title', '', 0, 7, 3, 0, 0)")
                 storage.execSQL("INSERT INTO history (id, video, title, channel, name, seconds, opened, place, played, watched, short) VALUES ('$id', 'a', '$title', '', '', 0, 7, 0, 0, 0, 0)")
@@ -154,34 +166,72 @@ class StorageTest {
     @Test
     fun `a bell starts once and comes back only right after the channel was left`() {
         BundledSQLiteDriver().open(":memory:").use { storage ->
-            storage.create(schema(20))
+            storage.create(schema(21))
             // Channel, when it was left and its bell.
             for ((channel, left, bell) in listOf(Triple("on", "NULL", "5"), Triple("off", "NULL", "NULL"), Triple("just left", "99000", "5"), Triple("long left", "1000", "5"))) {
                 storage.execSQL("INSERT INTO subscription (channel, name, since, left_at, bell) VALUES ('$channel', '', 0, $left, $bell)")
             }
-            fun run(query: String, vararg values: Pair<String, Any?>) = storage.prepare(query).use {
-                val names = Regex(":\\w+").findAll(query).map(MatchResult::value).distinct().toList()
-                for ((name, value) in values) when (value) {
-                    null -> it.bindNull(names.indexOf(name) + 1)
-                    is Long -> it.bindLong(names.indexOf(name) + 1, value)
-                    else -> it.bindText(names.indexOf(name) + 1, "$value")
-                }
-                it.step()
-            }
             fun bells() = storage.rows("SELECT channel, bell FROM subscription").associate { it["channel"]!! to it["bell"] }
 
-            run(RING_BELLS, ":now" to 100_000L, ":channel" to null)
+            storage.run(RING_BELLS, ":now" to 100_000L, ":channel" to null)
             assertEquals(mapOf("on" to "5", "off" to "100000", "just left" to "5", "long left" to "5"), bells())
-            run(RING_BELLS, ":now" to null, ":channel" to "on")
-            for (channel in listOf("off", "just left", "long left")) run(REJOIN, ":now" to 100_001L, ":bell" to null, ":channel" to channel)
+            storage.run(RING_BELLS, ":now" to null, ":channel" to "on")
+            for (channel in listOf("off", "just left", "long left")) storage.run(REJOIN, ":now" to 100_001L, ":bell" to null, ":channel" to channel)
             assertEquals(mapOf("on" to null, "off" to "100000", "just left" to "100001", "long left" to null), bells())
+        }
+    }
+
+    @Test
+    fun `a tap teaches once, and as long as what it changed lasts`() {
+        BundledSQLiteDriver().open(":memory:").use { storage ->
+            storage.create(schema(21))
+            fun taught() = storage.rows(TAUGHT).map { "${it["channel"]} ${it["good"]} ${it["since"]}" }.sorted()
+            fun pause(on: Boolean) = storage.execSQL("INSERT OR REPLACE INTO setting (name, value) VALUES ('PauseHistory', '$on')")
+            fun leave(at: Long) = storage.execSQL("UPDATE subscription SET left_at = $at")
+            fun rejoin(now: Long) = storage.run(REJOIN, ":now" to now, ":bell" to null, ":channel" to "a")
+            fun ring(now: Long?, channel: String? = "a") = storage.run(RING_BELLS, ":now" to now, ":channel" to channel)
+
+            storage.execSQL("INSERT INTO subscription (channel, name, since, taught) VALUES ('a', 'A', 1, 1), ('imported', '', 1, NULL)")
+            ring(2)
+            ring(3)
+            ring(4, null)
+            assertEquals(listOf("a 2.0 1", "a 2.0 2"), taught(), "a bell counts once, and not if all are rung")
+            leave(5)
+            assertEquals(emptyList(), taught())
+            rejoin(6)
+            assertEquals(listOf("a 2.0 1", "a 2.0 2"), taught(), "undone")
+            ring(null)
+            leave(7)
+            rejoin(100_000)
+            assertEquals(listOf("a 2.0 100000"), taught(), "subscribed anew")
+            pause(true)
+            ring(100_001)
+            leave(100_002)
+            rejoin(200_000)
+            assertEquals(emptyList(), taught(), "paused")
+
+            fun share(video: String, now: Long) = storage.run(SHARE, ":video" to video, ":channel" to "s", ":name" to "", ":now" to now)
+            share("x", 1)
+            pause(false)
+            share("y", 2)
+            share("y", 3)
+            assertEquals(listOf("s 0.5 2"), taught())
+
+            storage.execSQL("DELETE FROM shared_video")
+            storage.execSQL("INSERT INTO own_list (id, name, used, `order`, gone) VALUES ('deleted', '', 0, 'Mine', 1)")
+            // Video, list, since when, and whether it was taken out or was not tapped.
+            val rows = listOf("v Saved 1 0 1", "v one 3 0 1", "v two 2 0 1", "v Downloads 4 0 1", "v Liked 5 0 1", "v deleted 1 0 1", "w Saved 6 1 1", "w one 7 0 0")
+            for ((video, list, since, gone, tapped) in rows.map { it.split(' ') }) {
+                storage.execSQL("INSERT INTO kept (video, list, title, channel, seconds, since, gone, short, channelId, taught) VALUES ('$video', '$list', '', '', 0, $since, $gone, 0, '$video', $tapped)")
+            }
+            assertEquals(listOf("v 0.5 1", "v 0.5 2", "v 0.5 4"), taught())
         }
     }
 
     @Test
     fun `a reminder moves along with its video until it was told`() {
         BundledSQLiteDriver().open(":memory:").use { storage ->
-            storage.create(schema(20))
+            storage.create(schema(21))
             // Video, its start in the feed and when its reminder asks next. All were planned for 5.
             for ((video, start, at) in listOf(Triple("moved", "9", "5"), Triple("late", "5", "6"), Triple("told", "9", "NULL"), Triple("running", "NULL", "5"))) {
                 storage.execSQL("INSERT INTO new_video (video, channel, title, published, short, start) VALUES ('$video', '', '', 0, 0, $start)")

@@ -96,7 +96,7 @@ fun swipesOf(id: String, stay: Boolean = false, video: () -> Kept): Swipes {
             Swiping.List -> list
             Swiping.Download -> download
             Swiping.Watched -> watched
-            Swiping.Share -> SwipeAction(R.string.share, { R.drawable.ic_share }) { shared.value = Shared(video().title, linkOf(id)) }
+            Swiping.Share -> SwipeAction(R.string.share, { R.drawable.ic_share }) { video().let { shared.value = Shared(it.title, linkOf(id), it) } }
             Swiping.Channel -> openChannel?.let { open -> SwipeAction(R.string.channel, { R.drawable.ic_people }) { playback.visit(video(), open) } }
             Swiping.Nothing -> null
         }

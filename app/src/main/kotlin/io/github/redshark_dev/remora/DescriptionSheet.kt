@@ -168,7 +168,7 @@ fun Share(playback: Playback, modifier: Modifier) {
     Box(
         Modifier.clickable(role = Role.Button) {
             scope.launch { hop.hop() }
-            playback.id?.let { shared.value = Shared((playback.short?.title ?: playback.video?.title).orEmpty(), linkOf(it), playing = playback.video?.stream == null) }
+            playback.id?.let { shared.value = Shared((playback.short?.title ?: playback.video?.title).orEmpty(), linkOf(it), playback.current?.kept(), playing = playback.video?.stream == null) }
         }.semantics { contentDescription = label }.then(modifier),
         Alignment.Center,
     ) {
