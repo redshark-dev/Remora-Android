@@ -205,7 +205,7 @@ class Comparison {
     @Test
     fun remoraShorts() = measure(APP, FrameTimingMetric(), setup = { short() }) { finger.flings() }
 
-    /** From letting go to the first frame of the next Short. The way is long enough to turn without any speed. */
+    /** From letting go to the next moving picture. The way is long enough to turn without any speed. */
     @Test
     fun remoraNextShort() = measure(APP, NextVideoFrame, setup = { clearCache(); short() }) {
         finger.swipe(0.85, 0.2, onLift = ::mark)
@@ -355,7 +355,7 @@ private fun MacrobenchmarkScope.swipe(from: Double, to: Double, steps: Int) {
 }
 
 private const val PICTURES = """
-    SELECT ts FROM counter
+    SELECT ts, track.id AS surface FROM counter
     JOIN process_counter_track track ON track.id = counter.track_id
     JOIN process USING (upid)
     WHERE value > 0 AND (track.name LIKE 'SurfaceView[%' OR track.name LIKE 'SurfaceTexture-%') AND process.name ="""
@@ -370,13 +370,21 @@ private object FirstVideoFrame : TraceMetric() {
     ).map { Measurement("firstVideoFrameMs", it.double("ms")) }.toList().ifEmpty { error("No video frame in the trace") }
 }
 
-/** One for each swipe. The video before shows frames until the next one gets its decoder. */
+/** One for each swipe: the next video moves once 2 pictures follow each other. It has a surface of its own, or that of the one before with a new decoder. */
 private object NextVideoFrame : TraceMetric() {
-    override fun getMeasurements(captureInfo: CaptureInfo, traceSession: TraceProcessor.Session) = traceSession.query(
-        """
-        WITH picture AS ($PICTURES '${captureInfo.targetPackageName}'),
-        turn AS (SELECT ts, (SELECT MIN(ts) FROM slice WHERE name LIKE 'createCodec:%' AND ts > tap.ts) AS decoder FROM slice tap WHERE name = '$TAP')
-        SELECT ((SELECT MIN(ts) FROM picture WHERE ts > decoder) - ts) / 1e6 AS ms FROM turn ORDER BY ts
-        """,
-    ).mapIndexed { index, row -> Measurement("nextVideoFrame%02dMs".format(index + 1), checkNotNull(row.nullableDouble("ms")) { "No video frame after swipe ${index + 1}" }) }.toList()
+    override fun getMeasurements(captureInfo: CaptureInfo, traceSession: TraceProcessor.Session): List<Measurement> {
+        val moving = traceSession.query("$PICTURES '${captureInfo.targetPackageName}' ORDER BY ts").map { it.long("surface") to it.long("ts") }.toList()
+            .groupBy({ it.first }, { it.second })
+            .flatMap { (surface, pictures) -> pictures.zipWithNext().filter { (one, next) -> next - one < MOVING_NS }.map { surface to it.first } }
+            .sortedBy { it.second }
+        val decoders = traceSession.query("SELECT ts FROM slice WHERE name LIKE 'createCodec:%' ORDER BY ts").map { it.long("ts") }.toList()
+        return traceSession.query("SELECT ts FROM slice WHERE name = '$TAP' ORDER BY ts").map { it.long("ts") }.toList().mapIndexed { index, tap ->
+            val before = moving.last { it.second < tap }.first
+            val decoder = decoders.find { it > tap } ?: Long.MAX_VALUE
+            val next = moving.find { (surface, ts) -> ts > if (surface == before) decoder else tap }
+            Measurement("nextVideoFrame%02dMs".format(index + 1), (checkNotNull(next) { "No video frame after swipe ${index + 1}" }.second - tap) / 1e6)
+        }
+    }
+
+    private const val MOVING_NS = 100_000_000
 }

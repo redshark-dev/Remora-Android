@@ -12,7 +12,9 @@ import androidx.media3.exoplayer.source.preload.PreloadMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 
-/** [control] is that of the [player], which takes over what has loaded. */
+const val BEGINNING_US = 5_000_000L
+
+/** Loads what one of the players takes over. All of them share the thread of the [player] and the [control]. */
 @OptIn(UnstableApi::class)
 class Beginnings(private val app: Remora, private val player: ExoPlayer, private val control: LoadControl, limit: () -> Limit) : (MediaSource) -> Beginning<MediaSource> {
     private val meter = DefaultBandwidthMeter.getSingletonInstance(app)
@@ -33,7 +35,7 @@ class Beginnings(private val app: Remora, private val player: ExoPlayer, private
 
         override fun onTracksSelected(source: PreloadMediaSource) = true
 
-        override fun onContinueLoadingRequested(source: PreloadMediaSource, buffered: Long) = (buffered < START_US).also { if (!it) loaded.complete(true) }
+        override fun onContinueLoadingRequested(source: PreloadMediaSource, buffered: Long) = (buffered < BEGINNING_US).also { if (!it) loaded.complete(true) }
 
         override fun onLoadedToTheEndOfSource(source: PreloadMediaSource) {
             loaded.complete(true)
@@ -44,9 +46,5 @@ class Beginnings(private val app: Remora, private val player: ExoPlayer, private
         override fun onPreloadError(error: PreloadException, source: PreloadMediaSource) {
             loaded.complete(false)
         }
-    }
-
-    private companion object {
-        const val START_US = 5_000_000L
     }
 }
