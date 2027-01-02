@@ -1,5 +1,6 @@
 package io.github.redshark_dev.remora
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.media3.common.C
@@ -110,6 +111,35 @@ class PlayerTest {
     fun `only the quarter at a side changes what is set for it`() {
         val cases = listOf(0f to Side.Volume, 0.24f to Side.Volume, 0.26f to Side.Off, 0.5f to Side.Off, 0.74f to Side.Off, 0.76f to Side.Brightness, 1f to Side.Brightness)
         for ((x, side) in cases) assertEquals(side, sideAt(x, Side.Volume, Side.Brightness), "$x")
+    }
+
+    @Test
+    fun `2 fingers fill the screen first, stick there and then go on to 4 times`() {
+        val frame = Frame(Size(2400f, 1080f), 16f / 9, 0f)
+        val cases = listOf(0.5f to 1f, 1f to 1f, 1.1f to 1.1f, 1.25f to 1.25f, 1.4f to 1.25f, 2.3f to 2f, 9f to 4f)
+        for ((way, scale) in cases) assertEquals(scale, frame.snap(way), 0.001f, "$way")
+        for (scale in listOf(1f, 1.1f, 1.25f, 2f, 4f)) {
+            assertEquals(scale, frame.scale(frame.level(scale)), 0.001f)
+            assertEquals(scale, frame.snap(frame.way(scale)), 0.001f)
+        }
+        assertEquals(1.5f, Frame(Size(1600f, 900f), 16f / 9, 0f).snap(1.5f), 0.001f)
+    }
+
+    @Test
+    fun `a zoomed picture leaves no room empty and stays below the fingers`() {
+        val room = Size(2400f, 1080f)
+        val frame = Frame(room, 16f / 9, 0f)
+        assertEquals(fit(room, 16f / 9), frame.at(0f, Offset(500f, 500f)))
+        assertEquals(Rect(0f, -135f, 2400f, 1215f), frame.at(1f, Offset.Zero))
+        assertEquals(Offset.Zero, frame.at(2f, Offset(-9_999f, -9_999f)).run { bottomRight - Offset(room.width, room.height) })
+        // A film of 21:9 inside 16:9 fills the screen without its bars.
+        val film = Frame(room, 16f / 9, 0.12f).at(1f, Offset.Zero)
+        assertEquals(1080f, film.height * (1 - 2 * 0.12f), 0.01f)
+        val focus = Offset(1500f, 600f)
+        val before = frame.at(1.5f, Offset.Zero)
+        val after = frame.at(2f, frame.follow(1.5f, 2f, Offset.Zero, focus, Offset.Zero))
+        assertEquals((focus.x - before.left) / before.width, (focus.x - after.left) / after.width, 0.001f)
+        assertEquals((focus.y - before.top) / before.height, (focus.y - after.top) / after.height, 0.001f)
     }
 
     @Test

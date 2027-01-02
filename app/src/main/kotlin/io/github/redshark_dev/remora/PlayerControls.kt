@@ -374,6 +374,7 @@ fun BoxScope.PlayerControls(playback: Playback, playing: Boolean, loading: Boole
     }
     Faster(playback.held != null)
     LevelBar(fullscreen.levels)
+    ZoomNote(fullscreen.zoom)
 
     // Above the buttons, or in their place.
     val raised by animateFloatAsState(if (controls.shown) 40f else if (mini.lock.on && mini.lock.shown) 96f else 0f, blink)

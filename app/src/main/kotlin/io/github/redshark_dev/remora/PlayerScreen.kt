@@ -63,6 +63,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.toRect
@@ -227,7 +228,13 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         commentSheet.close()
         if (sheet.beside || sheet.page != Page.Description) sheet.close()
     }
-    LaunchedEffect(playback.id) { fullscreen.bars.snapTo(0f) }
+    LaunchedEffect(playback.id) {
+        fullscreen.bars.snapTo(0f)
+        if (fullscreen.zoom.free) fullscreen.zoom.reset()
+    }
+    val settings = LocalSettings.current
+    val zoom = fullscreen.zoom
+    LaunchedEffect(settings[Switch.ZoomWithTwoFingers]) { if (!settings[Switch.ZoomWithTwoFingers]) zoom.reset() }
     LaunchedEffect(playback.id, playing, playback.mini) { if (playing && !playback.mini) fullscreen.watch() }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -432,7 +439,7 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                             translationX = moved.left
                             translationY = moved.top + if (mini.small) 0f else full.height
                         }
-                        if (!fullscreen.moving && (mini.small || mini.large && shrunk() % 1 == 0f)) bounds = seen.toAndroidRectF().toRect()
+                        if (!fullscreen.moving && (mini.small || mini.large && shrunk() % 1 == 0f) && (zoom.level == 0f || zoom.level >= 1)) bounds = seen.intersect(window.toSize().toRect()).toAndroidRectF().toRect()
                         if (!mini.small) placed.place(0, -placed.height) else placed.placeWithLayer(0, 0) {
                             transformOrigin = TransformOrigin(0f, 0f)
                             scaleX = scale
@@ -505,13 +512,14 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
                     val dim = dim * leaving()
                     val symbol = symbol * leaving()
                     val room = if (fullscreen.turns) Size(this.size.height, this.size.width) else this.size
-                    val to = fit(room.copy(width = room.width - panel()), ratio, fullscreen.bars.value)
+                    val seen = room.copy(width = room.width - panel())
+                    val to = fullscreen.frame(seen).at(zoom.level, zoom.offset)
                     val side = fullscreen.degrees / 90
                     val down = if (fullscreen.turns) Offset(-side, 0f) else Offset(0f, 1f)
                     val left = if (fullscreen.turns) Offset(0f, -side) else Offset(-1f, 0f)
                     val centre = lerp(from.center, center + left * (panel() / 2), turn) + down * fullscreen.shift
                     val shown = lerp(from.size, to.size, turn)
-                    val corner = Offset(-shown.width / 2, -shown.height / 2)
+                    val corner = Offset(-shown.width / 2, -shown.height / 2) + (to.center - seen.center) * turn
                     withTransform({
                         translate(centre.x, centre.y)
                         if (fullscreen.turns) rotate(fullscreen.degrees * turn, Offset.Zero)
@@ -536,14 +544,19 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
         }
         else with(density) { Modifier.offset { inline.topLeft.round() }.size(inline.width.toDp(), inline.height.toDp()) }
         val haptics = LocalHapticFeedback.current
-        val settings = LocalSettings.current
         Box(
-            Modifier.showWhile { !mini.small && shrunk() < 0.2f }.then(room).notes(controls).draggable(
+            Modifier.showWhile { !mini.small && shrunk() < 0.2f }.then(room).notes(controls).zooms(
+                zoom,
+                { settings[Switch.ZoomWithTwoFingers] && fullscreen.on && !fullscreen.moving && !controls.scrubbing },
+                fullscreen::frame,
+                { controls.shown = false },
+            ) { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }.draggable(
                 rememberDraggableState {
                     val shrinks = !fullscreen.on && !fullscreen.moving && (!mini.large || it > 0 && fullscreen.pull == 0f)
                     if (shrinks) mini.drag(it) else fullscreen.drag(it / reach) { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
                 },
                 Orientation.Vertical,
+                enabled = !zoom.free,
                 onDragStarted = {
                     fullscreen.grab(it.y, sideAt(it.x / (window.width - panel()), settings[onLeft], settings[onRight]))
                     if (fullscreen.levels.on) controls.shown = false
