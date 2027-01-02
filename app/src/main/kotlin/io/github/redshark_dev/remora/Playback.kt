@@ -52,6 +52,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ScrubbingModeParameters
 import androidx.media3.exoplayer.dash.DashMediaSource
+import androidx.media3.exoplayer.dash.manifest.DashManifest
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
@@ -283,7 +284,16 @@ class Playback(private val app: Remora) : Player.Listener {
     val sound by derivedStateOf { video?.sounds?.run { find { it.id == heard } ?: usual(app.dubbed()) } }
 
     /** Those the phone can play, from the lowest on. */
-    val qualities by derivedStateOf { tracks.streams().map { it.quality }.distinct().sorted() }
+    val qualities by derivedStateOf { (tracks.streams().map { it.quality } + listOfNotNull(copied) + online?.qualities.orEmpty()).distinct().sorted() }
+
+    /** The quality of the files the video plays from, or goes back to. */
+    private var copied by mutableStateOf<Int?>(null)
+
+    /** What YouTube has of a downloaded video, once somebody looks at the qualities. */
+    private var online by mutableStateOf<Online?>(null)
+
+    /** Whether a downloaded video streams, because the chosen quality is not the one in its files. */
+    private val away by derivedStateOf { copied != null && rested != null && rested != copied }
 
     /** A download without a picture. */
     val soundOnly by derivedStateOf { !tracks.isEmpty && !tracks.containsType(C.TRACK_TYPE_VIDEO) }
@@ -494,6 +504,7 @@ class Playback(private val app: Remora) : Player.Listener {
                 }
             }
         }
+        scope.launch { snapshotFlow { away }.drop(1).collect { if (copied != null && (loading || it == (video?.copy != null))) load() } }
         scope.launch {
             snapshotFlow { app.settings[codec].mime?.takeIf { it in hardware } }.collect { mime ->
                 scenes.forEach { it.player.trackSelectionParameters = it.player.trackSelectionParameters.buildUpon().setPreferredVideoMimeType(mime).build() }
@@ -862,6 +873,8 @@ class Playback(private val app: Remora) : Player.Listener {
         chosen = null
         quality = null
         rested = null
+        copied = null
+        online = null
         heard = null
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
         choose(null)
@@ -1030,7 +1043,12 @@ class Playback(private val app: Remora) : Player.Listener {
                     cache.keys.filter { key -> damaged.any(key::startsWith) }.forEach(cache::removeResource)
                 }
                 val start = async { place?.let { Start(it) } ?: startOf(id) }
-                val (loaded, source) = if (over) streams(id, over) else nearShorts.take(id)
+                val (loaded, source) = when {
+                    // What failed while it streamed needs a new answer.
+                    away -> streams(id, over, away = true, online?.video.takeIf { video?.copy != null })
+                    over -> streams(id, over)
+                    else -> nearShorts.take(id)
+                }
                 settle(loaded)
                 // Read only now: the finger may have moved on since the error.
                 val position = linked?.takeIf { loaded.stream == null && it < loaded.seconds * 1_000 } ?: when {
@@ -1070,23 +1088,55 @@ class Playback(private val app: Remora) : Player.Listener {
             } catch (_: Refused) {
                 fail(Message(app.getString(R.string.playback_failed)))
             } catch (_: IOException) {
-                offline = true
-                loading = false
-                error = Message(app.getString(R.string.no_connection))
+                disconnected()
             }
         }
     }
+
+    private fun disconnected() {
+        val reason = Message(app.getString(R.string.no_connection))
+        if (back(reason)) return
+        offline = true
+        loading = false
+        error = reason
+    }
+
+    /** A downloaded video that cannot stream goes on from its files. */
+    private fun back(reason: Message): Boolean {
+        if (!away) return false
+        loading = false
+        online = null
+        quality = null
+        rested = null
+        message.value = reason
+        return true
+    }
+
+    /** Asks YouTube which qualities it has of a video that plays from its files. */
+    suspend fun lookOnline() {
+        val id = id ?: return
+        if (video?.copy == null || online != null) return
+        val found = app.downloads.video(id) ?: return
+        val qualities = withContext(Dispatchers.IO) { playable(DashManifestParser().parse(Uri.EMPTY, found.dash.byteInputStream())) }
+        if (id == this.id && video?.copy != null) online = Online(found, qualities)
+    }
+
+    private fun playable(manifest: DashManifest) = manifest.getPeriod(0).adaptationSets
+        .filter { it.type == C.TRACK_TYPE_VIDEO }
+        .flatMap { set -> set.representations.map { it.format } }
+        .filter { format -> MediaCodecUtil.getDecoderInfos(format.sampleMimeType!!, false, false).any { it.isFormatSupported(app, format) } }
+        .map { pictureOf(it).quality }
 
     private suspend fun startOf(id: String) = withContext(storage) {
         val settings = app.storage.settings()
         start(app.storage.history().left(listOf(id)).first().firstOrNull(), settings.on(Switch.GoOn), settings.on(Switch.OfferOther))
     }
 
-    private suspend fun streams(id: String, over: Boolean = false): Pair<Video, MediaSource> {
+    private suspend fun streams(id: String, over: Boolean = false, away: Boolean = false, known: Video? = null): Pair<Video, MediaSource> {
         val copies = app.downloads.copies
         val (loaded, manifest, copy) = withContext(Dispatchers.IO) {
-            val copy = copies.whole(id)
-            val loaded = copy?.let(youtube::video) ?: youtube.video(id)
+            val copy = if (away) null else copies.whole(id)
+            val loaded = copy?.let(youtube::video) ?: known ?: youtube.video(id)
             val base = if (copy == null) Uri.EMPTY else copies.file(id, Copy.PICTURE).toUri()
             Triple(loaded, if (loaded.overHls) null else DashManifestParser().parse(base, loaded.dash.byteInputStream()), copy)
         }
@@ -1105,6 +1155,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     private fun show(id: String, loaded: Video) {
         video = loaded
+        copied = loaded.copy ?: copied.takeIf { away }
         live = loaded.stream?.live == true
         prefer()
         val told = current?.run { copy(title = loaded.title, channel = loaded.author, seconds = loaded.seconds, thumbnail = loaded.thumbnail, short = short || loaded.short, channelId = loaded.channel) }
@@ -1124,6 +1175,7 @@ class Playback(private val app: Remora) : Player.Listener {
 
     /** Goes on after a video that cannot play. The second in a row stays with its [reason]. */
     private fun skip(reason: Message) {
+        if (back(reason)) return
         val next = if (skipped || short != null) null else queue.advance(now(), played = false)
         if (next == null || next.current?.video == id) return fail(reason)
         offline = false
@@ -1141,6 +1193,7 @@ class Playback(private val app: Remora) : Player.Listener {
     }
 
     private fun fail(reason: Message) {
+        if (back(reason)) return
         Steps.add(Step.VideoFailed)
         offline = false
         loading = false
@@ -1449,6 +1502,8 @@ class Playback(private val app: Remora) : Player.Listener {
     /** Which row of the history belongs to which place in the queue. */
     private class Recorded(val key: Long, val id: String)
 
+    private class Online(val video: Video, val qualities: List<Int>)
+
     private class Upcoming(val key: Long, val id: String, val video: Video, val other: Long?, val source: StartingAt)
 
     /** The player arrives at [place] by itself, so nothing of the beginning is seen or heard. Repeating the video uses it as well, so it is 0 from then on. */
@@ -1584,10 +1639,7 @@ class Playback(private val app: Remora) : Player.Listener {
             // Its download was deleted meanwhile.
             error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> load()
             unplayable?.passing == true -> fail(Message(unplayable.message!!))
-            isOffline(error.errorCode) -> {
-                offline = true
-                this.error = Message(app.getString(R.string.no_connection))
-            }
+            isOffline(error.errorCode) -> disconnected()
             error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> {
                 player.seekTo(0)
                 player.prepare()

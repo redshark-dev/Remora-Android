@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.redshark_dev.remora.youtube.Copy
 import java.util.Date
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -119,6 +121,7 @@ private fun ColumnScope.SpeedChoice(playback: Playback) {
 
 @Composable
 private fun ColumnScope.QualityChoice(playback: Playback) {
+    LaunchedEffect(playback.video) { playback.lookOnline() }
     val quality = playback.quality
     val qualities = playback.qualities
     val name = qualityName(quality)
@@ -135,7 +138,11 @@ private fun ColumnScope.QualityChoice(playback: Playback) {
 }
 
 @Composable
-private fun qualityName(quality: Int?) = quality?.let { stringResource(R.string.quality_name, it) } ?: stringResource(R.string.auto)
+private fun qualityName(quality: Int?) = when (quality) {
+    null -> stringResource(R.string.auto)
+    Copy.SOUND_ONLY -> stringResource(R.string.sound_only)
+    else -> stringResource(R.string.quality_name, quality)
+}
 
 @Composable
 private fun ColumnScope.SleepChoice(playback: Playback) {
