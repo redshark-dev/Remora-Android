@@ -24,7 +24,9 @@
 - Shorts, live streams and their chat
 - Notifications for new videos of chosen channels, and reminders
 - Downloads, background play and a queue
-- SponsorBlock, captions, comments and a sleep timer
+- SponsorBlock, chapters, comments and a sleep timer
+- Captions, transcripts and audio languages
+- Zoom, lock, brightness and volume by touch in fullscreen
 - Backup, and import from Google Takeout and NewPipe
 
 Needs Android 13 or newer. This is an early version.

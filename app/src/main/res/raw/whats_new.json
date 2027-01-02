@@ -1,50 +1,59 @@
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "changes": [
     {
-      "icon": "short",
-      "name": "Shorts",
-      "about": "Fill the screen, and a swipe plays the next one at once. A long video waits below."
+      "icon": "captions",
+      "name": "Captions",
+      "about": "Choose their size, look and language, and whether they are always on."
     },
     {
-      "icon": "play",
-      "name": "Live streams",
-      "about": "Watch live and go back to what you missed."
+      "icon": "transcript",
+      "name": "Transcript",
+      "about": "Read a video as text, and tap a sentence to go there."
     },
     {
-      "icon": "comments",
-      "name": "Live chat",
-      "about": "Read along, and replay the chat of past streams."
+      "icon": "audio",
+      "name": "Audio languages",
+      "about": "Videos play in their original language. Pick another one in the player."
     },
     {
-      "icon": "bell",
-      "name": "New videos and reminders",
-      "about": "Tap the bell of a channel to hear about new videos, or \"Remind me\" when one starts later."
+      "icon": "fullscreen",
+      "name": "Zoom",
+      "about": "Pull with 2 fingers in fullscreen to fill the screen or look closer."
     },
     {
-      "icon": "share",
-      "name": "Sharing",
-      "about": "A link, its QR code, and the time in the video if you like."
+      "icon": "brightness",
+      "name": "Brightness and volume",
+      "about": "Swipe up or down at the sides in fullscreen."
+    },
+    {
+      "icon": "lock",
+      "name": "Lock",
+      "about": "Keeps touches from doing anything in fullscreen, once you turn it on in the settings."
+    },
+    {
+      "icon": "skip",
+      "name": "Chapters and highlights",
+      "about": "Videos without chapters get those of YouTube. SponsorBlock adds those of viewers and the best part."
     },
     {
       "icon": "video",
-      "name": "YouTube links",
-      "about": "Channels, playlists, posts and times open here too."
+      "name": "Glow",
+      "about": "The colours of the video shine softly around it, once you turn it on in the settings."
     },
     {
-      "icon": "post",
-      "name": "More comments",
-      "about": "Also below Shorts and the posts of channels."
+      "icon": "search",
+      "name": "Hashtags",
+      "about": "Tap one in a description to search for it."
     },
     {
       "icon": "download",
       "name": "Downloads",
-      "about": "Choose the quality, sound only or captions, and see the space they take."
+      "about": "SponsorBlock works without a network too."
     }
   ],
   "fixed": [
-    "Going on with a video in the middle starts faster.",
-    "A damaged part in the storage for played videos kept a video from playing.",
-    "The app could crash when the titles of a list did not load."
+    "The reason why a video does not play stays on the screen.",
+    "Turning the phone back quickly was sometimes ignored."
   ]
 }
