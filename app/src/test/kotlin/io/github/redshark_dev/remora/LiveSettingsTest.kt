@@ -21,6 +21,12 @@ class LiveSettingsTest {
     }
 
     @Test
+    fun `channels that play in full come back as they were written`() {
+        for (channels in listOf(emptyMap(), mapOf("UC1" to "Name with spaces", "UC2" to "", "UC3" to "Ärzte"))) assertEquals(channels, inFullOf(asLines(channels)))
+        assertEquals(emptyMap(), inFullOf(null))
+    }
+
+    @Test
     fun `an action that has a place swaps`() {
         val cases = listOf(
             Triple("Next,Last,Saved,List", 0 to Swiping.Watched, "Watched,Last,Saved,List"),

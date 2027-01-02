@@ -66,6 +66,13 @@ class LiveSettings(private val table: () -> Settings) {
         get() = speedOf(stored?.get(SPEED))
         set(speed) = put(SPEED, speed.toString())
 
+    private val exempt by derivedStateOf { inFullOf(stored?.get(IN_FULL)) }
+
+    /** The channels SponsorBlock leaves alone, with their names, which nothing else keeps once one is left. */
+    var inFull
+        get() = exempt
+        set(channels) = put(IN_FULL, asLines(channels))
+
     fun replace(settings: Map<String, String>) {
         stored = settings
         scope.launch(storage) { table().replace(settings.map { (name, value) -> Setting(name, value) }) }
@@ -88,6 +95,12 @@ fun placesOf(stored: String?): List<Swiping> {
 fun List<Swiping>.choosing(place: Int, action: Swiping) = mapIndexed { index, old ->
     if (index == place) action else if (old == action && action != Swiping.Nothing) this[place] else old
 }
+
+private const val IN_FULL = "PlayInFull"
+
+fun inFullOf(stored: String?) = stored.orEmpty().lines().filter { it.isNotEmpty() }.associate { it.substringBefore(' ') to it.substringAfter(' ') }
+
+fun asLines(channels: Map<String, String>) = channels.entries.joinToString("\n") { (id, name) -> "$id $name" }
 
 private const val COUNTRY = "Country"
 private const val SPEED = "Speed"
