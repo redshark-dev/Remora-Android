@@ -284,8 +284,8 @@ fun PlayerScreen(playback: Playback, mini: Mini, inPictureInPicture: Boolean) {
             Rect(Offset(edge, inline.top + 4.dp.toPx()), Size(upright.width - 2 * edge, BAR.toPx()))
         }
         val run = inline.bottom - pinned.bottom + with(density) { TITLE.toPx() }
-        // Sheets end below the large video. The one with its settings leaves room above it, where the list goes on.
-        val covered = { maxOf(asking, 1 - sheets.minOf { if (it.beside || it.page == Page.Video) 1f else it.hidden.coerceIn(0f, 1f) }) }
+        // Sheets end below the large video. Without a transcript the one with its settings leaves room above it, where the list goes on.
+        val covered = { maxOf(asking, 1 - sheets.minOf { if (it.beside || it.page == Page.Video && playback.toRead == null) 1f else it.hidden.coerceIn(0f, 1f) }) }
         val shrunk = {
             maxOf(shrunk(list.layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 }?.offset?.y, run), grown.value) * (1 - covered()) * (1 - fullscreen.turn)
         }

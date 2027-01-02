@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -84,18 +83,11 @@ fun CaptionExample() = Box(Modifier.fillMaxWidth(), Alignment.Center) {
     }
 }
 
-@Composable
-private fun usualOf(playback: Playback): List<Track> {
-    val video = playback.video ?: return emptyList()
-    val wish = LocalSettings.current.languageOr(LocalConfiguration.current.locales[0])
-    return remember(video, wish) { video.captions.usual(wish, video.language) }
-}
-
 /** As high as the scale for the speed, so the cards below stay in their place. */
 @Composable
 fun ColumnScope.CaptionChoice(playback: Playback, showAll: () -> Unit) {
     val track = playback.track
-    val usual = usualOf(playback)
+    val usual = playback.usual
     Column(Modifier.padding(24.dp, 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         BasicText(track?.name ?: stringResource(R.string.off), style = nameType.copy(dark.text), overflow = TextOverflow.Ellipsis, maxLines = 1)
         BasicText(track?.let { stringResource(if (it.automatic) R.string.automatic else R.string.by_the_channel) }.orEmpty(), style = metaType.copy(dark.secondary))
@@ -124,7 +116,7 @@ private fun Chip(name: String, chosen: Boolean, modifier: Modifier = Modifier, c
 @Composable
 fun Languages(playback: Playback, sheet: Sheet, bottom: Dp, modifier: Modifier, leave: () -> Unit) {
     val video = playback.video ?: return
-    val usual = usualOf(playback)
+    val usual = playback.usual
     val tracks = remember(video) { video.captions.sorted((listOfNotNull(playback.track) + usual), video.language) }
     val field = rememberTextFieldState()
     val focus = LocalFocusManager.current
